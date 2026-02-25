@@ -64,3 +64,11 @@ $ forge --help
 $ anvil --help
 $ cast --help
 ```
+
+---
+
+```bash
+git clone --recurse-submodules <repo-url>
+# or after a plain clone:
+git submodule update --init --recursive
+```

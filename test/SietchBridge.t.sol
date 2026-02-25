@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.28;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {SietchBridge} from "../src/SietchBridge.sol";
 import {MockVerifier} from "../src/mocks/MockVerifier.sol";
@@ -15,6 +15,13 @@ contract SietchBridgeTest is Test {
     address public rootUpdater = makeAddr("rootUpdater");
     address public alice = makeAddr("alice");
     address public bob = makeAddr("bob");
+
+    // Representative Sietch owner public keys (BN254 scalar field elements).
+    // In production these come from sietch-cli wallet create.
+    bytes32 internal constant ALICE_OWNER =
+        0x1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b;
+    bytes32 internal constant BOB_OWNER =
+        0x2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c;
 
     function setUp() public {
         verifier = new MockVerifier();
@@ -34,72 +41,114 @@ contract SietchBridgeTest is Test {
 
     function test_deposit_locks_eth() public {
         vm.prank(alice);
-        bridge.deposit{value: 2 ether}();
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         assertEq(address(bridge).balance, 2 ether);
     }
 
     function test_deposit_emits_event() public {
         vm.prank(alice);
+        // Check indexed depositor; commitment and sietchOwner are block-dependent
         vm.expectEmit(true, false, false, false);
-        emit SietchBridge.Deposit(alice, 2 ether, bytes32(0));
-        bridge.deposit{value: 2 ether}();
+        emit SietchBridge.Deposit(alice, 2 ether, bytes32(0), ALICE_OWNER);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
     }
 
-    function test_deposit_zero_reverts() public {
+    function test_deposit_emits_sietch_owner() public {
+        vm.recordLogs();
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+
+        Vm.Log[] memory entries = vm.getRecordedLogs();
+        assertEq(entries.length, 1);
+        // topics[0] = event sig, topics[1] = indexed depositor
+        // data = abi.encode(amount, commitment, sietchOwner)
+        (uint256 amount, , bytes32 emittedOwner) =
+            abi.decode(entries[0].data, (uint256, bytes32, bytes32));
+        assertEq(amount, 2 ether);
+        assertEq(emittedOwner, ALICE_OWNER);
+    }
+
+    function test_deposit_zero_value_reverts() public {
         vm.prank(alice);
         vm.expectRevert(SietchBridge.ZeroDeposit.selector);
-        bridge.deposit{value: 0}();
+        bridge.deposit{value: 0}(ALICE_OWNER);
+    }
+
+    function test_deposit_zero_owner_reverts() public {
+        vm.prank(alice);
+        vm.expectRevert(SietchBridge.ZeroOwner.selector);
+        bridge.deposit{value: 1 ether}(bytes32(0));
     }
 
     function test_multiple_deposits() public {
         vm.prank(alice);
-        bridge.deposit{value: 3 ether}();
+        bridge.deposit{value: 3 ether}(ALICE_OWNER);
 
         vm.prank(bob);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(BOB_OWNER);
 
         assertEq(address(bridge).balance, 8 ether);
     }
 
     function test_deposit_records_stored() public {
         vm.prank(alice);
-        bridge.deposit{value: 3 ether}();
+        bridge.deposit{value: 3 ether}(ALICE_OWNER);
 
-        (address depositor, uint256 amount, bool claimed) = bridge.depositRecords(0);
+        (address depositor, uint256 amount, bytes32 sietchOwner, bool claimed) =
+            bridge.depositRecords(0);
         assertEq(depositor, alice);
         assertEq(amount, 3 ether);
+        assertEq(sietchOwner, ALICE_OWNER);
         assertFalse(claimed);
         assertEq(bridge.depositCount(), 1);
     }
 
     function test_deposit_records_sequential_indices() public {
         vm.prank(alice);
-        bridge.deposit{value: 1 ether}();
+        bridge.deposit{value: 1 ether}(ALICE_OWNER);
 
         vm.prank(bob);
-        bridge.deposit{value: 2 ether}();
+        bridge.deposit{value: 2 ether}(BOB_OWNER);
 
         vm.prank(alice);
-        bridge.deposit{value: 3 ether}();
+        bridge.deposit{value: 3 ether}(ALICE_OWNER);
 
         assertEq(bridge.depositCount(), 3);
 
-        (address d0,, ) = bridge.depositRecords(0);
-        (address d1,, ) = bridge.depositRecords(1);
-        (address d2, uint256 a2, ) = bridge.depositRecords(2);
+        (address d0, , bytes32 o0, ) = bridge.depositRecords(0);
+        (address d1, , bytes32 o1, ) = bridge.depositRecords(1);
+        (address d2, uint256 a2, bytes32 o2, ) = bridge.depositRecords(2);
 
         assertEq(d0, alice);
+        assertEq(o0, ALICE_OWNER);
         assertEq(d1, bob);
+        assertEq(o1, BOB_OWNER);
         assertEq(d2, alice);
         assertEq(a2, 3 ether);
+        assertEq(o2, ALICE_OWNER);
+    }
+
+    function test_deposit_different_owners_stored_correctly() public {
+        vm.prank(alice);
+        bridge.deposit{value: 1 ether}(ALICE_OWNER);
+
+        vm.prank(bob);
+        bridge.deposit{value: 2 ether}(BOB_OWNER);
+
+        (, , bytes32 storedAlice, ) = bridge.depositRecords(0);
+        (, , bytes32 storedBob, ) = bridge.depositRecords(1);
+
+        assertEq(storedAlice, ALICE_OWNER);
+        assertEq(storedBob, BOB_OWNER);
+        assertNotEq(storedAlice, storedBob);
     }
 
     // ── Withdrawal tests ────────────────────────────────────────────────
 
     function test_withdraw_valid_proof() public {
         vm.prank(alice);
-        bridge.deposit{value: 2 ether}();
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         bytes32 nullifier = keccak256("nullifier_1");
         bytes32 root = keccak256("root");
@@ -118,7 +167,7 @@ contract SietchBridgeTest is Test {
 
     function test_withdraw_invalid_proof_reverts() public {
         vm.prank(alice);
-        bridge.deposit{value: 2 ether}();
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         verifier.setShouldPass(false);
 
@@ -129,7 +178,7 @@ contract SietchBridgeTest is Test {
 
     function test_withdraw_duplicate_nullifier_reverts() public {
         vm.prank(alice);
-        bridge.deposit{value: 4 ether}();
+        bridge.deposit{value: 4 ether}(ALICE_OWNER);
 
         bytes32 nullifier = keccak256("nullifier_1");
         bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
@@ -142,7 +191,7 @@ contract SietchBridgeTest is Test {
 
     function test_withdraw_exceeds_balance_reverts() public {
         vm.prank(alice);
-        bridge.deposit{value: 1 ether}();
+        bridge.deposit{value: 1 ether}(ALICE_OWNER);
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(
@@ -153,7 +202,7 @@ contract SietchBridgeTest is Test {
 
     function test_withdraw_fee_to_treasury() public {
         vm.prank(alice);
-        bridge.deposit{value: 10 ether}();
+        bridge.deposit{value: 10 ether}(ALICE_OWNER);
 
         bytes32 nullifier = keccak256("nullifier_1");
         uint256 treasuryBefore = treasury.balance;
@@ -198,7 +247,7 @@ contract SietchBridgeTest is Test {
 
     function test_pause_blocks_withdrawals() public {
         vm.prank(alice);
-        bridge.deposit{value: 2 ether}();
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         vm.prank(owner);
         bridge.pause();
@@ -213,7 +262,7 @@ contract SietchBridgeTest is Test {
         bridge.pause();
 
         vm.prank(alice);
-        bridge.deposit{value: 1 ether}();
+        bridge.deposit{value: 1 ether}(ALICE_OWNER);
         assertEq(address(bridge).balance, 1 ether);
     }
 
@@ -225,7 +274,7 @@ contract SietchBridgeTest is Test {
         bridge.unpause();
 
         vm.prank(alice);
-        bridge.deposit{value: 1 ether}();
+        bridge.deposit{value: 1 ether}(ALICE_OWNER);
         assertEq(address(bridge).balance, 1 ether);
     }
 
@@ -271,7 +320,7 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -284,7 +333,7 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw_emits_event() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -296,7 +345,7 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw_rejects_before_delay() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         vm.prank(alice);
         vm.expectRevert(SietchBridge.EscapeHatchNotActive.selector);
@@ -305,7 +354,7 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw_rejects_double_claim() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -319,7 +368,7 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw_rejects_wrong_sender() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -330,7 +379,7 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw_rejects_invalid_index() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -341,7 +390,7 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw_no_fee() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -354,9 +403,9 @@ contract SietchBridgeTest is Test {
 
     function test_emergency_withdraw_multiple_deposits() public {
         vm.prank(alice);
-        bridge.deposit{value: 3 ether}();
+        bridge.deposit{value: 3 ether}(ALICE_OWNER);
         vm.prank(alice);
-        bridge.deposit{value: 7 ether}();
+        bridge.deposit{value: 7 ether}(ALICE_OWNER);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -455,7 +504,7 @@ contract SietchBridgeTest is Test {
 
     function test_upgrade_preserves_state() public {
         vm.prank(alice);
-        bridge.deposit{value: 5 ether}();
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
         bytes32 root = keccak256("root");
         vm.prank(rootUpdater);
@@ -468,5 +517,8 @@ contract SietchBridgeTest is Test {
         assertEq(address(bridge).balance, 5 ether);
         assertEq(bridge.stateRoot(), root);
         assertEq(bridge.depositCount(), 1);
+
+        (, , bytes32 storedOwner, ) = bridge.depositRecords(0);
+        assertEq(storedOwner, ALICE_OWNER);
     }
 }

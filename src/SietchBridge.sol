@@ -25,7 +25,9 @@ contract SietchBridge is
 {
     // ── Events ──────────────────────────────────────────────────────────
 
-    event Deposit(address indexed depositor, uint256 amount, bytes32 commitment);
+    event Deposit(
+        address indexed depositor, uint256 amount, bytes32 commitment, bytes32 sietchOwner
+    );
     event Withdrawal(
         bytes32 indexed nullifier, uint256 amount, address indexed recipient, uint256 fee
     );
@@ -39,6 +41,7 @@ contract SietchBridge is
     // ── Errors ──────────────────────────────────────────────────────────
 
     error ZeroDeposit();
+    error ZeroOwner();
     error InvalidProof();
     error NullifierAlreadySpent(bytes32 nullifier);
     error WithdrawalExceedsBalance(uint256 requested, uint256 available);
@@ -54,6 +57,7 @@ contract SietchBridge is
     struct DepositRecord {
         address depositor;
         uint256 amount;
+        bytes32 sietchOwner;
         bool emergencyClaimed;
     }
 
@@ -115,17 +119,27 @@ contract SietchBridge is
     ///         and mints pETH on the Sietch chain.
     /// @dev    Deposits are allowed even when the contract is paused so users
     ///         can still enter the system during an emergency.
-    function deposit() external payable {
+    /// @param  sietchOwner  The depositor's Sietch owner public key (BN254 scalar
+    ///                      field element). The watcher uses this to mint the pETH
+    ///                      note with the correct owner, preserving privacy by
+    ///                      avoiding any link between the ETH address and the
+    ///                      Sietch identity.
+    function deposit(bytes32 sietchOwner) external payable {
         if (msg.value == 0) revert ZeroDeposit();
+        if (sietchOwner == bytes32(0)) revert ZeroOwner();
 
         bytes32 commitment =
             keccak256(abi.encodePacked(msg.sender, msg.value, block.number, block.timestamp));
 
         uint256 index = depositCount++;
-        depositRecords[index] =
-            DepositRecord({depositor: msg.sender, amount: msg.value, emergencyClaimed: false});
+        depositRecords[index] = DepositRecord({
+            depositor: msg.sender,
+            amount: msg.value,
+            sietchOwner: sietchOwner,
+            emergencyClaimed: false
+        });
 
-        emit Deposit(msg.sender, msg.value, commitment);
+        emit Deposit(msg.sender, msg.value, commitment, sietchOwner);
     }
 
     // ── Withdrawal ──────────────────────────────────────────────────────

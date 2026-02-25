@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity ^0.8.28;
+
+import {Test} from "forge-std/Test.sol";
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import {SietchBridge} from "../src/SietchBridge.sol";
+import {MockVerifier} from "../src/mocks/MockVerifier.sol";
+
+contract SietchBridgeTest is Test {
+    SietchBridge public bridge;
+    MockVerifier public verifier;
+
+    address public owner = makeAddr("owner");
+    address public treasury = makeAddr("treasury");
+    address public rootUpdater = makeAddr("rootUpdater");
+    address public alice = makeAddr("alice");
+    address public bob = makeAddr("bob");
+
+    function setUp() public {
+        verifier = new MockVerifier();
+
+        SietchBridge implementation = new SietchBridge();
+        bytes memory initData = abi.encodeCall(
+            SietchBridge.initialize, (owner, address(verifier), treasury, rootUpdater)
+        );
+        ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
+        bridge = SietchBridge(payable(address(proxy)));
+
+        vm.deal(alice, 100 ether);
+        vm.deal(bob, 100 ether);
+    }
+
+    // ── Deposit tests ───────────────────────────────────────────────────
+
+    function test_deposit_locks_eth() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}();
+
+        assertEq(address(bridge).balance, 2 ether);
+    }
+
+    function test_deposit_emits_event() public {
+        vm.prank(alice);
+        vm.expectEmit(true, false, false, false);
+        emit SietchBridge.Deposit(alice, 2 ether, bytes32(0));
+        bridge.deposit{value: 2 ether}();
+    }
+
+    function test_deposit_zero_reverts() public {
+        vm.prank(alice);
+        vm.expectRevert(SietchBridge.ZeroDeposit.selector);
+        bridge.deposit{value: 0}();
+    }
+
+    function test_multiple_deposits() public {
+        vm.prank(alice);
+        bridge.deposit{value: 3 ether}();
+
+        vm.prank(bob);
+        bridge.deposit{value: 5 ether}();
+
+        assertEq(address(bridge).balance, 8 ether);
+    }
+
+    function test_deposit_records_stored() public {
+        vm.prank(alice);
+        bridge.deposit{value: 3 ether}();
+
+        (address depositor, uint256 amount, bool claimed) = bridge.depositRecords(0);
+        assertEq(depositor, alice);
+        assertEq(amount, 3 ether);
+        assertFalse(claimed);
+        assertEq(bridge.depositCount(), 1);
+    }
+
+    function test_deposit_records_sequential_indices() public {
+        vm.prank(alice);
+        bridge.deposit{value: 1 ether}();
+
+        vm.prank(bob);
+        bridge.deposit{value: 2 ether}();
+
+        vm.prank(alice);
+        bridge.deposit{value: 3 ether}();
+
+        assertEq(bridge.depositCount(), 3);
+
+        (address d0,, ) = bridge.depositRecords(0);
+        (address d1,, ) = bridge.depositRecords(1);
+        (address d2, uint256 a2, ) = bridge.depositRecords(2);
+
+        assertEq(d0, alice);
+        assertEq(d1, bob);
+        assertEq(d2, alice);
+        assertEq(a2, 3 ether);
+    }
+
+    // ── Withdrawal tests ────────────────────────────────────────────────
+
+    function test_withdraw_valid_proof() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}();
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        bytes32 root = keccak256("root");
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(root);
+
+        uint256 bobBefore = bob.balance;
+        uint256 treasuryBefore = treasury.balance;
+
+        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+
+        uint256 fee = bridge.calculateFee(2 ether);
+        assertEq(bob.balance, bobBefore + 2 ether - fee);
+        assertEq(treasury.balance, treasuryBefore + fee);
+    }
+
+    function test_withdraw_invalid_proof_reverts() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}();
+
+        verifier.setShouldPass(false);
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        vm.expectRevert(SietchBridge.InvalidProof.selector);
+        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+    }
+
+    function test_withdraw_duplicate_nullifier_reverts() public {
+        vm.prank(alice);
+        bridge.deposit{value: 4 ether}();
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(SietchBridge.NullifierAlreadySpent.selector, nullifier)
+        );
+        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+    }
+
+    function test_withdraw_exceeds_balance_reverts() public {
+        vm.prank(alice);
+        bridge.deposit{value: 1 ether}();
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        vm.expectRevert(
+            abi.encodeWithSelector(SietchBridge.WithdrawalExceedsBalance.selector, 5 ether, 1 ether)
+        );
+        bridge.withdraw(hex"deadbeef", nullifier, 5 ether, bob);
+    }
+
+    function test_withdraw_fee_to_treasury() public {
+        vm.prank(alice);
+        bridge.deposit{value: 10 ether}();
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        uint256 treasuryBefore = treasury.balance;
+
+        bridge.withdraw(hex"deadbeef", nullifier, 10 ether, bob);
+
+        uint256 fee = bridge.calculateFee(10 ether);
+        assertGt(fee, 0);
+        assertEq(treasury.balance, treasuryBefore + fee);
+    }
+
+    // ── Fee schedule tests (ADR-018) ────────────────────────────────────
+
+    function test_fee_tiers_all_brackets() public view {
+        // Tier 1: 0-2 ETH = 0.50%
+        assertEq(bridge.calculateFee(1 ether), 0.005 ether);
+        assertEq(bridge.calculateFee(2 ether), 0.01 ether);
+
+        // Tier 2: 2-10 ETH = 0.40%
+        assertEq(bridge.calculateFee(5 ether), 0.02 ether);
+        assertEq(bridge.calculateFee(10 ether), 0.04 ether);
+
+        // Tier 3: 10-50 ETH = 0.30%
+        assertEq(bridge.calculateFee(25 ether), 0.075 ether);
+        assertEq(bridge.calculateFee(50 ether), 0.15 ether);
+
+        // Tier 4: 50-500 ETH = 0.20%
+        assertEq(bridge.calculateFee(100 ether), 0.2 ether);
+        assertEq(bridge.calculateFee(500 ether), 1 ether);
+
+        // Tier 5: 500+ ETH = 0.15%
+        assertEq(bridge.calculateFee(1000 ether), 1.5 ether);
+    }
+
+    function testFuzz_fee_rate_bounded(uint256 amount) public view {
+        vm.assume(amount > 0 && amount < type(uint128).max);
+        uint256 fee = bridge.calculateFee(amount);
+        assertLe(fee, (amount * 50) / 10_000);
+    }
+
+    // ── Pause tests ─────────────────────────────────────────────────────
+
+    function test_pause_blocks_withdrawals() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}();
+
+        vm.prank(owner);
+        bridge.pause();
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        vm.expectRevert();
+        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+    }
+
+    function test_pause_allows_deposits() public {
+        vm.prank(owner);
+        bridge.pause();
+
+        vm.prank(alice);
+        bridge.deposit{value: 1 ether}();
+        assertEq(address(bridge).balance, 1 ether);
+    }
+
+    function test_unpause_restores_operations() public {
+        vm.prank(owner);
+        bridge.pause();
+
+        vm.prank(owner);
+        bridge.unpause();
+
+        vm.prank(alice);
+        bridge.deposit{value: 1 ether}();
+        assertEq(address(bridge).balance, 1 ether);
+    }
+
+    function test_only_owner_can_pause() public {
+        vm.prank(alice);
+        vm.expectRevert();
+        bridge.pause();
+    }
+
+    // ── Escape hatch tests (ADR-015) ────────────────────────────────────
+
+    function test_escape_hatch_not_active_initially() public view {
+        assertFalse(bridge.escapeHatchActive());
+    }
+
+    function test_escape_hatch_activates_after_delay() public {
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("root"));
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+        assertTrue(bridge.escapeHatchActive());
+    }
+
+    function test_escape_hatch_not_active_before_delay() public {
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("root"));
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY());
+        assertFalse(bridge.escapeHatchActive());
+    }
+
+    function test_escape_hatch_resets_on_state_root_update() public {
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("root"));
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+        assertTrue(bridge.escapeHatchActive());
+
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("root2"));
+        assertFalse(bridge.escapeHatchActive());
+    }
+
+    function test_emergency_withdraw() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+
+        uint256 aliceBefore = alice.balance;
+        vm.prank(alice);
+        bridge.emergencyWithdraw(0);
+
+        assertEq(alice.balance, aliceBefore + 5 ether);
+    }
+
+    function test_emergency_withdraw_emits_event() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+
+        vm.prank(alice);
+        vm.expectEmit(true, true, false, true);
+        emit SietchBridge.EmergencyWithdrawal(alice, 5 ether, 0);
+        bridge.emergencyWithdraw(0);
+    }
+
+    function test_emergency_withdraw_rejects_before_delay() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        vm.prank(alice);
+        vm.expectRevert(SietchBridge.EscapeHatchNotActive.selector);
+        bridge.emergencyWithdraw(0);
+    }
+
+    function test_emergency_withdraw_rejects_double_claim() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+
+        vm.prank(alice);
+        bridge.emergencyWithdraw(0);
+
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(SietchBridge.DepositAlreadyClaimed.selector, 0));
+        bridge.emergencyWithdraw(0);
+    }
+
+    function test_emergency_withdraw_rejects_wrong_sender() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+
+        vm.prank(bob);
+        vm.expectRevert(SietchBridge.Unauthorized.selector);
+        bridge.emergencyWithdraw(0);
+    }
+
+    function test_emergency_withdraw_rejects_invalid_index() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(SietchBridge.InvalidDepositIndex.selector, 99));
+        bridge.emergencyWithdraw(99);
+    }
+
+    function test_emergency_withdraw_no_fee() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+
+        uint256 aliceBefore = alice.balance;
+        vm.prank(alice);
+        bridge.emergencyWithdraw(0);
+
+        assertEq(alice.balance, aliceBefore + 5 ether);
+    }
+
+    function test_emergency_withdraw_multiple_deposits() public {
+        vm.prank(alice);
+        bridge.deposit{value: 3 ether}();
+        vm.prank(alice);
+        bridge.deposit{value: 7 ether}();
+
+        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
+
+        uint256 aliceBefore = alice.balance;
+
+        vm.prank(alice);
+        bridge.emergencyWithdraw(0);
+        vm.prank(alice);
+        bridge.emergencyWithdraw(1);
+
+        assertEq(alice.balance, aliceBefore + 10 ether);
+    }
+
+    // ── State root tests ────────────────────────────────────────────────
+
+    function test_update_state_root() public {
+        bytes32 newRoot = keccak256("new_root");
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(newRoot);
+        assertEq(bridge.stateRoot(), newRoot);
+    }
+
+    function test_update_state_root_unauthorized() public {
+        vm.prank(alice);
+        vm.expectRevert(SietchBridge.Unauthorized.selector);
+        bridge.updateStateRoot(keccak256("bad"));
+    }
+
+    function test_update_state_root_emits_event() public {
+        bytes32 newRoot = keccak256("new_root");
+        vm.prank(rootUpdater);
+        vm.expectEmit(true, true, false, false);
+        emit SietchBridge.StateRootUpdated(bytes32(0), newRoot);
+        bridge.updateStateRoot(newRoot);
+    }
+
+    function test_update_state_root_tracks_timestamp() public {
+        uint256 t = block.timestamp;
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("root"));
+        assertEq(bridge.lastStateRootUpdate(), t);
+    }
+
+    // ── Admin tests ─────────────────────────────────────────────────────
+
+    function test_set_treasury() public {
+        address newTreasury = makeAddr("newTreasury");
+        vm.prank(owner);
+        bridge.setTreasury(newTreasury);
+        assertEq(bridge.treasury(), newTreasury);
+    }
+
+    function test_set_treasury_zero_reverts() public {
+        vm.prank(owner);
+        vm.expectRevert(SietchBridge.ZeroAddress.selector);
+        bridge.setTreasury(address(0));
+    }
+
+    function test_set_root_updater() public {
+        address newUpdater = makeAddr("newUpdater");
+        vm.prank(owner);
+        bridge.setStateRootUpdater(newUpdater);
+        assertEq(bridge.stateRootUpdater(), newUpdater);
+    }
+
+    // ── Initialize tests ────────────────────────────────────────────────
+
+    function test_cannot_initialize_twice() public {
+        vm.expectRevert();
+        bridge.initialize(owner, address(verifier), treasury, rootUpdater);
+    }
+
+    function test_initialize_zero_verifier_reverts() public {
+        SietchBridge impl = new SietchBridge();
+        vm.expectRevert(SietchBridge.ZeroAddress.selector);
+        new ERC1967Proxy(
+            address(impl),
+            abi.encodeCall(SietchBridge.initialize, (owner, address(0), treasury, rootUpdater))
+        );
+    }
+
+    // ── UUPS upgrade tests ──────────────────────────────────────────────
+
+    function test_upgrade_by_owner() public {
+        SietchBridge newImpl = new SietchBridge();
+        vm.prank(owner);
+        bridge.upgradeToAndCall(address(newImpl), "");
+    }
+
+    function test_upgrade_by_non_owner_reverts() public {
+        SietchBridge newImpl = new SietchBridge();
+        vm.prank(alice);
+        vm.expectRevert();
+        bridge.upgradeToAndCall(address(newImpl), "");
+    }
+
+    function test_upgrade_preserves_state() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}();
+
+        bytes32 root = keccak256("root");
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(root);
+
+        SietchBridge newImpl = new SietchBridge();
+        vm.prank(owner);
+        bridge.upgradeToAndCall(address(newImpl), "");
+
+        assertEq(address(bridge).balance, 5 ether);
+        assertEq(bridge.stateRoot(), root);
+        assertEq(bridge.depositCount(), 1);
+    }
+}

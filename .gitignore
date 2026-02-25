@@ -1,0 +1,25 @@
+# Foundry artifacts
+out/
+snapshots/
+
+# IDEs and extensions
+.idea
+.vscode
+.claude
+.zed
+
+# NPM
+.env
+node_modules
+npm/dist
+npm/bin
+_
+*.tgz
+.vercel
+.vite
+.wrangler
+*.zip
+
+/lib
+/out
+/cache

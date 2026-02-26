@@ -237,10 +237,59 @@ contract SietchBridgeTest is Test {
         assertEq(bridge.calculateFee(1000 ether), 1.5 ether);
     }
 
+    function test_fee_calculation_precision() public view {
+        // At exact tier boundaries verify no rounding errors
+        assertEq(bridge.calculateFee(2 ether), 0.01 ether);
+        assertEq(bridge.calculateFee(10 ether), 0.04 ether);
+        assertEq(bridge.calculateFee(50 ether), 0.15 ether);
+        assertEq(bridge.calculateFee(500 ether), 1 ether);
+
+        // One wei above boundary falls into the next tier (runtime eval avoids rational constants)
+        uint256 aboveTier1 = 2 ether + 1;
+        uint256 aboveTier2 = 10 ether + 1;
+        uint256 aboveTier3 = 50 ether + 1;
+        uint256 aboveTier4 = 500 ether + 1;
+        assertEq(bridge.calculateFee(aboveTier1), aboveTier1 * 40 / 10_000);
+        assertEq(bridge.calculateFee(aboveTier2), aboveTier2 * 30 / 10_000);
+        assertEq(bridge.calculateFee(aboveTier3), aboveTier3 * 20 / 10_000);
+        assertEq(bridge.calculateFee(aboveTier4), aboveTier4 * 15 / 10_000);
+
+        // One wei below boundary stays in the current tier
+        uint256 belowTier1 = 2 ether - 1;
+        uint256 belowTier2 = 10 ether - 1;
+        uint256 belowTier3 = 50 ether - 1;
+        uint256 belowTier4 = 500 ether - 1;
+        assertEq(bridge.calculateFee(belowTier1), belowTier1 * 50 / 10_000);
+        assertEq(bridge.calculateFee(belowTier2), belowTier2 * 40 / 10_000);
+        assertEq(bridge.calculateFee(belowTier3), belowTier3 * 30 / 10_000);
+        assertEq(bridge.calculateFee(belowTier4), belowTier4 * 20 / 10_000);
+
+        // 1 wei: rounds to zero, no underflow
+        assertEq(bridge.calculateFee(1), 0);
+    }
+
     function testFuzz_fee_rate_bounded(uint256 amount) public view {
         vm.assume(amount > 0 && amount < type(uint128).max);
         uint256 fee = bridge.calculateFee(amount);
         assertLe(fee, (amount * 50) / 10_000);
+    }
+
+    function testFuzz_withdraw_amount_plus_fee_equals_input(uint256 amount) public {
+        amount = bound(amount, 1, 50 ether);
+
+        vm.deal(alice, amount);
+        vm.prank(alice);
+        bridge.deposit{value: amount}(ALICE_OWNER);
+
+        bytes32 nullifier = keccak256(abi.encodePacked("fuzz_withdraw", amount));
+        uint256 recipientBefore = bob.balance;
+        uint256 treasuryBefore = treasury.balance;
+
+        bridge.withdraw(hex"deadbeef", nullifier, amount, bob);
+
+        uint256 recipientGain = bob.balance - recipientBefore;
+        uint256 treasuryGain = treasury.balance - treasuryBefore;
+        assertEq(recipientGain + treasuryGain, amount);
     }
 
     // ── Pause tests ─────────────────────────────────────────────────────

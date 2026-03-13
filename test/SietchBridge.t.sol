@@ -146,19 +146,23 @@ contract SietchBridgeTest is Test {
 
     // ── Withdrawal tests ────────────────────────────────────────────────
 
+    function _setRoot(bytes32 root) internal {
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(root);
+    }
+
     function test_withdraw_valid_proof() public {
         vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         bytes32 nullifier = keccak256("nullifier_1");
         bytes32 root = keccak256("root");
-        vm.prank(rootUpdater);
-        bridge.updateStateRoot(root);
+        _setRoot(root);
 
         uint256 bobBefore = bob.balance;
         uint256 treasuryBefore = treasury.balance;
 
-        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
 
         uint256 fee = bridge.calculateFee(2 ether);
         assertEq(bob.balance, bobBefore + 2 ether - fee);
@@ -169,49 +173,132 @@ contract SietchBridgeTest is Test {
         vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
+        bytes32 root = keccak256("root");
+        _setRoot(root);
         verifier.setShouldPass(false);
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(SietchBridge.InvalidProof.selector);
-        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
     }
 
     function test_withdraw_duplicate_nullifier_reverts() public {
         vm.prank(alice);
         bridge.deposit{value: 4 ether}(ALICE_OWNER);
 
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
         bytes32 nullifier = keccak256("nullifier_1");
-        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
 
         vm.expectRevert(
             abi.encodeWithSelector(SietchBridge.NullifierAlreadySpent.selector, nullifier)
         );
-        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
     }
 
     function test_withdraw_exceeds_balance_reverts() public {
         vm.prank(alice);
         bridge.deposit{value: 1 ether}(ALICE_OWNER);
 
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(
             abi.encodeWithSelector(SietchBridge.WithdrawalExceedsBalance.selector, 5 ether, 1 ether)
         );
-        bridge.withdraw(hex"deadbeef", nullifier, 5 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 5 ether, bob);
     }
 
     function test_withdraw_fee_to_treasury() public {
         vm.prank(alice);
         bridge.deposit{value: 10 ether}(ALICE_OWNER);
 
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
         bytes32 nullifier = keccak256("nullifier_1");
         uint256 treasuryBefore = treasury.balance;
 
-        bridge.withdraw(hex"deadbeef", nullifier, 10 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 10 ether, bob);
 
         uint256 fee = bridge.calculateFee(10 ether);
         assertGt(fee, 0);
         assertEq(treasury.balance, treasuryBefore + fee);
+    }
+
+    function test_withdraw_unknown_root_reverts() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
+        bytes32 unknownRoot = keccak256("unknown");
+        bytes32 nullifier = keccak256("nullifier_1");
+        vm.expectRevert(
+            abi.encodeWithSelector(SietchBridge.UnknownRoot.selector, unknownRoot)
+        );
+        bridge.withdraw(hex"deadbeef", nullifier, unknownRoot, 2 ether, bob);
+    }
+
+    function test_withdraw_zero_root_reverts() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        vm.expectRevert(
+            abi.encodeWithSelector(SietchBridge.UnknownRoot.selector, bytes32(0))
+        );
+        bridge.withdraw(hex"deadbeef", nullifier, bytes32(0), 2 ether, bob);
+    }
+
+    function test_withdraw_with_historic_root() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+
+        bytes32 oldRoot = keccak256("root_old");
+        _setRoot(oldRoot);
+
+        // Advance the root several times
+        for (uint256 i = 1; i <= 10; i++) {
+            _setRoot(keccak256(abi.encodePacked("root_", i)));
+        }
+
+        // Withdraw using the OLD root (no longer stateRoot, but still in history)
+        bytes32 nullifier = keccak256("nullifier_1");
+        uint256 bobBefore = bob.balance;
+        bridge.withdraw(hex"deadbeef", nullifier, oldRoot, 2 ether, bob);
+
+        uint256 fee = bridge.calculateFee(2 ether);
+        assertEq(bob.balance, bobBefore + 2 ether - fee);
+    }
+
+    function test_withdraw_evicted_root_reverts() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+
+        bytes32 oldRoot = keccak256("root_old");
+        _setRoot(oldRoot);
+
+        // Push ROOT_HISTORY_SIZE new roots to evict oldRoot
+        uint32 histSize = bridge.ROOT_HISTORY_SIZE();
+        for (uint256 i = 1; i <= histSize; i++) {
+            _setRoot(keccak256(abi.encodePacked("evict_", i)));
+        }
+
+        assertFalse(bridge.isKnownRoot(oldRoot));
+
+        bytes32 nullifier = keccak256("nullifier_1");
+        vm.expectRevert(
+            abi.encodeWithSelector(SietchBridge.UnknownRoot.selector, oldRoot)
+        );
+        bridge.withdraw(hex"deadbeef", nullifier, oldRoot, 2 ether, bob);
     }
 
     // ── Fee schedule tests (ADR-018) ────────────────────────────────────
@@ -281,11 +368,14 @@ contract SietchBridgeTest is Test {
         vm.prank(alice);
         bridge.deposit{value: amount}(ALICE_OWNER);
 
+        bytes32 root = keccak256(abi.encodePacked("fuzz_root", amount));
+        _setRoot(root);
+
         bytes32 nullifier = keccak256(abi.encodePacked("fuzz_withdraw", amount));
         uint256 recipientBefore = bob.balance;
         uint256 treasuryBefore = treasury.balance;
 
-        bridge.withdraw(hex"deadbeef", nullifier, amount, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, amount, bob);
 
         uint256 recipientGain = bob.balance - recipientBefore;
         uint256 treasuryGain = treasury.balance - treasuryBefore;
@@ -298,12 +388,15 @@ contract SietchBridgeTest is Test {
         vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
         vm.prank(owner);
         bridge.pause();
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert();
-        bridge.withdraw(hex"deadbeef", nullifier, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
     }
 
     function test_pause_allows_deposits() public {
@@ -496,6 +589,43 @@ contract SietchBridgeTest is Test {
         vm.prank(rootUpdater);
         bridge.updateStateRoot(keccak256("root"));
         assertEq(bridge.lastStateRootUpdate(), t);
+    }
+
+    function test_is_known_root_current() public {
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+        assertTrue(bridge.isKnownRoot(root));
+    }
+
+    function test_is_known_root_zero_returns_false() public view {
+        assertFalse(bridge.isKnownRoot(bytes32(0)));
+    }
+
+    function test_is_known_root_unknown_returns_false() public view {
+        assertFalse(bridge.isKnownRoot(keccak256("never_posted")));
+    }
+
+    function test_root_history_retains_recent_roots() public {
+        bytes32[5] memory roots;
+        for (uint256 i = 0; i < 5; i++) {
+            roots[i] = keccak256(abi.encodePacked("root_", i));
+            _setRoot(roots[i]);
+        }
+        for (uint256 i = 0; i < 5; i++) {
+            assertTrue(bridge.isKnownRoot(roots[i]));
+        }
+    }
+
+    function test_root_history_evicts_after_capacity() public {
+        bytes32 firstRoot = keccak256("first");
+        _setRoot(firstRoot);
+
+        uint32 histSize = bridge.ROOT_HISTORY_SIZE();
+        for (uint256 i = 0; i < histSize; i++) {
+            _setRoot(keccak256(abi.encodePacked("fill_", i)));
+        }
+
+        assertFalse(bridge.isKnownRoot(firstRoot));
     }
 
     // ── Admin tests ─────────────────────────────────────────────────────

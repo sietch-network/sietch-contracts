@@ -43,6 +43,7 @@ contract SietchBridge is
     error ZeroDeposit();
     error ZeroOwner();
     error InvalidProof();
+    error UnknownRoot(bytes32 root);
     error NullifierAlreadySpent(bytes32 nullifier);
     error WithdrawalExceedsBalance(uint256 requested, uint256 available);
     error TransferFailed();
@@ -61,6 +62,10 @@ contract SietchBridge is
         bool emergencyClaimed;
     }
 
+    // ── Constants ───────────────────────────────────────────────────────
+
+    uint32 public constant ROOT_HISTORY_SIZE = 100;
+
     // ── State ───────────────────────────────────────────────────────────
 
     ISietchVerifier public verifier;
@@ -73,7 +78,13 @@ contract SietchBridge is
     uint256 public depositCount;
     uint256 public lastStateRootUpdate;
 
-    // ── Constants ───────────────────────────────────────────────────────
+    /// @notice Ring buffer of recent Merkle state roots. Withdrawals may
+    ///         reference any root in this history, eliminating the race
+    ///         between proof generation and on-chain submission.
+    bytes32[ROOT_HISTORY_SIZE] public rootHistory;
+    uint32 public currentRootIndex;
+
+    // ── Fee constants ───────────────────────────────────────────────────
 
     uint256 private constant BPS = 10_000;
     uint256 private constant TIER_1_MAX = 2 ether;
@@ -147,20 +158,25 @@ contract SietchBridge is
     /// @notice Withdraw ETH by presenting a valid ZK burn proof.
     /// @param proof          Groth16 proof bytes.
     /// @param nullifier      Burn nullifier (prevents double-spend).
+    /// @param merkleRoot     The Merkle root the proof was generated against.
+    ///                       Must be present in the root history ring buffer.
     /// @param amount         Withdrawal amount in wei (before fee).
     /// @param recipient      ETH address to receive funds.
-    function withdraw(bytes calldata proof, bytes32 nullifier, uint256 amount, address recipient)
-        external
-        nonReentrant
-        whenNotPaused
-    {
+    function withdraw(
+        bytes calldata proof,
+        bytes32 nullifier,
+        bytes32 merkleRoot,
+        uint256 amount,
+        address recipient
+    ) external nonReentrant whenNotPaused {
         if (nullifiers[nullifier]) revert NullifierAlreadySpent(nullifier);
+        if (!isKnownRoot(merkleRoot)) revert UnknownRoot(merkleRoot);
         if (amount > address(this).balance) {
             revert WithdrawalExceedsBalance(amount, address(this).balance);
         }
 
         uint256[4] memory publicInputs =
-            [uint256(nullifier), uint256(stateRoot), amount, uint256(uint160(recipient))];
+            [uint256(nullifier), uint256(merkleRoot), amount, uint256(uint160(recipient))];
 
         if (!verifier.verifyProof(proof, publicInputs)) revert InvalidProof();
 
@@ -238,12 +254,35 @@ contract SietchBridge is
 
     /// @notice Update the Sietch Merkle state root. Called by the authorized
     ///         updater (validator set or relayer) after each finalized block.
+    ///         Each new root is pushed into a ring buffer so that withdrawals
+    ///         can reference any of the last ROOT_HISTORY_SIZE roots.
     function updateStateRoot(bytes32 _newRoot) external {
         if (msg.sender != stateRootUpdater) revert Unauthorized();
         bytes32 old = stateRoot;
         stateRoot = _newRoot;
         lastStateRootUpdate = block.timestamp;
+
+        uint32 newIndex = (currentRootIndex + 1) % ROOT_HISTORY_SIZE;
+        currentRootIndex = newIndex;
+        rootHistory[newIndex] = _newRoot;
+
         emit StateRootUpdated(old, _newRoot);
+    }
+
+    /// @notice Check whether a root exists in the recent history.
+    /// @param _root  The Merkle root to look up.
+    /// @return       True if the root is in the ring buffer.
+    function isKnownRoot(bytes32 _root) public view returns (bool) {
+        if (_root == bytes32(0)) return false;
+        uint32 i = currentRootIndex;
+        do {
+            if (rootHistory[i] == _root) return true;
+            if (i == 0) {
+                i = ROOT_HISTORY_SIZE;
+            }
+            i--;
+        } while (i != currentRootIndex);
+        return false;
     }
 
     // ── Admin ───────────────────────────────────────────────────────────

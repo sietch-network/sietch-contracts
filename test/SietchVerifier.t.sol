@@ -12,7 +12,7 @@ contract SietchVerifierTest is Test {
     function _deployAlwaysSucceed() internal returns (address) {
         // Minimal bytecode: STOP (0x00) — returns successfully on any input.
         // Deploy: PUSH1 0x01, PUSH1 0x00, RETURN  (runtime = 0x00)
-        bytes memory initcode = hex"60016000f3";  // deploys 0x00 as runtime
+        bytes memory initcode = hex"60016000f3"; // deploys 0x00 as runtime
         address addr;
         assembly {
             addr := create(0, add(initcode, 0x20), mload(initcode))
@@ -30,7 +30,7 @@ contract SietchVerifierTest is Test {
     }
 
     function test_constructorRejectsZeroAddress() public {
-        vm.expectRevert("zero verifier address");
+        vm.expectRevert(SietchVerifier.ZeroVerifierAddress.selector);
         new SietchVerifier(address(0));
     }
 

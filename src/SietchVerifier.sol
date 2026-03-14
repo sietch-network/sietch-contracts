@@ -15,12 +15,14 @@ import {ISietchVerifier} from "./interfaces/ISietchVerifier.sol";
 ///   2. Forwarding via low-level `staticcall` to the inner verifier
 ///   3. Interpreting call success/revert as true/false
 contract SietchVerifier is ISietchVerifier {
+    error ZeroVerifierAddress();
+
     /// Address of the raw verifier contract (deployed bytecode from snark-verifier-sdk).
     address public immutable innerVerifier;
 
     /// @param _innerVerifier Address of the deployed raw verifier contract.
     constructor(address _innerVerifier) {
-        require(_innerVerifier != address(0), "zero verifier address");
+        if (_innerVerifier == address(0)) revert ZeroVerifierAddress();
         innerVerifier = _innerVerifier;
     }
 
@@ -36,11 +38,7 @@ contract SietchVerifier is ISietchVerifier {
         // The publicInputs are already uint256 (big-endian in Solidity), so we
         // concatenate them directly followed by the proof bytes.
         bytes memory callData = abi.encodePacked(
-            publicInputs[0],
-            publicInputs[1],
-            publicInputs[2],
-            publicInputs[3],
-            proof
+            publicInputs[0], publicInputs[1], publicInputs[2], publicInputs[3], proof
         );
 
         (bool success,) = innerVerifier.staticcall(callData);

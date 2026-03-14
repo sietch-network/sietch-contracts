@@ -30,7 +30,10 @@ contract DeployScript is Script {
 
         // VERIFIER_BYTECODE is mandatory — no fallback, no MockVerifier.
         string memory hexBytecode = vm.envString("VERIFIER_BYTECODE");
-        require(bytes(hexBytecode).length > 0, "VERIFIER_BYTECODE is not set. Generate it with gen_evm_verifier before deploying.");
+        require(
+            bytes(hexBytecode).length > 0,
+            "VERIFIER_BYTECODE is not set. Generate it with gen_evm_verifier before deploying."
+        );
 
         vm.startBroadcast(deployerKey);
 
@@ -49,9 +52,8 @@ contract DeployScript is Script {
         SietchBridge implementation = new SietchBridge();
         console.log("SietchBridge implementation:", address(implementation));
 
-        bytes memory initData = abi.encodeCall(
-            SietchBridge.initialize, (deployer, verifierAddr, deployer, deployer)
-        );
+        bytes memory initData =
+            abi.encodeCall(SietchBridge.initialize, (deployer, verifierAddr, deployer, deployer));
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         console.log("SietchBridge proxy:", address(proxy));
 

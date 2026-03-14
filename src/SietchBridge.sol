@@ -3,8 +3,8 @@ pragma solidity ^0.8.28;
 
 import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import {
-    OwnableUpgradeable
-} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+    Ownable2StepUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
 import {
     PausableUpgradeable
 } from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
@@ -19,11 +19,11 @@ import {ISietchVerifier} from "./interfaces/ISietchVerifier.sol";
 ///         state root is not updated within ESCAPE_HATCH_DELAY.
 contract SietchBridge is
     UUPSUpgradeable,
-    OwnableUpgradeable,
+    Ownable2StepUpgradeable,
     PausableUpgradeable,
     ReentrancyGuard
 {
-    // ── Events ──────────────────────────────────────────────────────────
+    /* Events */
 
     event Deposit(
         address indexed depositor, uint256 amount, bytes32 commitment, bytes32 sietchOwner
@@ -37,11 +37,13 @@ contract SietchBridge is
     event StateRootUpdated(bytes32 indexed oldRoot, bytes32 indexed newRoot);
     event TreasuryUpdated(address indexed oldTreasury, address indexed newTreasury);
     event StateRootUpdaterUpdated(address indexed oldUpdater, address indexed newUpdater);
+    event VerifierSet(address indexed verifier);
 
-    // ── Errors ──────────────────────────────────────────────────────────
+    /* Errors */
 
     error ZeroDeposit();
     error ZeroOwner();
+    error ZeroRoot();
     error InvalidProof();
     error UnknownRoot(bytes32 root);
     error NullifierAlreadySpent(bytes32 nullifier);
@@ -53,7 +55,7 @@ contract SietchBridge is
     error DepositAlreadyClaimed(uint256 index);
     error InvalidDepositIndex(uint256 index);
 
-    // ── Types ───────────────────────────────────────────────────────────
+    /* Types */
 
     struct DepositRecord {
         address depositor;
@@ -62,11 +64,7 @@ contract SietchBridge is
         bool emergencyClaimed;
     }
 
-    // ── Constants ───────────────────────────────────────────────────────
-
     uint32 public constant ROOT_HISTORY_SIZE = 100;
-
-    // ── State ───────────────────────────────────────────────────────────
 
     ISietchVerifier public verifier;
     address public treasury;
@@ -84,8 +82,6 @@ contract SietchBridge is
     bytes32[ROOT_HISTORY_SIZE] public rootHistory;
     uint32 public currentRootIndex;
 
-    // ── Fee constants ───────────────────────────────────────────────────
-
     uint256 private constant BPS = 10_000;
     uint256 private constant TIER_1_MAX = 2 ether;
     uint256 private constant TIER_2_MAX = 10 ether;
@@ -99,8 +95,6 @@ contract SietchBridge is
 
     uint256 public constant ESCAPE_HATCH_DELAY = 7 days;
 
-    // ── Initializer (replaces constructor for UUPS) ─────────────────────
-
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
         _disableInitializers();
@@ -112,19 +106,24 @@ contract SietchBridge is
         address _treasury,
         address _stateRootUpdater
     ) external initializer {
-        if (_verifier == address(0) || _treasury == address(0) || _stateRootUpdater == address(0)) {
+        if (
+            _owner == address(0) || _verifier == address(0) || _treasury == address(0)
+                || _stateRootUpdater == address(0)
+        ) {
             revert ZeroAddress();
         }
 
         __Ownable_init(_owner);
+        __Ownable2Step_init();
         __Pausable_init();
+
         verifier = ISietchVerifier(_verifier);
         treasury = _treasury;
         stateRootUpdater = _stateRootUpdater;
         lastStateRootUpdate = block.timestamp;
-    }
 
-    // ── Deposit ─────────────────────────────────────────────────────────
+        emit VerifierSet(_verifier);
+    }
 
     /// @notice Deposit ETH into the bridge. The watcher picks up the event
     ///         and mints pETH on the Sietch chain.
@@ -153,8 +152,6 @@ contract SietchBridge is
         emit Deposit(msg.sender, msg.value, commitment, sietchOwner);
     }
 
-    // ── Withdrawal ──────────────────────────────────────────────────────
-
     /// @notice Withdraw ETH by presenting a valid ZK burn proof.
     /// @param proof          Groth16 proof bytes.
     /// @param nullifier      Burn nullifier (prevents double-spend).
@@ -169,6 +166,7 @@ contract SietchBridge is
         uint256 amount,
         address recipient
     ) external nonReentrant whenNotPaused {
+        if (recipient == address(0)) revert ZeroAddress();
         if (nullifiers[nullifier]) revert NullifierAlreadySpent(nullifier);
         if (!isKnownRoot(merkleRoot)) revert UnknownRoot(merkleRoot);
         if (amount > address(this).balance) {
@@ -195,8 +193,6 @@ contract SietchBridge is
 
         emit Withdrawal(nullifier, amount, recipient, fee);
     }
-
-    // ── Escape hatch (ADR-015) ──────────────────────────────────────────
 
     /// @notice Returns true when the escape hatch is active. Activates
     ///         automatically if the state root has not been updated within
@@ -229,8 +225,6 @@ contract SietchBridge is
         emit EmergencyWithdrawal(msg.sender, record.amount, depositIndex);
     }
 
-    // ── Fee calculation (ADR-018) ───────────────────────────────────────
-
     /// @notice Calculate the tiered withdrawal fee for a given amount.
     /// @param amount  Withdrawal amount in wei.
     /// @return fee    Fee in wei.
@@ -250,14 +244,13 @@ contract SietchBridge is
         fee = (amount * rate) / BPS;
     }
 
-    // ── State root management ───────────────────────────────────────────
-
     /// @notice Update the Sietch Merkle state root. Called by the authorized
     ///         updater (validator set or relayer) after each finalized block.
     ///         Each new root is pushed into a ring buffer so that withdrawals
     ///         can reference any of the last ROOT_HISTORY_SIZE roots.
     function updateStateRoot(bytes32 _newRoot) external {
         if (msg.sender != stateRootUpdater) revert Unauthorized();
+        if (_newRoot == bytes32(0)) revert ZeroRoot();
         bytes32 old = stateRoot;
         stateRoot = _newRoot;
         lastStateRootUpdate = block.timestamp;
@@ -285,8 +278,8 @@ contract SietchBridge is
         return false;
     }
 
-    // ── Admin ───────────────────────────────────────────────────────────
-
+    /// @notice Replace the fee treasury address.
+    /// @param _treasury  New treasury address (must not be zero).
     function setTreasury(address _treasury) external onlyOwner {
         if (_treasury == address(0)) revert ZeroAddress();
         address old = treasury;
@@ -294,6 +287,8 @@ contract SietchBridge is
         emit TreasuryUpdated(old, _treasury);
     }
 
+    /// @notice Replace the authorised state-root updater.
+    /// @param _updater  New updater address (must not be zero).
     function setStateRootUpdater(address _updater) external onlyOwner {
         if (_updater == address(0)) revert ZeroAddress();
         address old = stateRootUpdater;
@@ -301,19 +296,17 @@ contract SietchBridge is
         emit StateRootUpdaterUpdated(old, _updater);
     }
 
+    /// @notice Pause withdrawals. Deposits remain open.
     function pause() external onlyOwner {
         _pause();
     }
 
+    /// @notice Unpause withdrawals.
     function unpause() external onlyOwner {
         _unpause();
     }
 
-    // ── UUPS upgrade authorization ──────────────────────────────────────
-
     function _authorizeUpgrade(address) internal override onlyOwner {}
 
-    // ── Receive ─────────────────────────────────────────────────────────
-
-    receive() external payable {}
+    uint256[50] private __gap;
 }

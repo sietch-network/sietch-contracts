@@ -64,7 +64,7 @@ contract SietchBridge is
         bool emergencyClaimed;
     }
 
-    uint32 public constant ROOT_HISTORY_SIZE = 100;
+    uint32 public constant ROOT_HISTORY_SIZE = 1000;
 
     ISietchVerifier public verifier;
     address public treasury;

@@ -57,6 +57,10 @@ contract SietchBridgeTest is Test {
     address public alice = makeAddr("alice");
     address public bob = makeAddr("bob");
 
+    uint256 public constant EXIT_RESERVE = 0.002 ether;
+    uint256 public constant PROTOCOL_FEE_BPS = 15;
+    uint256 public constant BPS = 10_000;
+
     bytes32 internal constant ALICE_OWNER =
         0x1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b;
     bytes32 internal constant BOB_OWNER =
@@ -67,7 +71,8 @@ contract SietchBridgeTest is Test {
 
         SietchBridge implementation = new SietchBridge();
         bytes memory initData = abi.encodeCall(
-            SietchBridge.initialize, (owner, address(verifier), treasury, rootUpdater)
+            SietchBridge.initialize,
+            (owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE)
         );
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         bridge = SietchBridge(payable(address(proxy)));
@@ -76,19 +81,51 @@ contract SietchBridgeTest is Test {
         vm.deal(bob, 100 ether);
     }
 
+    /* Helpers */
+
+    function _principal(uint256 msgValue) internal view returns (uint256) {
+        uint256 fee = (msgValue * PROTOCOL_FEE_BPS) / BPS;
+        uint256 reserve = bridge.exitReservePerDeposit();
+        return msgValue - fee - reserve;
+    }
+
     /* Deposit */
 
-    function test_deposit_locks_eth() public {
+    function test_deposit_locks_principal() public {
         vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
-        assertEq(address(bridge).balance, 2 ether);
+        // Bridge holds: principal + exitReservePool (protocol fee went to treasury)
+        uint256 fee = (2 ether * PROTOCOL_FEE_BPS) / BPS;
+        uint256 expected = 2 ether - fee;
+        assertEq(address(bridge).balance, expected);
+    }
+
+    function test_deposit_sends_fee_to_treasury() public {
+        uint256 treasuryBefore = treasury.balance;
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+
+        uint256 fee = (2 ether * PROTOCOL_FEE_BPS) / BPS;
+        assertEq(treasury.balance, treasuryBefore + fee);
+    }
+
+    function test_deposit_accumulates_exit_reserve_pool() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+        assertEq(bridge.exitReservePool(), EXIT_RESERVE);
+
+        vm.prank(bob);
+        bridge.deposit{value: 2 ether}(BOB_OWNER);
+        assertEq(bridge.exitReservePool(), EXIT_RESERVE * 2);
     }
 
     function test_deposit_emits_event() public {
-        vm.prank(alice);
+        uint256 principal = _principal(2 ether);
+        uint256 protocolFee = (2 ether * PROTOCOL_FEE_BPS) / BPS;
         vm.expectEmit(true, false, false, false);
-        emit SietchBridge.Deposit(alice, 2 ether, bytes32(0), ALICE_OWNER);
+        emit SietchBridge.Deposit(alice, principal, bytes32(0), ALICE_OWNER, protocolFee, EXIT_RESERVE);
+        vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
     }
 
@@ -98,10 +135,12 @@ contract SietchBridgeTest is Test {
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         Vm.Log[] memory entries = vm.getRecordedLogs();
+        // Two events: treasury call emits nothing extra; one Deposit event
+        // Note: protocolFee > 0 causes a native ETH transfer but no extra log
         assertEq(entries.length, 1);
-        (uint256 amount,, bytes32 emittedOwner) =
-            abi.decode(entries[0].data, (uint256, bytes32, bytes32));
-        assertEq(amount, 2 ether);
+        (uint256 principal,, bytes32 emittedOwner,,) =
+            abi.decode(entries[0].data, (uint256, bytes32, bytes32, uint256, uint256));
+        assertEq(principal, _principal(2 ether));
         assertEq(emittedOwner, ALICE_OWNER);
     }
 
@@ -117,24 +156,46 @@ contract SietchBridgeTest is Test {
         bridge.deposit{value: 1 ether}(bytes32(0));
     }
 
-    function test_multiple_deposits() public {
+    function test_deposit_too_small_reverts() public {
+        // Value smaller than reserve alone must revert
+        vm.prank(alice);
+        vm.expectRevert(SietchBridge.DepositTooSmall.selector);
+        bridge.deposit{value: EXIT_RESERVE - 1}(ALICE_OWNER);
+    }
+
+    function test_deposit_minimum_viable() public {
+        // Exactly the reserve amount: fee on reserve = 0 (rounds down), so principal = 0.
+        // Actually fee = reserve * 15 / 10000 which rounds down to 0 for small values.
+        // The check is: msg.value >= protocolFee + reserve. With reserve = 0.002 ether:
+        // fee = 0.002 ether * 15 / 10000 = 3000000000000 (non-zero). So minimum is higher.
+        uint256 reserve = EXIT_RESERVE;
+        // Minimum value such that fee + reserve <= value:
+        // value * 15 / 10000 + reserve <= value => reserve <= value * (1 - 15/10000)
+        // value >= reserve * 10000 / 9985
+        uint256 minValue = reserve * BPS / (BPS - PROTOCOL_FEE_BPS) + 1;
+        vm.deal(alice, minValue);
+        vm.prank(alice);
+        bridge.deposit{value: minValue}(ALICE_OWNER);
+    }
+
+    function test_multiple_deposits_accumulate_reserves() public {
         vm.prank(alice);
         bridge.deposit{value: 3 ether}(ALICE_OWNER);
 
         vm.prank(bob);
         bridge.deposit{value: 5 ether}(BOB_OWNER);
 
-        assertEq(address(bridge).balance, 8 ether);
+        assertEq(bridge.exitReservePool(), EXIT_RESERVE * 2);
     }
 
-    function test_deposit_records_stored() public {
+    function test_deposit_records_stored_with_principal() public {
         vm.prank(alice);
         bridge.deposit{value: 3 ether}(ALICE_OWNER);
 
         (address depositor, uint256 amount, bytes32 sietchOwner, bool claimed) =
             bridge.depositRecords(0);
         assertEq(depositor, alice);
-        assertEq(amount, 3 ether);
+        assertEq(amount, _principal(3 ether));
         assertEq(sietchOwner, ALICE_OWNER);
         assertFalse(claimed);
         assertEq(bridge.depositCount(), 1);
@@ -161,7 +222,7 @@ contract SietchBridgeTest is Test {
         assertEq(d1, bob);
         assertEq(o1, BOB_OWNER);
         assertEq(d2, alice);
-        assertEq(a2, 3 ether);
+        assertEq(a2, _principal(3 ether));
         assertEq(o2, ALICE_OWNER);
     }
 
@@ -181,11 +242,28 @@ contract SietchBridgeTest is Test {
     }
 
     function testFuzz_deposit_any_amount(uint256 amount) public {
-        amount = bound(amount, 1, 10_000 ether);
+        // Minimum: must cover reserve + fee on value
+        // fee = amount * 15 / 10000; need amount >= fee + reserve
+        // => amount >= EXIT_RESERVE * 10000 / 9985 (approx)
+        uint256 minAmount = EXIT_RESERVE * BPS / (BPS - PROTOCOL_FEE_BPS) + 1;
+        amount = bound(amount, minAmount, 10_000 ether);
         vm.deal(alice, amount);
         vm.prank(alice);
         bridge.deposit{value: amount}(ALICE_OWNER);
-        assertEq(address(bridge).balance, amount);
+
+        uint256 fee = (amount * PROTOCOL_FEE_BPS) / BPS;
+        uint256 expectedBalance = amount - fee;
+        assertEq(address(bridge).balance, expectedBalance);
+    }
+
+    function test_deposit_one_eth_yields_expected_principal() public {
+        vm.prank(alice);
+        bridge.deposit{value: 1 ether}(ALICE_OWNER);
+
+        // 1 ETH: fee = 0.0015 ETH, reserve = 0.002 ETH, principal = 0.9965 ETH
+        uint256 expected = 1 ether - (1 ether * 15 / 10_000) - EXIT_RESERVE;
+        (, uint256 storedAmount,,) = bridge.depositRecords(0);
+        assertEq(storedAmount, expected);
     }
 
     /* Withdrawal */
@@ -195,7 +273,12 @@ contract SietchBridgeTest is Test {
         bridge.updateStateRoot(root);
     }
 
-    function test_withdraw_valid_proof() public {
+    function _fundBridge(uint256 amount) internal {
+        // Fund the bridge directly (simulating accumulated deposits)
+        vm.deal(address(bridge), amount);
+    }
+
+    function test_withdraw_valid_proof_full_amount_to_recipient() public {
         vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
@@ -203,14 +286,16 @@ contract SietchBridgeTest is Test {
         bytes32 root = keccak256("root");
         _setRoot(root);
 
+        uint256 principal = _principal(2 ether);
         uint256 bobBefore = bob.balance;
         uint256 treasuryBefore = treasury.balance;
 
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
 
-        uint256 fee = bridge.calculateFee(2 ether);
-        assertEq(bob.balance, bobBefore + 2 ether - fee);
-        assertEq(treasury.balance, treasuryBefore + fee);
+        // Full amount to recipient — no withdrawal fee
+        assertEq(bob.balance, bobBefore + principal);
+        // Treasury gets no additional fee on withdrawal
+        assertEq(treasury.balance, treasuryBefore);
     }
 
     function test_withdraw_invalid_proof_reverts() public {
@@ -223,7 +308,7 @@ contract SietchBridgeTest is Test {
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(SietchBridge.InvalidProof.selector);
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 1 ether, bob);
     }
 
     function test_withdraw_duplicate_nullifier_reverts() public {
@@ -234,12 +319,12 @@ contract SietchBridgeTest is Test {
         _setRoot(root);
 
         bytes32 nullifier = keccak256("nullifier_1");
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 1 ether, bob);
 
         vm.expectRevert(
             abi.encodeWithSelector(SietchBridge.NullifierAlreadySpent.selector, nullifier)
         );
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 1 ether, bob);
     }
 
     function test_withdraw_exceeds_balance_reverts() public {
@@ -249,28 +334,31 @@ contract SietchBridgeTest is Test {
         bytes32 root = keccak256("root");
         _setRoot(root);
 
+        // Available principal = balance - exitReservePool (not raw balance).
+        uint256 available = bridge.availablePrincipal();
+
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(
-            abi.encodeWithSelector(SietchBridge.WithdrawalExceedsBalance.selector, 5 ether, 1 ether)
+            abi.encodeWithSelector(
+                SietchBridge.WithdrawalExceedsBalance.selector, 5 ether, available
+            )
         );
         bridge.withdraw(hex"deadbeef", nullifier, root, 5 ether, bob);
     }
 
-    function test_withdraw_fee_to_treasury() public {
+    function test_withdraw_emits_zero_fee() public {
         vm.prank(alice);
-        bridge.deposit{value: 10 ether}(ALICE_OWNER);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         bytes32 root = keccak256("root");
         _setRoot(root);
 
         bytes32 nullifier = keccak256("nullifier_1");
-        uint256 treasuryBefore = treasury.balance;
+        uint256 principal = _principal(2 ether);
 
-        bridge.withdraw(hex"deadbeef", nullifier, root, 10 ether, bob);
-
-        uint256 fee = bridge.calculateFee(10 ether);
-        assertGt(fee, 0);
-        assertEq(treasury.balance, treasuryBefore + fee);
+        vm.expectEmit(true, false, true, true);
+        emit SietchBridge.Withdrawal(nullifier, principal, bob, 0);
+        bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
     }
 
     function test_withdraw_unknown_root_reverts() public {
@@ -283,7 +371,7 @@ contract SietchBridgeTest is Test {
         bytes32 unknownRoot = keccak256("unknown");
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(abi.encodeWithSelector(SietchBridge.UnknownRoot.selector, unknownRoot));
-        bridge.withdraw(hex"deadbeef", nullifier, unknownRoot, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, unknownRoot, 1 ether, bob);
     }
 
     function test_withdraw_zero_root_reverts() public {
@@ -295,7 +383,7 @@ contract SietchBridgeTest is Test {
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(abi.encodeWithSelector(SietchBridge.UnknownRoot.selector, bytes32(0)));
-        bridge.withdraw(hex"deadbeef", nullifier, bytes32(0), 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, bytes32(0), 1 ether, bob);
     }
 
     function test_withdraw_zero_recipient_reverts() public {
@@ -307,7 +395,7 @@ contract SietchBridgeTest is Test {
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(SietchBridge.ZeroAddress.selector);
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, address(0));
+        bridge.withdraw(hex"deadbeef", nullifier, root, 1 ether, address(0));
     }
 
     function test_withdraw_with_historic_root() public {
@@ -323,10 +411,10 @@ contract SietchBridgeTest is Test {
 
         bytes32 nullifier = keccak256("nullifier_1");
         uint256 bobBefore = bob.balance;
-        bridge.withdraw(hex"deadbeef", nullifier, oldRoot, 2 ether, bob);
+        uint256 principal = _principal(2 ether);
+        bridge.withdraw(hex"deadbeef", nullifier, oldRoot, principal, bob);
 
-        uint256 fee = bridge.calculateFee(2 ether);
-        assertEq(bob.balance, bobBefore + 2 ether - fee);
+        assertEq(bob.balance, bobBefore + principal);
     }
 
     function test_withdraw_evicted_root_reverts() public {
@@ -345,27 +433,35 @@ contract SietchBridgeTest is Test {
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert(abi.encodeWithSelector(SietchBridge.UnknownRoot.selector, oldRoot));
-        bridge.withdraw(hex"deadbeef", nullifier, oldRoot, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, oldRoot, 1 ether, bob);
     }
 
-    function test_withdraw_reverting_treasury_blocks_withdrawal() public {
-        RevertingReceiver badTreasury = new RevertingReceiver();
-        vm.prank(owner);
-        bridge.setTreasury(address(badTreasury));
-
+    function test_withdraw_reverting_treasury_does_not_block_withdrawal() public {
+        // Deposit first (with the working treasury), then switch treasury to a reverting one.
+        // Withdrawal no longer sends fees to treasury, so a reverting treasury
+        // must NOT block withdrawals.
         vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
 
         bytes32 root = keccak256("root");
         _setRoot(root);
 
+        RevertingReceiver badTreasury = new RevertingReceiver();
+        vm.prank(owner);
+        bridge.setTreasury(address(badTreasury));
+
         bytes32 nullifier = keccak256("nullifier_1");
-        vm.expectRevert(SietchBridge.TransferFailed.selector);
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
+        uint256 principal = _principal(2 ether);
+        uint256 bobBefore = bob.balance;
+
+        // Should succeed — no fee transfer to treasury on withdrawal
+        bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
+        assertEq(bob.balance, bobBefore + principal);
     }
 
-    function testFuzz_withdraw_amount_plus_fee_equals_input(uint256 amount) public {
-        amount = bound(amount, 1, 50 ether);
+    function testFuzz_withdraw_full_amount_to_recipient(uint256 amount) public {
+        uint256 minAmount = EXIT_RESERVE * BPS / (BPS - PROTOCOL_FEE_BPS) + 1;
+        amount = bound(amount, minAmount, 50 ether);
 
         vm.deal(alice, amount);
         vm.prank(alice);
@@ -375,14 +471,15 @@ contract SietchBridgeTest is Test {
         _setRoot(root);
 
         bytes32 nullifier = keccak256(abi.encodePacked("fuzz_withdraw", amount));
+        uint256 principal = _principal(amount);
         uint256 recipientBefore = bob.balance;
         uint256 treasuryBefore = treasury.balance;
 
-        bridge.withdraw(hex"deadbeef", nullifier, root, amount, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
 
-        uint256 recipientGain = bob.balance - recipientBefore;
-        uint256 treasuryGain = treasury.balance - treasuryBefore;
-        assertEq(recipientGain + treasuryGain, amount);
+        // Full principal to recipient, nothing extra to treasury
+        assertEq(bob.balance - recipientBefore, principal);
+        assertEq(treasury.balance, treasuryBefore);
     }
 
     /* Reentrancy */
@@ -401,68 +498,45 @@ contract SietchBridgeTest is Test {
         bytes32 nullifier2 = keccak256("null_2");
 
         vm.expectRevert();
-        attacker.attack(nullifier1, nullifier2, root, 2 ether);
+        attacker.attack(nullifier1, nullifier2, root, 1 ether);
     }
 
-    /* Fee schedule */
+    /* Exit reserve */
 
-    function test_fee_tiers_all_brackets() public view {
-        assertEq(bridge.calculateFee(1 ether), 0.005 ether);
-        assertEq(bridge.calculateFee(2 ether), 0.01 ether);
-
-        assertEq(bridge.calculateFee(5 ether), 0.02 ether);
-        assertEq(bridge.calculateFee(10 ether), 0.04 ether);
-
-        assertEq(bridge.calculateFee(25 ether), 0.075 ether);
-        assertEq(bridge.calculateFee(50 ether), 0.15 ether);
-
-        assertEq(bridge.calculateFee(100 ether), 0.2 ether);
-        assertEq(bridge.calculateFee(500 ether), 1 ether);
-
-        assertEq(bridge.calculateFee(1000 ether), 1.5 ether);
+    function test_set_exit_reserve_rate() public {
+        uint256 newRate = 0.005 ether;
+        vm.prank(owner);
+        bridge.setExitReserveRate(newRate);
+        assertEq(bridge.exitReservePerDeposit(), newRate);
     }
 
-    function test_fee_calculation_precision() public view {
-        assertEq(bridge.calculateFee(2 ether), 0.01 ether);
-        assertEq(bridge.calculateFee(10 ether), 0.04 ether);
-        assertEq(bridge.calculateFee(50 ether), 0.15 ether);
-        assertEq(bridge.calculateFee(500 ether), 1 ether);
-
-        uint256 aboveTier1 = 2 ether + 1;
-        uint256 aboveTier2 = 10 ether + 1;
-        uint256 aboveTier3 = 50 ether + 1;
-        uint256 aboveTier4 = 500 ether + 1;
-        assertEq(bridge.calculateFee(aboveTier1), aboveTier1 * 40 / 10_000);
-        assertEq(bridge.calculateFee(aboveTier2), aboveTier2 * 30 / 10_000);
-        assertEq(bridge.calculateFee(aboveTier3), aboveTier3 * 20 / 10_000);
-        assertEq(bridge.calculateFee(aboveTier4), aboveTier4 * 15 / 10_000);
-
-        uint256 belowTier1 = 2 ether - 1;
-        uint256 belowTier2 = 10 ether - 1;
-        uint256 belowTier3 = 50 ether - 1;
-        uint256 belowTier4 = 500 ether - 1;
-        assertEq(bridge.calculateFee(belowTier1), belowTier1 * 50 / 10_000);
-        assertEq(bridge.calculateFee(belowTier2), belowTier2 * 40 / 10_000);
-        assertEq(bridge.calculateFee(belowTier3), belowTier3 * 30 / 10_000);
-        assertEq(bridge.calculateFee(belowTier4), belowTier4 * 20 / 10_000);
-
-        assertEq(bridge.calculateFee(1), 0);
+    function test_set_exit_reserve_rate_emits_event() public {
+        uint256 newRate = 0.005 ether;
+        vm.prank(owner);
+        vm.expectEmit(false, false, false, true);
+        emit SietchBridge.ExitReserveRateUpdated(EXIT_RESERVE, newRate);
+        bridge.setExitReserveRate(newRate);
     }
 
-    function test_fee_zero_amount_returns_zero() public view {
-        assertEq(bridge.calculateFee(0), 0);
+    function test_set_exit_reserve_rate_zero_disables_reserve() public {
+        vm.prank(owner);
+        bridge.setExitReserveRate(0);
+        assertEq(bridge.exitReservePerDeposit(), 0);
+
+        // Deposit should work with reserve = 0
+        vm.prank(alice);
+        bridge.deposit{value: 1 ether}(ALICE_OWNER);
+        assertEq(bridge.exitReservePool(), 0);
+
+        uint256 fee = (1 ether * PROTOCOL_FEE_BPS) / BPS;
+        uint256 expectedBalance = 1 ether - fee;
+        assertEq(address(bridge).balance, expectedBalance);
     }
 
-    function testFuzz_fee_rate_bounded(uint256 amount) public view {
-        vm.assume(amount > 0 && amount < type(uint128).max);
-        uint256 fee = bridge.calculateFee(amount);
-        assertLe(fee, (amount * 50) / 10_000);
-    }
-
-    function testFuzz_fee_always_less_than_amount(uint256 amount) public view {
-        amount = bound(amount, 1, type(uint128).max);
-        uint256 fee = bridge.calculateFee(amount);
-        assertLt(fee, amount);
+    function test_set_exit_reserve_rate_non_owner_reverts() public {
+        vm.prank(alice);
+        vm.expectRevert();
+        bridge.setExitReserveRate(0.005 ether);
     }
 
     /* Pause */
@@ -479,7 +553,7 @@ contract SietchBridgeTest is Test {
 
         bytes32 nullifier = keccak256("nullifier_1");
         vm.expectRevert();
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
+        bridge.withdraw(hex"deadbeef", nullifier, root, 1 ether, bob);
     }
 
     function test_pause_allows_deposits() public {
@@ -488,7 +562,9 @@ contract SietchBridgeTest is Test {
 
         vm.prank(alice);
         bridge.deposit{value: 1 ether}(ALICE_OWNER);
-        assertEq(address(bridge).balance, 1 ether);
+        // Bridge holds principal + reserve (fee went to treasury)
+        uint256 fee = (1 ether * PROTOCOL_FEE_BPS) / BPS;
+        assertEq(address(bridge).balance, 1 ether - fee);
     }
 
     function test_unpause_restores_withdrawals() public {
@@ -504,7 +580,8 @@ contract SietchBridgeTest is Test {
         bridge.unpause();
 
         bytes32 nullifier = keccak256("nullifier_1");
-        bridge.withdraw(hex"deadbeef", nullifier, root, 2 ether, bob);
+        uint256 principal = _principal(2 ether);
+        bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
     }
 
     function test_only_owner_can_pause() public {
@@ -556,9 +633,11 @@ contract SietchBridgeTest is Test {
         assertFalse(bridge.escapeHatchActive());
     }
 
-    function test_emergency_withdraw() public {
+    function test_emergency_withdraw_returns_principal() public {
         vm.prank(alice);
         bridge.deposit{value: 5 ether}(ALICE_OWNER);
+
+        uint256 principal = _principal(5 ether);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -566,18 +645,21 @@ contract SietchBridgeTest is Test {
         vm.prank(alice);
         bridge.emergencyWithdraw(0);
 
-        assertEq(alice.balance, aliceBefore + 5 ether);
+        // Returns principal only — protocol fee and reserve are non-refundable
+        assertEq(alice.balance, aliceBefore + principal);
     }
 
     function test_emergency_withdraw_emits_event() public {
         vm.prank(alice);
         bridge.deposit{value: 5 ether}(ALICE_OWNER);
 
+        uint256 principal = _principal(5 ether);
+
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
         vm.prank(alice);
         vm.expectEmit(true, true, false, true);
-        emit SietchBridge.EmergencyWithdrawal(alice, 5 ether, 0);
+        emit SietchBridge.EmergencyWithdrawal(alice, principal, 0);
         bridge.emergencyWithdraw(0);
     }
 
@@ -626,24 +708,14 @@ contract SietchBridgeTest is Test {
         bridge.emergencyWithdraw(99);
     }
 
-    function test_emergency_withdraw_no_fee() public {
-        vm.prank(alice);
-        bridge.deposit{value: 5 ether}(ALICE_OWNER);
-
-        vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
-
-        uint256 aliceBefore = alice.balance;
-        vm.prank(alice);
-        bridge.emergencyWithdraw(0);
-
-        assertEq(alice.balance, aliceBefore + 5 ether);
-    }
-
     function test_emergency_withdraw_multiple_deposits() public {
         vm.prank(alice);
         bridge.deposit{value: 3 ether}(ALICE_OWNER);
         vm.prank(alice);
         bridge.deposit{value: 7 ether}(ALICE_OWNER);
+
+        uint256 principal0 = _principal(3 ether);
+        uint256 principal1 = _principal(7 ether);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
@@ -654,12 +726,14 @@ contract SietchBridgeTest is Test {
         vm.prank(alice);
         bridge.emergencyWithdraw(1);
 
-        assertEq(alice.balance, aliceBefore + 10 ether);
+        assertEq(alice.balance, aliceBefore + principal0 + principal1);
     }
 
     function test_emergency_withdraw_works_when_paused() public {
         vm.prank(alice);
         bridge.deposit{value: 5 ether}(ALICE_OWNER);
+
+        uint256 principal = _principal(5 ether);
 
         vm.prank(owner);
         bridge.pause();
@@ -669,22 +743,25 @@ contract SietchBridgeTest is Test {
         uint256 aliceBefore = alice.balance;
         vm.prank(alice);
         bridge.emergencyWithdraw(0);
-        assertEq(alice.balance, aliceBefore + 5 ether);
+        assertEq(alice.balance, aliceBefore + principal);
     }
 
-    function testFuzz_emergency_returns_exact_deposit(uint256 amount) public {
-        amount = bound(amount, 1, 10_000 ether);
+    function testFuzz_emergency_returns_exact_principal(uint256 amount) public {
+        uint256 minAmount = EXIT_RESERVE * BPS / (BPS - PROTOCOL_FEE_BPS) + 1;
+        amount = bound(amount, minAmount, 10_000 ether);
         vm.deal(alice, amount);
 
         vm.prank(alice);
         bridge.deposit{value: amount}(ALICE_OWNER);
+
+        uint256 principal = _principal(amount);
 
         vm.warp(block.timestamp + bridge.ESCAPE_HATCH_DELAY() + 1);
 
         uint256 aliceBefore = alice.balance;
         vm.prank(alice);
         bridge.emergencyWithdraw(0);
-        assertEq(alice.balance, aliceBefore + amount);
+        assertEq(alice.balance, aliceBefore + principal);
     }
 
     /* State root */
@@ -862,7 +939,7 @@ contract SietchBridgeTest is Test {
 
     function test_cannot_initialize_twice() public {
         vm.expectRevert();
-        bridge.initialize(owner, address(verifier), treasury, rootUpdater);
+        bridge.initialize(owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE);
     }
 
     function test_initialize_zero_owner_reverts() public {
@@ -871,7 +948,8 @@ contract SietchBridgeTest is Test {
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
-                SietchBridge.initialize, (address(0), address(verifier), treasury, rootUpdater)
+                SietchBridge.initialize,
+                (address(0), address(verifier), treasury, rootUpdater, EXIT_RESERVE)
             )
         );
     }
@@ -881,7 +959,9 @@ contract SietchBridgeTest is Test {
         vm.expectRevert(SietchBridge.ZeroAddress.selector);
         new ERC1967Proxy(
             address(impl),
-            abi.encodeCall(SietchBridge.initialize, (owner, address(0), treasury, rootUpdater))
+            abi.encodeCall(
+                SietchBridge.initialize, (owner, address(0), treasury, rootUpdater, EXIT_RESERVE)
+            )
         );
     }
 
@@ -891,7 +971,8 @@ contract SietchBridgeTest is Test {
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
-                SietchBridge.initialize, (owner, address(verifier), address(0), rootUpdater)
+                SietchBridge.initialize,
+                (owner, address(verifier), address(0), rootUpdater, EXIT_RESERVE)
             )
         );
     }
@@ -902,9 +983,24 @@ contract SietchBridgeTest is Test {
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
-                SietchBridge.initialize, (owner, address(verifier), treasury, address(0))
+                SietchBridge.initialize,
+                (owner, address(verifier), treasury, address(0), EXIT_RESERVE)
             )
         );
+    }
+
+    function test_initialize_sets_exit_reserve_per_deposit() public {
+        SietchBridge impl = new SietchBridge();
+        uint256 customReserve = 0.005 ether;
+        ERC1967Proxy proxy = new ERC1967Proxy(
+            address(impl),
+            abi.encodeCall(
+                SietchBridge.initialize,
+                (owner, address(verifier), treasury, rootUpdater, customReserve)
+            )
+        );
+        SietchBridge b = SietchBridge(payable(address(proxy)));
+        assertEq(b.exitReservePerDeposit(), customReserve);
     }
 
     function test_initialize_emits_verifier_set() public {
@@ -914,7 +1010,8 @@ contract SietchBridgeTest is Test {
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
-                SietchBridge.initialize, (owner, address(verifier), treasury, rootUpdater)
+                SietchBridge.initialize,
+                (owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE)
             )
         );
     }
@@ -922,7 +1019,7 @@ contract SietchBridgeTest is Test {
     function test_implementation_cannot_be_initialized() public {
         SietchBridge impl = new SietchBridge();
         vm.expectRevert();
-        impl.initialize(owner, address(verifier), treasury, rootUpdater);
+        impl.initialize(owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE);
     }
 
     /* UUPS upgrade */
@@ -952,11 +1049,299 @@ contract SietchBridgeTest is Test {
         vm.prank(owner);
         bridge.upgradeToAndCall(address(newImpl), "");
 
-        assertEq(address(bridge).balance, 5 ether);
+        uint256 fee = (5 ether * PROTOCOL_FEE_BPS) / BPS;
+        assertEq(address(bridge).balance, 5 ether - fee);
         assertEq(bridge.stateRoot(), root);
         assertEq(bridge.depositCount(), 1);
+        assertEq(bridge.exitReservePerDeposit(), EXIT_RESERVE);
 
         (,, bytes32 storedOwner,) = bridge.depositRecords(0);
         assertEq(storedOwner, ALICE_OWNER);
+    }
+
+    /* SIE-91: Exit reserve accounting and sponsor reimbursement */
+
+    // Helper: deposit and set a root, return principal locked.
+    function _depositAndSetRoot(address depositor, uint256 msgValue, bytes32 sietchOwner, bytes32 root)
+        internal
+        returns (uint256 principal)
+    {
+        vm.prank(depositor);
+        bridge.deposit{value: msgValue}(sietchOwner);
+        _setRoot(root);
+        principal = _principal(msgValue);
+    }
+
+    function test_withdraw_balance_invariant_excludes_reserve() public {
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
+        uint256 principal = _principal(2 ether);
+
+        // Attempting to withdraw more than availablePrincipal() must revert.
+        // availablePrincipal = bridge.balance - exitReservePool
+        uint256 available = bridge.availablePrincipal();
+        bytes32 nullifier = keccak256("nullifier_1");
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SietchBridge.WithdrawalExceedsBalance.selector, available + 1, available
+            )
+        );
+        bridge.withdraw(hex"deadbeef", nullifier, root, available + 1, bob);
+
+        // Exact principal must succeed.
+        bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
+    }
+
+    function test_withdraw_cannot_drain_reserve_pool() public {
+        // Deposit twice so the reserve pool has 2 × EXIT_RESERVE.
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+        vm.prank(bob);
+        bridge.deposit{value: 2 ether}(BOB_OWNER);
+
+        bytes32 root = keccak256("root");
+        _setRoot(root);
+
+        // Total principal across both deposits.
+        uint256 totalPrincipal = _principal(2 ether) + _principal(2 ether);
+        bytes32 nullifier = keccak256("drain_attempt");
+
+        // Trying to withdraw totalPrincipal + 1 should revert.
+        uint256 available = bridge.availablePrincipal();
+        assertEq(available, totalPrincipal);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SietchBridge.WithdrawalExceedsBalance.selector, totalPrincipal + 1, totalPrincipal
+            )
+        );
+        bridge.withdraw(hex"deadbeef", nullifier, root, totalPrincipal + 1, bob);
+
+        // exitReservePool must be untouched.
+        assertEq(bridge.exitReservePool(), EXIT_RESERVE * 2);
+    }
+
+    function test_sponsored_withdraw_reimburses_sponsor() public {
+        // Fund the bridge with a real deposit.
+        uint256 principal = _depositAndSetRoot(alice, 5 ether, ALICE_OWNER, keccak256("root"));
+
+        address sponsor = makeAddr("sponsor");
+        vm.deal(sponsor, 1 ether); // gas money
+
+        // Use a non-zero gas price so reimbursement is non-trivial.
+        vm.txGasPrice(10 gwei);
+
+        uint256 sponsorBefore = sponsor.balance;
+        uint256 poolBefore = bridge.exitReservePool();
+
+        bytes32 nullifier = keccak256("sponsored_nullifier");
+        vm.prank(sponsor);
+        bridge.withdraw(hex"deadbeef", nullifier, keccak256("root"), principal, bob);
+
+        // Sponsor should have received some reimbursement.
+        assertGt(sponsor.balance, sponsorBefore);
+        // Reserve pool must have decreased by the reimbursement amount.
+        uint256 poolAfter = bridge.exitReservePool();
+        assertLt(poolAfter, poolBefore);
+        // totalReimbursed must track it.
+        assertEq(bridge.totalReimbursed(), poolBefore - poolAfter);
+    }
+
+    function test_sponsored_withdraw_emits_sponsor_reimbursed_event() public {
+        uint256 principal = _depositAndSetRoot(alice, 5 ether, ALICE_OWNER, keccak256("root2"));
+
+        address sponsor = makeAddr("sponsor2");
+        vm.deal(sponsor, 1 ether);
+
+        // Non-zero gas price so reimbursement amount > 0.
+        vm.txGasPrice(10 gwei);
+
+        bytes32 nullifier = keccak256("sponsored_nullifier_2");
+        vm.recordLogs();
+        vm.prank(sponsor);
+        bridge.withdraw(hex"deadbeef", nullifier, keccak256("root2"), principal, bob);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        // Find the SponsorReimbursed event (topic0 = keccak256("SponsorReimbursed(address,uint256,uint256)"))
+        bytes32 sponsorReimbursedSig =
+            keccak256("SponsorReimbursed(address,uint256,uint256)");
+        bool found;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == sponsorReimbursedSig) {
+                found = true;
+                address emittedSponsor = address(uint160(uint256(logs[i].topics[1])));
+                assertEq(emittedSponsor, sponsor);
+                (uint256 reimbursed, uint256 gasCost) =
+                    abi.decode(logs[i].data, (uint256, uint256));
+                // Both gasCost and reimbursement must be positive (non-zero gas price).
+                assertGt(gasCost, 0);
+                assertGt(reimbursed, 0);
+                assertLe(reimbursed, gasCost);
+                break;
+            }
+        }
+        assertTrue(found, "SponsorReimbursed event not emitted");
+    }
+
+    function test_self_withdraw_no_reimbursement() public {
+        // When msg.sender == recipient, no reimbursement should occur.
+        uint256 principal = _depositAndSetRoot(alice, 5 ether, ALICE_OWNER, keccak256("self_root"));
+
+        uint256 poolBefore = bridge.exitReservePool();
+        uint256 reimbursedBefore = bridge.totalReimbursed();
+
+        bytes32 nullifier = keccak256("self_nullifier");
+        // alice withdraws to herself
+        vm.prank(alice);
+        bridge.withdraw(hex"deadbeef", nullifier, keccak256("self_root"), principal, alice);
+
+        assertEq(bridge.exitReservePool(), poolBefore);
+        assertEq(bridge.totalReimbursed(), reimbursedBefore);
+    }
+
+    function test_self_withdraw_no_sponsor_event() public {
+        uint256 principal =
+            _depositAndSetRoot(alice, 5 ether, ALICE_OWNER, keccak256("self_root2"));
+
+        bytes32 nullifier = keccak256("self_nullifier2");
+        vm.recordLogs();
+        vm.prank(alice);
+        bridge.withdraw(hex"deadbeef", nullifier, keccak256("self_root2"), principal, alice);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 sponsorReimbursedSig =
+            keccak256("SponsorReimbursed(address,uint256,uint256)");
+        for (uint256 i = 0; i < logs.length; i++) {
+            assertNotEq(logs[i].topics[0], sponsorReimbursedSig, "Unexpected SponsorReimbursed");
+        }
+    }
+
+    function test_sponsor_reimbursement_capped_at_pool() public {
+        // Deploy a fresh bridge with exitReservePerDeposit = 0 so the pool stays at zero.
+        SietchBridge freshImpl = new SietchBridge();
+        bytes memory initData = abi.encodeCall(
+            SietchBridge.initialize, (owner, address(verifier), treasury, rootUpdater, 0)
+        );
+        ERC1967Proxy proxy = new ERC1967Proxy(address(freshImpl), initData);
+        SietchBridge noReserveBridge = SietchBridge(payable(address(proxy)));
+
+        vm.deal(alice, 5 ether);
+        vm.prank(alice);
+        noReserveBridge.deposit{value: 5 ether}(ALICE_OWNER);
+
+        bytes32 root = keccak256("no_reserve_root");
+        vm.prank(rootUpdater);
+        noReserveBridge.updateStateRoot(root);
+
+        assertEq(noReserveBridge.exitReservePool(), 0);
+
+        address sponsor = makeAddr("sponsor3");
+        vm.deal(sponsor, 1 ether);
+
+        // With 0 reserve, fee = 5 ether * 15 / 10000; principal = 5 ether - fee.
+        uint256 fee = (5 ether * PROTOCOL_FEE_BPS) / BPS;
+        uint256 noReservePrincipal = 5 ether - fee;
+
+        bytes32 nullifier = keccak256("no_reserve_nullifier");
+        uint256 sponsorBefore = sponsor.balance;
+
+        vm.prank(sponsor);
+        noReserveBridge.withdraw(hex"deadbeef", nullifier, root, noReservePrincipal, bob);
+
+        // Pool was zero: sponsor gets nothing but call succeeds.
+        assertEq(sponsor.balance, sponsorBefore);
+        assertEq(noReserveBridge.totalReimbursed(), 0);
+    }
+
+    function test_top_up_reserve_increases_pool() public {
+        uint256 poolBefore = bridge.exitReservePool();
+        uint256 topUp = 1 ether;
+
+        vm.deal(alice, topUp);
+        vm.prank(alice);
+        bridge.topUpReserve{value: topUp}();
+
+        assertEq(bridge.exitReservePool(), poolBefore + topUp);
+    }
+
+    function test_top_up_reserve_emits_event() public {
+        uint256 topUp = 0.5 ether;
+        vm.deal(alice, topUp);
+        vm.prank(alice);
+        vm.expectEmit(true, false, false, true);
+        emit SietchBridge.ReserveTopUp(alice, topUp);
+        bridge.topUpReserve{value: topUp}();
+    }
+
+    function test_top_up_reserve_callable_by_anyone() public {
+        address stranger = makeAddr("stranger");
+        vm.deal(stranger, 1 ether);
+        vm.prank(stranger);
+        bridge.topUpReserve{value: 0.1 ether}();
+        assertGt(bridge.exitReservePool(), 0);
+    }
+
+    function test_available_principal_equals_balance_minus_pool() public {
+        vm.prank(alice);
+        bridge.deposit{value: 3 ether}(ALICE_OWNER);
+
+        uint256 expected = address(bridge).balance - bridge.exitReservePool();
+        assertEq(bridge.availablePrincipal(), expected);
+    }
+
+    function test_reserve_health_returns_correct_values() public {
+        vm.prank(alice);
+        bridge.deposit{value: 3 ether}(ALICE_OWNER);
+
+        (uint256 pool, uint256 perDeposit, uint256 reimbursed) = bridge.reserveHealth();
+        assertEq(pool, bridge.exitReservePool());
+        assertEq(perDeposit, bridge.exitReservePerDeposit());
+        assertEq(reimbursed, bridge.totalReimbursed());
+    }
+
+    function test_total_protocol_fees_tracked() public {
+        uint256 fee1 = (2 ether * PROTOCOL_FEE_BPS) / BPS;
+        vm.prank(alice);
+        bridge.deposit{value: 2 ether}(ALICE_OWNER);
+        assertEq(bridge.totalProtocolFees(), fee1);
+
+        uint256 fee2 = (3 ether * PROTOCOL_FEE_BPS) / BPS;
+        vm.prank(bob);
+        bridge.deposit{value: 3 ether}(BOB_OWNER);
+        assertEq(bridge.totalProtocolFees(), fee1 + fee2);
+    }
+
+    function test_balance_invariant_after_top_up_and_withdraw() public {
+        vm.prank(alice);
+        bridge.deposit{value: 5 ether}(ALICE_OWNER);
+
+        // Top up the reserve to ensure balance >= pool always.
+        vm.deal(owner, 1 ether);
+        vm.prank(owner);
+        bridge.topUpReserve{value: 1 ether}();
+
+        bytes32 root = keccak256("inv_root");
+        _setRoot(root);
+
+        uint256 principal = _principal(5 ether);
+        bytes32 nullifier = keccak256("inv_nullifier");
+        bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
+
+        // After withdrawal the balance invariant must still hold.
+        assertGe(address(bridge).balance, bridge.exitReservePool());
+    }
+
+    function testFuzz_reserve_pool_never_exceeds_balance(uint256 amount) public {
+        uint256 minAmount = EXIT_RESERVE * BPS / (BPS - PROTOCOL_FEE_BPS) + 1;
+        amount = bound(amount, minAmount, 50 ether);
+
+        vm.deal(alice, amount);
+        vm.prank(alice);
+        bridge.deposit{value: amount}(ALICE_OWNER);
+
+        assertLe(bridge.exitReservePool(), address(bridge).balance);
     }
 }

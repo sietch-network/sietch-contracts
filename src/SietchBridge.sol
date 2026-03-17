@@ -14,7 +14,8 @@ import {ISietchVerifier} from "./interfaces/ISietchVerifier.sol";
 /// @title SietchBridge
 /// @notice Ethereum-side bridge for the Sietch privacy network.
 ///         Locks ETH on deposit, releases ETH on valid ZK burn-proof withdrawal.
-/// @dev    UUPS-upgradeable (ADR-002). Tiered withdrawal fees (ADR-018).
+/// @dev    UUPS-upgradeable (ADR-002). Deposit-side fee: 15 bps protocol fee
+///         plus a dynamic absolute exit reserve (ADR-028).
 ///         Emergency pause (ADR-015). Escape hatch activates automatically if the
 ///         state root is not updated within ESCAPE_HATCH_DELAY.
 contract SietchBridge is
@@ -26,7 +27,12 @@ contract SietchBridge is
     /* Events */
 
     event Deposit(
-        address indexed depositor, uint256 amount, bytes32 commitment, bytes32 sietchOwner
+        address indexed depositor,
+        uint256 principal,
+        bytes32 commitment,
+        bytes32 sietchOwner,
+        uint256 protocolFee,
+        uint256 exitReserve
     );
     event Withdrawal(
         bytes32 indexed nullifier, uint256 amount, address indexed recipient, uint256 fee
@@ -38,6 +44,9 @@ contract SietchBridge is
     event TreasuryUpdated(address indexed oldTreasury, address indexed newTreasury);
     event StateRootUpdaterUpdated(address indexed oldUpdater, address indexed newUpdater);
     event VerifierSet(address indexed verifier);
+    event ExitReserveRateUpdated(uint256 oldRate, uint256 newRate);
+    event SponsorReimbursed(address indexed sponsor, uint256 reimbursed, uint256 gasCost);
+    event ReserveTopUp(address indexed sender, uint256 amount);
 
     /* Errors */
 
@@ -54,6 +63,7 @@ contract SietchBridge is
     error EscapeHatchNotActive();
     error DepositAlreadyClaimed(uint256 index);
     error InvalidDepositIndex(uint256 index);
+    error DepositTooSmall();
 
     /* Types */
 
@@ -65,6 +75,10 @@ contract SietchBridge is
     }
 
     uint32 public constant ROOT_HISTORY_SIZE = 1000;
+
+    /// @notice 15 bps (0.15%) protocol fee charged on every deposit.
+    uint256 public constant PROTOCOL_FEE_BPS = 15;
+    uint256 public constant BPS = 10_000;
 
     ISietchVerifier public verifier;
     address public treasury;
@@ -82,16 +96,18 @@ contract SietchBridge is
     bytes32[ROOT_HISTORY_SIZE] public rootHistory;
     uint32 public currentRootIndex;
 
-    uint256 private constant BPS = 10_000;
-    uint256 private constant TIER_1_MAX = 2 ether;
-    uint256 private constant TIER_2_MAX = 10 ether;
-    uint256 private constant TIER_3_MAX = 50 ether;
-    uint256 private constant TIER_4_MAX = 500 ether;
-    uint256 private constant RATE_TIER_1 = 50; // 0.50%
-    uint256 private constant RATE_TIER_2 = 40; // 0.40%
-    uint256 private constant RATE_TIER_3 = 30; // 0.30%
-    uint256 private constant RATE_TIER_4 = 20; // 0.20%
-    uint256 private constant RATE_TIER_5 = 15; // 0.15%
+    /// @notice Pooled gas reserve balance accumulated from deposits.
+    uint256 public exitReservePool;
+
+    /// @notice Per-deposit absolute exit reserve in wei (governance-settable).
+    ///         Set to 0 to disable pre-funding (useful when gas is free, e.g. devnet).
+    uint256 public exitReservePerDeposit;
+
+    /// @notice Cumulative gas reimbursed to sponsors over the lifetime of the contract.
+    uint256 public totalReimbursed;
+
+    /// @notice Cumulative protocol fees collected at deposit time.
+    uint256 public totalProtocolFees;
 
     uint256 public constant ESCAPE_HATCH_DELAY = 7 days;
 
@@ -104,7 +120,8 @@ contract SietchBridge is
         address _owner,
         address _verifier,
         address _treasury,
-        address _stateRootUpdater
+        address _stateRootUpdater,
+        uint256 _exitReservePerDeposit
     ) external initializer {
         if (
             _owner == address(0) || _verifier == address(0) || _treasury == address(0)
@@ -121,12 +138,15 @@ contract SietchBridge is
         treasury = _treasury;
         stateRootUpdater = _stateRootUpdater;
         lastStateRootUpdate = block.timestamp;
+        exitReservePerDeposit = _exitReservePerDeposit;
 
         emit VerifierSet(_verifier);
     }
 
-    /// @notice Deposit ETH into the bridge. The watcher picks up the event
-    ///         and mints pETH on the Sietch chain.
+    /// @notice Deposit ETH into the bridge. Deducts a 15 bps protocol fee
+    ///         (sent to treasury) and an absolute exit reserve (pooled in this
+    ///         contract). The watcher uses the emitted `principal` to determine
+    ///         how much pETH to mint.
     /// @dev    Deposits are allowed even when the contract is paused so users
     ///         can still enter the system during an emergency.
     /// @param  sietchOwner  The depositor's Sietch owner public key (BN254 scalar
@@ -138,26 +158,46 @@ contract SietchBridge is
         if (msg.value == 0) revert ZeroDeposit();
         if (sietchOwner == bytes32(0)) revert ZeroOwner();
 
+        uint256 protocolFee = (msg.value * PROTOCOL_FEE_BPS) / BPS;
+        uint256 reserve = exitReservePerDeposit;
+        if (msg.value < protocolFee + reserve) revert DepositTooSmall();
+
+        uint256 principal = msg.value - protocolFee - reserve;
+
+        if (protocolFee > 0) {
+            (bool feeOk,) = treasury.call{value: protocolFee}("");
+            if (!feeOk) revert TransferFailed();
+        }
+
+        totalProtocolFees += protocolFee;
+        exitReservePool += reserve;
+
         bytes32 commitment =
-            keccak256(abi.encodePacked(msg.sender, msg.value, block.number, block.timestamp));
+            keccak256(abi.encodePacked(msg.sender, principal, block.number, block.timestamp));
 
         uint256 index = depositCount++;
         depositRecords[index] = DepositRecord({
             depositor: msg.sender,
-            amount: msg.value,
+            amount: principal,
             sietchOwner: sietchOwner,
             emergencyClaimed: false
         });
 
-        emit Deposit(msg.sender, msg.value, commitment, sietchOwner);
+        emit Deposit(msg.sender, principal, commitment, sietchOwner, protocolFee, reserve);
     }
 
     /// @notice Withdraw ETH by presenting a valid ZK burn proof.
+    /// @dev    When `msg.sender != recipient` (sponsored withdrawal), the caller is
+    ///         reimbursed for gas from the exit reserve pool. Reimbursement is capped
+    ///         at the available pool; the sponsor is never blocked if the pool is empty.
+    ///         Gas measurement follows the same pattern as OZ MinimalForwarder / ERC-2771,
+    ///         with a fixed 50 000 gas buffer for the tail of the function (ETH transfer +
+    ///         event). Calibrate the buffer via `forge snapshot` if needed.
     /// @param proof          Groth16 proof bytes.
     /// @param nullifier      Burn nullifier (prevents double-spend).
     /// @param merkleRoot     The Merkle root the proof was generated against.
     ///                       Must be present in the root history ring buffer.
-    /// @param amount         Withdrawal amount in wei (before fee).
+    /// @param amount         Withdrawal amount in wei.
     /// @param recipient      ETH address to receive funds.
     function withdraw(
         bytes calldata proof,
@@ -166,11 +206,16 @@ contract SietchBridge is
         uint256 amount,
         address recipient
     ) external nonReentrant whenNotPaused {
+        uint256 gasStart = gasleft();
+
         if (recipient == address(0)) revert ZeroAddress();
         if (nullifiers[nullifier]) revert NullifierAlreadySpent(nullifier);
         if (!isKnownRoot(merkleRoot)) revert UnknownRoot(merkleRoot);
-        if (amount > address(this).balance) {
-            revert WithdrawalExceedsBalance(amount, address(this).balance);
+
+        // Withdrawal must not exceed locked principal (balance minus the reserve pool).
+        uint256 principal = address(this).balance - exitReservePool;
+        if (amount > principal) {
+            revert WithdrawalExceedsBalance(amount, principal);
         }
 
         uint256[4] memory publicInputs =
@@ -180,18 +225,27 @@ contract SietchBridge is
 
         nullifiers[nullifier] = true;
 
-        uint256 fee = calculateFee(amount);
-        uint256 payout = amount - fee;
-
-        (bool payoutOk,) = recipient.call{value: payout}("");
+        (bool payoutOk,) = recipient.call{value: amount}("");
         if (!payoutOk) revert TransferFailed();
 
-        if (fee > 0) {
-            (bool feeOk,) = treasury.call{value: fee}("");
-            if (!feeOk) revert TransferFailed();
+        // Sponsor reimbursement: only when the caller is not the recipient.
+        if (msg.sender != recipient) {
+            // 50 000 gas buffer accounts for the remaining operations (reimbursement
+            // transfer + event emission) that execute after this measurement point.
+            uint256 gasUsed = gasStart - gasleft() + 50_000;
+            uint256 gasCost = gasUsed * tx.gasprice;
+            uint256 pool = exitReservePool;
+            uint256 reimbursement = gasCost < pool ? gasCost : pool;
+            if (reimbursement > 0) {
+                exitReservePool = pool - reimbursement;
+                totalReimbursed += reimbursement;
+                (bool reimburseOk,) = msg.sender.call{value: reimbursement}("");
+                if (!reimburseOk) revert TransferFailed();
+            }
+            emit SponsorReimbursed(msg.sender, reimbursement, gasCost);
         }
 
-        emit Withdrawal(nullifier, amount, recipient, fee);
+        emit Withdrawal(nullifier, amount, recipient, 0);
     }
 
     /// @notice Returns true when the escape hatch is active. Activates
@@ -204,6 +258,7 @@ contract SietchBridge is
 
     /// @notice Emergency withdrawal using original deposit record. Available
     ///         only when the escape hatch is active. No fee is charged.
+    ///         Returns the principal (protocol fee and reserve are non-refundable).
     /// @param depositIndex  Index of the deposit to reclaim.
     function emergencyWithdraw(uint256 depositIndex) external nonReentrant {
         if (!escapeHatchActive()) revert EscapeHatchNotActive();
@@ -225,23 +280,36 @@ contract SietchBridge is
         emit EmergencyWithdrawal(msg.sender, record.amount, depositIndex);
     }
 
-    /// @notice Calculate the tiered withdrawal fee for a given amount.
-    /// @param amount  Withdrawal amount in wei.
-    /// @return fee    Fee in wei.
-    function calculateFee(uint256 amount) public pure returns (uint256 fee) {
-        uint256 rate;
-        if (amount <= TIER_1_MAX) {
-            rate = RATE_TIER_1;
-        } else if (amount <= TIER_2_MAX) {
-            rate = RATE_TIER_2;
-        } else if (amount <= TIER_3_MAX) {
-            rate = RATE_TIER_3;
-        } else if (amount <= TIER_4_MAX) {
-            rate = RATE_TIER_4;
-        } else {
-            rate = RATE_TIER_5;
-        }
-        fee = (amount * rate) / BPS;
+    /// @notice Add ETH to the exit reserve pool directly.
+    ///         Callable by anyone — treasury, governance, or direct funding.
+    function topUpReserve() external payable {
+        exitReservePool += msg.value;
+        emit ReserveTopUp(msg.sender, msg.value);
+    }
+
+    /// @notice ETH available for withdrawal (total balance minus the exit reserve pool).
+    function availablePrincipal() external view returns (uint256) {
+        return address(this).balance - exitReservePool;
+    }
+
+    /// @notice Snapshot of exit reserve accounting for monitoring.
+    /// @return pool        Current pooled reserve balance.
+    /// @return perDeposit  Per-deposit reserve rate.
+    /// @return reimbursed  Cumulative gas reimbursed to sponsors.
+    function reserveHealth()
+        external
+        view
+        returns (uint256 pool, uint256 perDeposit, uint256 reimbursed)
+    {
+        return (exitReservePool, exitReservePerDeposit, totalReimbursed);
+    }
+
+    /// @notice Update the per-deposit exit reserve rate.
+    /// @param _newRate  New absolute reserve amount in wei. Set to 0 to disable.
+    function setExitReserveRate(uint256 _newRate) external onlyOwner {
+        uint256 old = exitReservePerDeposit;
+        exitReservePerDeposit = _newRate;
+        emit ExitReserveRateUpdated(old, _newRate);
     }
 
     /// @notice Update the Sietch Merkle state root. Called by the authorized
@@ -308,5 +376,5 @@ contract SietchBridge is
 
     function _authorizeUpgrade(address) internal override onlyOwner {}
 
-    uint256[50] private __gap;
+    uint256[46] private __gap;
 }

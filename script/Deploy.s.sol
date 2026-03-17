@@ -52,8 +52,13 @@ contract DeployScript is Script {
         SietchBridge implementation = new SietchBridge();
         console.log("SietchBridge implementation:", address(implementation));
 
-        bytes memory initData =
-            abi.encodeCall(SietchBridge.initialize, (deployer, verifierAddr, deployer, deployer));
+        // 0.002 ETH exit reserve per deposit — enough to cover one withdraw() call at normal gas.
+        // Set to 0 for networks where gas is free (e.g. devnet with --gas-price 0).
+        uint256 exitReservePerDeposit = 0.002 ether;
+
+        bytes memory initData = abi.encodeCall(
+            SietchBridge.initialize, (deployer, verifierAddr, deployer, deployer, exitReservePerDeposit)
+        );
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         console.log("SietchBridge proxy:", address(proxy));
 

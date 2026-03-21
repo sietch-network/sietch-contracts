@@ -9,6 +9,7 @@ import {
     PausableUpgradeable
 } from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {ISietchVerifier} from "./interfaces/ISietchVerifier.sol";
 
 /// @title SietchBridge
@@ -24,6 +25,8 @@ contract SietchBridge is
     PausableUpgradeable,
     ReentrancyGuard
 {
+    using EnumerableSet for EnumerableSet.AddressSet;
+
     /* Events */
 
     event Deposit(
@@ -42,7 +45,8 @@ contract SietchBridge is
     );
     event StateRootUpdated(bytes32 indexed oldRoot, bytes32 indexed newRoot);
     event TreasuryUpdated(address indexed oldTreasury, address indexed newTreasury);
-    event StateRootUpdaterUpdated(address indexed oldUpdater, address indexed newUpdater);
+    event RelayerAdded(address indexed relayer);
+    event RelayerRemoved(address indexed relayer);
     event VerifierSet(address indexed verifier);
     event ExitReserveRateUpdated(uint256 oldRate, uint256 newRate);
     event SponsorReimbursed(address indexed sponsor, uint256 reimbursed, uint256 gasCost);
@@ -60,6 +64,8 @@ contract SietchBridge is
     error TransferFailed();
     error ZeroAddress();
     error Unauthorized();
+    error RelayerAlreadyExists(address relayer);
+    error RelayerNotFound(address relayer);
     error EscapeHatchNotActive();
     error DepositAlreadyClaimed(uint256 index);
     error InvalidDepositIndex(uint256 index);
@@ -74,7 +80,12 @@ contract SietchBridge is
         bool emergencyClaimed;
     }
 
-    uint32 public constant ROOT_HISTORY_SIZE = 1000;
+    /// @notice Number of historical roots retained in the ring buffer.
+    ///         Raised from 1 000 to 30 000: at O(1) mapping lookup the history
+    ///         depth costs nothing extra per withdraw(), so we can afford a much
+    ///         wider window to tolerate proof-generation latency under high
+    ///         concurrent-mint load on mainnet.
+    uint32 public constant ROOT_HISTORY_SIZE = 30_000;
 
     /// @notice 15 bps (0.15%) protocol fee charged on every deposit.
     uint256 public constant PROTOCOL_FEE_BPS = 15;
@@ -82,7 +93,11 @@ contract SietchBridge is
 
     ISietchVerifier public verifier;
     address public treasury;
-    address public stateRootUpdater;
+    /// @notice Set of addresses authorised to call `updateStateRoot`.
+    ///         Replaces the former single `stateRootUpdater` address, allowing
+    ///         multiple independent validator-relayers to submit roots without
+    ///         sharing a private key or fighting over nonces.
+    EnumerableSet.AddressSet internal _relayers;
     bytes32 public stateRoot;
     mapping(bytes32 => bool) public nullifiers;
 
@@ -90,11 +105,16 @@ contract SietchBridge is
     uint256 public depositCount;
     uint256 public lastStateRootUpdate;
 
-    /// @notice Ring buffer of recent Merkle state roots. Withdrawals may
-    ///         reference any root in this history, eliminating the race
-    ///         between proof generation and on-chain submission.
+    /// @notice Ring buffer of recent Merkle state roots used for eviction
+    ///         tracking only — sized to ROOT_HISTORY_SIZE so we know which
+    ///         root to delete from `knownRoots` when the buffer wraps around.
     bytes32[ROOT_HISTORY_SIZE] public rootHistory;
     uint32 public currentRootIndex;
+
+    /// @notice O(1) set of valid Merkle roots. A root is present here iff it
+    ///         is within the last ROOT_HISTORY_SIZE updates. Populated by
+    ///         `updateStateRoot` and evicted when the ring buffer wraps.
+    mapping(bytes32 => bool) public knownRoots;
 
     /// @notice Pooled gas reserve balance accumulated from deposits.
     uint256 public exitReservePool;
@@ -120,15 +140,13 @@ contract SietchBridge is
         address _owner,
         address _verifier,
         address _treasury,
-        address _stateRootUpdater,
+        address[] calldata _initialRelayers,
         uint256 _exitReservePerDeposit
     ) external initializer {
-        if (
-            _owner == address(0) || _verifier == address(0) || _treasury == address(0)
-                || _stateRootUpdater == address(0)
-        ) {
+        if (_owner == address(0) || _verifier == address(0) || _treasury == address(0)) {
             revert ZeroAddress();
         }
+        if (_initialRelayers.length == 0) revert ZeroAddress();
 
         __Ownable_init(_owner);
         __Ownable2Step_init();
@@ -136,9 +154,14 @@ contract SietchBridge is
 
         verifier = ISietchVerifier(_verifier);
         treasury = _treasury;
-        stateRootUpdater = _stateRootUpdater;
         lastStateRootUpdate = block.timestamp;
         exitReservePerDeposit = _exitReservePerDeposit;
+
+        for (uint256 i = 0; i < _initialRelayers.length; i++) {
+            if (_initialRelayers[i] == address(0)) revert ZeroAddress();
+            _relayers.add(_initialRelayers[i]);
+            emit RelayerAdded(_initialRelayers[i]);
+        }
 
         emit VerifierSet(_verifier);
     }
@@ -312,12 +335,15 @@ contract SietchBridge is
         emit ExitReserveRateUpdated(old, _newRate);
     }
 
-    /// @notice Update the Sietch Merkle state root. Called by the authorized
-    ///         updater (validator set or relayer) after each finalized block.
-    ///         Each new root is pushed into a ring buffer so that withdrawals
-    ///         can reference any of the last ROOT_HISTORY_SIZE roots.
+    /// @notice Update the Sietch Merkle state root. Called by any authorised
+    ///         relayer after each finalized Sietch block. Multiple relayers can
+    ///         submit independently using distinct Ethereum keys — no nonce
+    ///         conflicts, no single point of failure.
+    ///         Each new root is added to the `knownRoots` mapping (O(1) lookup)
+    ///         and pushed into the ring buffer. When the buffer wraps, the
+    ///         evicted slot is deleted from the mapping to bound storage growth.
     function updateStateRoot(bytes32 _newRoot) external {
-        if (msg.sender != stateRootUpdater) revert Unauthorized();
+        if (!_relayers.contains(msg.sender)) revert Unauthorized();
         if (_newRoot == bytes32(0)) revert ZeroRoot();
         bytes32 old = stateRoot;
         stateRoot = _newRoot;
@@ -325,25 +351,26 @@ contract SietchBridge is
 
         uint32 newIndex = (currentRootIndex + 1) % ROOT_HISTORY_SIZE;
         currentRootIndex = newIndex;
+
+        // Evict the root that is about to be overwritten before clobbering the slot.
+        bytes32 evicted = rootHistory[newIndex];
+        if (evicted != bytes32(0)) {
+            delete knownRoots[evicted];
+        }
+
         rootHistory[newIndex] = _newRoot;
+        knownRoots[_newRoot] = true;
 
         emit StateRootUpdated(old, _newRoot);
     }
 
     /// @notice Check whether a root exists in the recent history.
+    ///         O(1) — single mapping lookup, constant gas regardless of history depth.
     /// @param _root  The Merkle root to look up.
-    /// @return       True if the root is in the ring buffer.
+    /// @return       True if the root is within the last ROOT_HISTORY_SIZE updates.
     function isKnownRoot(bytes32 _root) public view returns (bool) {
         if (_root == bytes32(0)) return false;
-        uint32 i = currentRootIndex;
-        do {
-            if (rootHistory[i] == _root) return true;
-            if (i == 0) {
-                i = ROOT_HISTORY_SIZE;
-            }
-            i--;
-        } while (i != currentRootIndex);
-        return false;
+        return knownRoots[_root];
     }
 
     /// @notice Replace the fee treasury address.
@@ -355,13 +382,29 @@ contract SietchBridge is
         emit TreasuryUpdated(old, _treasury);
     }
 
-    /// @notice Replace the authorised state-root updater.
-    /// @param _updater  New updater address (must not be zero).
-    function setStateRootUpdater(address _updater) external onlyOwner {
-        if (_updater == address(0)) revert ZeroAddress();
-        address old = stateRootUpdater;
-        stateRootUpdater = _updater;
-        emit StateRootUpdaterUpdated(old, _updater);
+    /// @notice Add an address to the authorised relayer set.
+    /// @param _relayer  Address to authorise (must not be zero or already present).
+    function addRelayer(address _relayer) external onlyOwner {
+        if (_relayer == address(0)) revert ZeroAddress();
+        if (!_relayers.add(_relayer)) revert RelayerAlreadyExists(_relayer);
+        emit RelayerAdded(_relayer);
+    }
+
+    /// @notice Remove an address from the authorised relayer set.
+    /// @param _relayer  Address to de-authorise (must currently be in the set).
+    function removeRelayer(address _relayer) external onlyOwner {
+        if (!_relayers.remove(_relayer)) revert RelayerNotFound(_relayer);
+        emit RelayerRemoved(_relayer);
+    }
+
+    /// @notice Returns true if `_relayer` is currently authorised to submit roots.
+    function isRelayer(address _relayer) external view returns (bool) {
+        return _relayers.contains(_relayer);
+    }
+
+    /// @notice Returns the full list of currently authorised relayer addresses.
+    function relayers() external view returns (address[] memory) {
+        return _relayers.values();
     }
 
     /// @notice Pause withdrawals. Deposits remain open.
@@ -376,5 +419,5 @@ contract SietchBridge is
 
     function _authorizeUpgrade(address) internal override onlyOwner {}
 
-    uint256[46] private __gap;
+    uint256[44] private __gap;
 }

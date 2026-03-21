@@ -70,9 +70,11 @@ contract SietchBridgeTest is Test {
         verifier = new MockVerifier();
 
         SietchBridge implementation = new SietchBridge();
+        address[] memory initialRelayers = new address[](1);
+        initialRelayers[0] = rootUpdater;
         bytes memory initData = abi.encodeCall(
             SietchBridge.initialize,
-            (owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE)
+            (owner, address(verifier), treasury, initialRelayers, EXIT_RESERVE)
         );
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         bridge = SietchBridge(payable(address(proxy)));
@@ -423,11 +425,21 @@ contract SietchBridgeTest is Test {
 
         bytes32 oldRoot = keccak256("root_old");
         _setRoot(oldRoot);
+        // oldRoot lands at ring slot 1 (index advances from 0 to 1).
 
+        // Teleport currentRootIndex to ROOT_HISTORY_SIZE - 1 so the next two
+        // writes target slots 0 then 1, overwriting oldRoot's slot and evicting
+        // it from the knownRoots mapping — without iterating 30 000 times.
+        // `currentRootIndex` is at implementation slot 9 + ROOT_HISTORY_SIZE = 30009.
         uint32 histSize = bridge.ROOT_HISTORY_SIZE();
-        for (uint256 i = 1; i <= histSize; i++) {
-            _setRoot(keccak256(abi.encodePacked("evict_", i)));
-        }
+        uint256 currentIndexSlot = 9 + uint256(histSize);
+        vm.store(address(bridge), bytes32(currentIndexSlot), bytes32(uint256(histSize - 1)));
+
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("evict_pre_wrap"));
+
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("evict_final"));
 
         assertFalse(bridge.isKnownRoot(oldRoot));
 
@@ -828,13 +840,50 @@ contract SietchBridgeTest is Test {
     function test_root_history_evicts_after_capacity() public {
         bytes32 firstRoot = keccak256("first");
         _setRoot(firstRoot);
+        // firstRoot was written at ring slot 1 (currentRootIndex advanced 0 → 1).
 
+        // Teleport currentRootIndex to ROOT_HISTORY_SIZE - 1 so the next two
+        // writes target slots 0 then 1, overwriting oldRoot's slot and evicting
+        // it from the knownRoots mapping — without iterating the full 30 000 ring entries in-test.
+        // `currentRootIndex` lives at implementation storage slot 30009
+        // (= 9 + ROOT_HISTORY_SIZE), which maps directly to the proxy storage.
         uint32 histSize = bridge.ROOT_HISTORY_SIZE();
-        for (uint256 i = 0; i < histSize; i++) {
-            _setRoot(keccak256(abi.encodePacked("fill_", i)));
-        }
+        uint256 currentIndexSlot = 9 + uint256(histSize); // slot 30009
+        vm.store(address(bridge), bytes32(currentIndexSlot), bytes32(uint256(histSize - 1)));
+        assertEq(bridge.currentRootIndex(), histSize - 1);
+
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("pre_wrap")); // targets slot 0
+
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("evicts_first")); // targets slot 1 → evicts firstRoot
 
         assertFalse(bridge.isKnownRoot(firstRoot));
+    }
+
+    function test_known_roots_mapping_populated_on_update() public {
+        bytes32 root = keccak256("mapping_root");
+        _setRoot(root);
+        assertTrue(bridge.knownRoots(root));
+    }
+
+    function test_known_roots_mapping_evicted_after_wrap() public {
+        bytes32 firstRoot = keccak256("first_mapping");
+        _setRoot(firstRoot);
+        assertTrue(bridge.knownRoots(firstRoot));
+
+        // Same teleport strategy as test_root_history_evicts_after_capacity.
+        uint32 histSize = bridge.ROOT_HISTORY_SIZE();
+        uint256 currentIndexSlot = 9 + uint256(histSize);
+        vm.store(address(bridge), bytes32(currentIndexSlot), bytes32(uint256(histSize - 1)));
+
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("mapping_pre_wrap"));
+
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(keccak256("mapping_evicts_first"));
+
+        assertFalse(bridge.knownRoots(firstRoot));
     }
 
     function test_state_root_matches_current_root_history_entry() public {
@@ -877,28 +926,81 @@ contract SietchBridgeTest is Test {
     function test_set_root_updater() public {
         address newUpdater = makeAddr("newUpdater");
         vm.prank(owner);
-        bridge.setStateRootUpdater(newUpdater);
-        assertEq(bridge.stateRootUpdater(), newUpdater);
+        bridge.addRelayer(newUpdater);
+        assertTrue(bridge.isRelayer(newUpdater));
     }
 
     function test_set_root_updater_zero_reverts() public {
         vm.prank(owner);
         vm.expectRevert(SietchBridge.ZeroAddress.selector);
-        bridge.setStateRootUpdater(address(0));
+        bridge.addRelayer(address(0));
     }
 
     function test_set_root_updater_non_owner_reverts() public {
         vm.prank(alice);
         vm.expectRevert();
-        bridge.setStateRootUpdater(makeAddr("x"));
+        bridge.addRelayer(makeAddr("x"));
     }
 
     function test_set_root_updater_emits_event() public {
         address newUpdater = makeAddr("newUpdater");
         vm.prank(owner);
-        vm.expectEmit(true, true, false, false);
-        emit SietchBridge.StateRootUpdaterUpdated(rootUpdater, newUpdater);
-        bridge.setStateRootUpdater(newUpdater);
+        vm.expectEmit(true, false, false, false);
+        emit SietchBridge.RelayerAdded(newUpdater);
+        bridge.addRelayer(newUpdater);
+    }
+
+    function test_remove_relayer() public {
+        vm.prank(owner);
+        bridge.removeRelayer(rootUpdater);
+        assertFalse(bridge.isRelayer(rootUpdater));
+    }
+
+    function test_remove_relayer_not_found_reverts() public {
+        address stranger = makeAddr("stranger");
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(SietchBridge.RelayerNotFound.selector, stranger));
+        bridge.removeRelayer(stranger);
+    }
+
+    function test_remove_relayer_emits_event() public {
+        vm.prank(owner);
+        vm.expectEmit(true, false, false, false);
+        emit SietchBridge.RelayerRemoved(rootUpdater);
+        bridge.removeRelayer(rootUpdater);
+    }
+
+    function test_multiple_relayers_can_update_root() public {
+        address relayer2 = makeAddr("relayer2");
+        vm.prank(owner);
+        bridge.addRelayer(relayer2);
+
+        bytes32 root1 = keccak256("root_from_relayer1");
+        vm.prank(rootUpdater);
+        bridge.updateStateRoot(root1);
+        assertEq(bridge.stateRoot(), root1);
+
+        bytes32 root2 = keccak256("root_from_relayer2");
+        vm.prank(relayer2);
+        bridge.updateStateRoot(root2);
+        assertEq(bridge.stateRoot(), root2);
+    }
+
+    function test_relayers_view_returns_all() public {
+        address relayer2 = makeAddr("relayerB");
+        vm.prank(owner);
+        bridge.addRelayer(relayer2);
+
+        address[] memory list = bridge.relayers();
+        assertEq(list.length, 2);
+    }
+
+    function test_add_duplicate_relayer_reverts() public {
+        vm.prank(owner);
+        vm.expectRevert(
+            abi.encodeWithSelector(SietchBridge.RelayerAlreadyExists.selector, rootUpdater)
+        );
+        bridge.addRelayer(rootUpdater);
     }
 
     /* Ownership (Ownable2Step) */
@@ -938,53 +1040,62 @@ contract SietchBridgeTest is Test {
     /* Initialize */
 
     function test_cannot_initialize_twice() public {
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         vm.expectRevert();
-        bridge.initialize(owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE);
+        bridge.initialize(owner, address(verifier), treasury, relayerList, EXIT_RESERVE);
     }
 
     function test_initialize_zero_owner_reverts() public {
         SietchBridge impl = new SietchBridge();
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         vm.expectRevert(SietchBridge.ZeroAddress.selector);
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
                 SietchBridge.initialize,
-                (address(0), address(verifier), treasury, rootUpdater, EXIT_RESERVE)
+                (address(0), address(verifier), treasury, relayerList, EXIT_RESERVE)
             )
         );
     }
 
     function test_initialize_zero_verifier_reverts() public {
         SietchBridge impl = new SietchBridge();
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         vm.expectRevert(SietchBridge.ZeroAddress.selector);
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
-                SietchBridge.initialize, (owner, address(0), treasury, rootUpdater, EXIT_RESERVE)
+                SietchBridge.initialize, (owner, address(0), treasury, relayerList, EXIT_RESERVE)
             )
         );
     }
 
     function test_initialize_zero_treasury_reverts() public {
         SietchBridge impl = new SietchBridge();
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         vm.expectRevert(SietchBridge.ZeroAddress.selector);
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
                 SietchBridge.initialize,
-                (owner, address(verifier), address(0), rootUpdater, EXIT_RESERVE)
+                (owner, address(verifier), address(0), relayerList, EXIT_RESERVE)
             )
         );
     }
 
     function test_initialize_zero_root_updater_reverts() public {
         SietchBridge impl = new SietchBridge();
+        address[] memory empty = new address[](0);
         vm.expectRevert(SietchBridge.ZeroAddress.selector);
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
                 SietchBridge.initialize,
-                (owner, address(verifier), treasury, address(0), EXIT_RESERVE)
+                (owner, address(verifier), treasury, empty, EXIT_RESERVE)
             )
         );
     }
@@ -992,11 +1103,13 @@ contract SietchBridgeTest is Test {
     function test_initialize_sets_exit_reserve_per_deposit() public {
         SietchBridge impl = new SietchBridge();
         uint256 customReserve = 0.005 ether;
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         ERC1967Proxy proxy = new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
                 SietchBridge.initialize,
-                (owner, address(verifier), treasury, rootUpdater, customReserve)
+                (owner, address(verifier), treasury, relayerList, customReserve)
             )
         );
         SietchBridge b = SietchBridge(payable(address(proxy)));
@@ -1005,21 +1118,25 @@ contract SietchBridgeTest is Test {
 
     function test_initialize_emits_verifier_set() public {
         SietchBridge impl = new SietchBridge();
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         vm.expectEmit(true, false, false, false);
         emit SietchBridge.VerifierSet(address(verifier));
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
                 SietchBridge.initialize,
-                (owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE)
+                (owner, address(verifier), treasury, relayerList, EXIT_RESERVE)
             )
         );
     }
 
     function test_implementation_cannot_be_initialized() public {
         SietchBridge impl = new SietchBridge();
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         vm.expectRevert();
-        impl.initialize(owner, address(verifier), treasury, rootUpdater, EXIT_RESERVE);
+        impl.initialize(owner, address(verifier), treasury, relayerList, EXIT_RESERVE);
     }
 
     /* UUPS upgrade */
@@ -1222,8 +1339,10 @@ contract SietchBridgeTest is Test {
     function test_sponsor_reimbursement_capped_at_pool() public {
         // Deploy a fresh bridge with exitReservePerDeposit = 0 so the pool stays at zero.
         SietchBridge freshImpl = new SietchBridge();
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         bytes memory initData = abi.encodeCall(
-            SietchBridge.initialize, (owner, address(verifier), treasury, rootUpdater, 0)
+            SietchBridge.initialize, (owner, address(verifier), treasury, relayerList, 0)
         );
         ERC1967Proxy proxy = new ERC1967Proxy(address(freshImpl), initData);
         SietchBridge noReserveBridge = SietchBridge(payable(address(proxy)));

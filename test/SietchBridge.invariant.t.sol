@@ -109,9 +109,11 @@ contract SietchBridgeInvariantTest is Test {
         address rootUpdater = makeAddr("rootUpdater");
         treasury = makeAddr("treasury");
         SietchBridge implementation = new SietchBridge();
+        address[] memory relayerList = new address[](1);
+        relayerList[0] = rootUpdater;
         bytes memory initData = abi.encodeCall(
             SietchBridge.initialize,
-            (makeAddr("owner"), address(verifier), treasury, rootUpdater, EXIT_RESERVE)
+            (makeAddr("owner"), address(verifier), treasury, relayerList, EXIT_RESERVE)
         );
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         bridge = SietchBridge(payable(address(proxy)));

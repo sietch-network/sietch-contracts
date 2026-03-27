@@ -7,6 +7,10 @@ optimizer = true
 optimizer_runs = 200
 via_ir = false
 ffi = false
+# Emit compiler metadata as a standalone file alongside each artifact.
+# out/<Contract>.sol/<Contract>.metadata.json is the standard input for
+# Sourcify and Etherscan verification (forge verify-contract --verifier sourcify).
+extra_output_files = ["metadata"]
 
 remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",

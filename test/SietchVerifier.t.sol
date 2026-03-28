@@ -55,6 +55,6 @@ contract SietchVerifierTest is Test {
     function test_innerVerifierIsImmutable() public {
         address inner = _deployAlwaysSucceed();
         SietchVerifier wrapper = new SietchVerifier(inner);
-        assertEq(wrapper.innerVerifier(), inner);
+        assertEq(wrapper.INNER_VERIFIER(), inner);
     }
 }

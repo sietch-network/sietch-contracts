@@ -101,7 +101,7 @@ echo ""
 #    Constructor arg: address _innerVerifier -- unknown at script time,
 #    so we read it from the deployed contract.
 echo "[3/3] Verifying SietchVerifier wrapper..."
-INNER_VERIFIER="$(cast call "$VERIFIER_ADDRESS" "innerVerifier()(address)" --rpc-url "$ETH_RPC_URL")"
+INNER_VERIFIER="$(cast call "$VERIFIER_ADDRESS" "INNER_VERIFIER()(address)" --rpc-url "$ETH_RPC_URL")"
 echo "      Inner verifier (read from chain): $INNER_VERIFIER"
 forge verify-contract \
     "${base_args[@]}" \

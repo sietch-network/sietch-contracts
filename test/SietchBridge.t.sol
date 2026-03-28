@@ -126,7 +126,9 @@ contract SietchBridgeTest is Test {
         uint256 principal = _principal(2 ether);
         uint256 protocolFee = (2 ether * PROTOCOL_FEE_BPS) / BPS;
         vm.expectEmit(true, false, false, false);
-        emit SietchBridge.Deposit(alice, principal, bytes32(0), ALICE_OWNER, protocolFee, EXIT_RESERVE);
+        emit SietchBridge.Deposit(
+            alice, principal, bytes32(0), ALICE_OWNER, protocolFee, EXIT_RESERVE
+        );
         vm.prank(alice);
         bridge.deposit{value: 2 ether}(ALICE_OWNER);
     }
@@ -1094,8 +1096,7 @@ contract SietchBridgeTest is Test {
         new ERC1967Proxy(
             address(impl),
             abi.encodeCall(
-                SietchBridge.initialize,
-                (owner, address(verifier), treasury, empty, EXIT_RESERVE)
+                SietchBridge.initialize, (owner, address(verifier), treasury, empty, EXIT_RESERVE)
             )
         );
     }
@@ -1179,10 +1180,12 @@ contract SietchBridgeTest is Test {
     /* SIE-91: Exit reserve accounting and sponsor reimbursement */
 
     // Helper: deposit and set a root, return principal locked.
-    function _depositAndSetRoot(address depositor, uint256 msgValue, bytes32 sietchOwner, bytes32 root)
-        internal
-        returns (uint256 principal)
-    {
+    function _depositAndSetRoot(
+        address depositor,
+        uint256 msgValue,
+        bytes32 sietchOwner,
+        bytes32 root
+    ) internal returns (uint256 principal) {
         vm.prank(depositor);
         bridge.deposit{value: msgValue}(sietchOwner);
         _setRoot(root);
@@ -1283,16 +1286,14 @@ contract SietchBridgeTest is Test {
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
         // Find the SponsorReimbursed event (topic0 = keccak256("SponsorReimbursed(address,uint256,uint256)"))
-        bytes32 sponsorReimbursedSig =
-            keccak256("SponsorReimbursed(address,uint256,uint256)");
+        bytes32 sponsorReimbursedSig = keccak256("SponsorReimbursed(address,uint256,uint256)");
         bool found;
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].topics[0] == sponsorReimbursedSig) {
                 found = true;
                 address emittedSponsor = address(uint160(uint256(logs[i].topics[1])));
                 assertEq(emittedSponsor, sponsor);
-                (uint256 reimbursed, uint256 gasCost) =
-                    abi.decode(logs[i].data, (uint256, uint256));
+                (uint256 reimbursed, uint256 gasCost) = abi.decode(logs[i].data, (uint256, uint256));
                 // Both gasCost and reimbursement must be positive (non-zero gas price).
                 assertGt(gasCost, 0);
                 assertGt(reimbursed, 0);
@@ -1320,8 +1321,7 @@ contract SietchBridgeTest is Test {
     }
 
     function test_self_withdraw_no_sponsor_event() public {
-        uint256 principal =
-            _depositAndSetRoot(alice, 5 ether, ALICE_OWNER, keccak256("self_root2"));
+        uint256 principal = _depositAndSetRoot(alice, 5 ether, ALICE_OWNER, keccak256("self_root2"));
 
         bytes32 nullifier = keccak256("self_nullifier2");
         vm.recordLogs();
@@ -1329,8 +1329,7 @@ contract SietchBridgeTest is Test {
         bridge.withdraw(hex"deadbeef", nullifier, keccak256("self_root2"), principal, alice);
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
-        bytes32 sponsorReimbursedSig =
-            keccak256("SponsorReimbursed(address,uint256,uint256)");
+        bytes32 sponsorReimbursedSig = keccak256("SponsorReimbursed(address,uint256,uint256)");
         for (uint256 i = 0; i < logs.length; i++) {
             assertNotEq(logs[i].topics[0], sponsorReimbursedSig, "Unexpected SponsorReimbursed");
         }

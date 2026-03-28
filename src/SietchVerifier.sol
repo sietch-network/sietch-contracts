@@ -18,12 +18,12 @@ contract SietchVerifier is ISietchVerifier {
     error ZeroVerifierAddress();
 
     /// Address of the raw verifier contract (deployed bytecode from snark-verifier-sdk).
-    address public immutable innerVerifier;
+    address public immutable INNER_VERIFIER;
 
     /// @param _innerVerifier Address of the deployed raw verifier contract.
     constructor(address _innerVerifier) {
         if (_innerVerifier == address(0)) revert ZeroVerifierAddress();
-        innerVerifier = _innerVerifier;
+        INNER_VERIFIER = _innerVerifier;
     }
 
     /// @inheritdoc ISietchVerifier
@@ -41,7 +41,7 @@ contract SietchVerifier is ISietchVerifier {
             publicInputs[0], publicInputs[1], publicInputs[2], publicInputs[3], proof
         );
 
-        (bool success,) = innerVerifier.staticcall(callData);
+        (bool success,) = INNER_VERIFIER.staticcall(callData);
         return success;
     }
 }

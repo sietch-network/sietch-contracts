@@ -12,7 +12,7 @@
   },
   {
     "type": "function",
-    "name": "innerVerifier",
+    "name": "INNER_VERIFIER",
     "inputs": [],
     "outputs": [
       {

@@ -195,8 +195,15 @@ contract SietchBridge is
         totalProtocolFees += protocolFee;
         exitReservePool += reserve;
 
-        bytes32 commitment =
-            keccak256(abi.encodePacked(msg.sender, principal, block.number, block.timestamp));
+        bytes32 commitment;
+        assembly {
+            let ptr := mload(0x40)
+            mstore(ptr, shl(96, caller()))
+            mstore(add(ptr, 20), principal)
+            mstore(add(ptr, 52), number())
+            mstore(add(ptr, 84), timestamp())
+            commitment := keccak256(ptr, 116)
+        }
 
         uint256 index = depositCount++;
         depositRecords[index] = DepositRecord({
@@ -419,5 +426,5 @@ contract SietchBridge is
 
     function _authorizeUpgrade(address) internal override onlyOwner {}
 
-    uint256[44] private __gap;
+    uint256[44] private _gap;
 }

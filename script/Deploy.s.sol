@@ -77,7 +77,8 @@ contract DeployScript is Script {
         }
 
         bytes memory initData = abi.encodeCall(
-            SietchBridge.initialize, (deployer, verifierAddr, deployer, initialRelayers, exitReservePerDeposit)
+            SietchBridge.initialize,
+            (deployer, verifierAddr, deployer, initialRelayers, exitReservePerDeposit)
         );
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         console.log("SietchBridge proxy:", address(proxy));

@@ -17,17 +17,17 @@ contract BridgeHandler is Test {
     address public treasury;
 
     /// @dev Total ETH that left the depositor's wallet (msg.value sum).
-    uint256 public ghost_msgValueSum;
+    uint256 public ghostMsgValueSum;
     /// @dev Total principal locked in the bridge across all deposits.
-    uint256 public ghost_principalSum;
+    uint256 public ghostPrincipalSum;
     /// @dev Total protocol fees sent to treasury at deposit time.
-    uint256 public ghost_feeSum;
+    uint256 public ghostFeeSum;
     /// @dev Total exit reserve pooled in the bridge at deposit time.
-    uint256 public ghost_reserveSum;
+    uint256 public ghostReserveSum;
     /// @dev Total withdrawn from the bridge (principal only, not reimbursements).
-    uint256 public ghost_withdrawnSum;
+    uint256 public ghostWithdrawnSum;
     /// @dev Total number of deposits.
-    uint256 public ghost_depositCount;
+    uint256 public ghostDepositCount;
 
     uint256 internal _nullifierNonce;
     uint256 internal _rootNonce;
@@ -63,11 +63,11 @@ contract BridgeHandler is Test {
         uint256 fee = (amount * PROTOCOL_FEE_BPS) / BPS;
         uint256 principal = amount - fee - reserve;
 
-        ghost_msgValueSum += amount;
-        ghost_principalSum += principal;
-        ghost_feeSum += fee;
-        ghost_reserveSum += reserve;
-        ghost_depositCount += 1;
+        ghostMsgValueSum += amount;
+        ghostPrincipalSum += principal;
+        ghostFeeSum += fee;
+        ghostReserveSum += reserve;
+        ghostDepositCount += 1;
 
         _lastRoot = keccak256(abi.encodePacked("root_", _rootNonce++));
         vm.prank(rootUpdater);
@@ -86,7 +86,7 @@ contract BridgeHandler is Test {
 
         // Self-withdrawal: msg.sender == recipient → no reimbursement path.
         bridge.withdraw(hex"deadbeef", nullifier, _lastRoot, amount, address(this));
-        ghost_withdrawnSum += amount;
+        ghostWithdrawnSum += amount;
     }
 
     receive() external payable {}
@@ -126,14 +126,14 @@ contract SietchBridgeInvariantTest is Test {
     ///         Fees go to treasury at deposit, reserve stays in bridge,
     ///         withdrawals take from principal + reserve pool.
     function invariant_bridge_balance_equals_deposits_minus_withdrawals() public view {
-        uint256 expected = handler.ghost_principalSum() + handler.ghost_reserveSum()
-            - handler.ghost_withdrawnSum();
+        uint256 expected =
+            handler.ghostPrincipalSum() + handler.ghostReserveSum() - handler.ghostWithdrawnSum();
         assertEq(address(bridge).balance, expected);
     }
 
     /// @notice depositCount must always match the handler's ghost counter.
     function invariant_deposit_count_consistent() public view {
-        assertEq(bridge.depositCount(), handler.ghost_depositCount());
+        assertEq(bridge.depositCount(), handler.ghostDepositCount());
     }
 
     /// @notice The latest stateRoot must match the root at currentRootIndex in
@@ -146,14 +146,14 @@ contract SietchBridgeInvariantTest is Test {
     /// @notice exitReservePool must equal (reserve per deposit * deposit count),
     ///         net of any withdrawals that happened to consume from it.
     function invariant_exit_reserve_pool_consistent() public view {
-        assertEq(bridge.exitReservePool(), handler.ghost_reserveSum());
+        assertEq(bridge.exitReservePool(), handler.ghostReserveSum());
     }
 
     /// @notice Protocol fees sum must equal 15 bps of each msg.value sum.
     function invariant_fee_sum_is_15bps_of_msg_value() public view {
-        uint256 expectedFees = (handler.ghost_msgValueSum() * 15) / 10_000;
+        uint256 expectedFees = (handler.ghostMsgValueSum() * 15) / 10_000;
         // Due to integer division rounding, actual may be slightly less
-        assertLe(handler.ghost_feeSum(), expectedFees + handler.ghost_depositCount());
+        assertLe(handler.ghostFeeSum(), expectedFees + handler.ghostDepositCount());
     }
 
     /// @notice Bridge balance must be non-negative (trivially true for uint256,

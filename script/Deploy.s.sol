@@ -23,8 +23,9 @@ import {SietchVerifier} from "../src/SietchVerifier.sol";
 ///                          from the deployer at deploy time (default: 0).
 ///                          Set to 1000000000000000000 (1 ETH) for devnet.
 ///
-/// Usage (devnet, 2 validators):
-///   source deploy/.env.devnet
+/// Usage (devnet, from sietch-contracts/ — 2 validators):
+///   source ../sietch-core/deploy/archive/.env.devnet
+///   (deprecated reference profile; use your own env or secrets in production)
 ///   export EXTRA_RELAYERS="0x71bE63f3384f5fb98995898A86B02Fb2426c5788"
 ///   export RELAY_FUND_AMOUNT=1000000000000000000
 ///   VERIFIER_BYTECODE=$(cat ../sietch-core/verifier/BurnVerifier.bin) \

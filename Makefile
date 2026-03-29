@@ -2,7 +2,28 @@ SIETCH_CORE := ../sietch-core
 BINDINGS_ABI := $(SIETCH_CORE)/bindings/abi
 K8S_DEVNET := $(SIETCH_CORE)/deploy/k8s/devnet
 
-.PHONY: build test fmt check abi signatures gas sync-abi sync-k8s rust-check clean
+.PHONY: build test fmt check abi signatures gas sync-abi sync-k8s rust-check clean help
+
+help:
+	@echo "Usage: make <target>"
+	@echo ""
+	@echo "Primary targets:"
+	@echo "  build       fmt + compile + abi + signatures + gas + sync-abi + sync-k8s + rust-check"
+	@echo "  check       Same as build but with --force compile, tests included (use before PR)"
+	@echo ""
+	@echo "Individual steps:"
+	@echo "  fmt         forge fmt"
+	@echo "  test        forge test -vvv"
+	@echo "  abi         Export abi/*.abi.json from Foundry artifacts"
+	@echo "  signatures  Generate signatures/<selector> files for Otterscan"
+	@echo "  gas         forge snapshot (.gas-snapshot)"
+	@echo "  sync-abi    Copy abi/*.abi.json to sietch-core/bindings/abi/"
+	@echo "  sync-k8s    Regenerate sietch-core/deploy/k8s/devnet/04a-otterscan-signatures.yaml"
+	@echo "  rust-check  cargo check -p sietch-bindings + workspace check in sietch-core"
+	@echo ""
+	@echo "Maintenance:"
+	@echo "  clean       forge clean + remove abi/*.abi.json and signatures/"
+	@echo "              WARNING: run 'make build' afterwards to regenerate committed files"
 
 build: fmt
 	forge build
@@ -49,8 +70,8 @@ sync-abi:
 
 sync-k8s:
 	@echo "regenerating Otterscan signatures ConfigMap..."
-	@bash scripts/gen-otterscan-configmap.sh > $(K8S_DEVNET)/04-otterscan-signatures.yaml
-	@echo "wrote $(K8S_DEVNET)/04-otterscan-signatures.yaml"
+	@bash scripts/gen-otterscan-configmap.sh > $(K8S_DEVNET)/04a-otterscan-signatures.yaml
+	@echo "wrote $(K8S_DEVNET)/04a-otterscan-signatures.yaml"
 
 rust-check:
 	@echo ""

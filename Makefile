@@ -1,6 +1,6 @@
 SIETCH_CORE := ../sietch-core
 BINDINGS_ABI := $(SIETCH_CORE)/bindings/abi
-K8S_DEVNET := $(SIETCH_CORE)/deploy/k8s/devnet
+K8S_BASE := $(SIETCH_CORE)/deploy/k8s/base
 
 .PHONY: build test fmt check abi signatures gas sync-abi sync-k8s rust-check clean help
 
@@ -18,7 +18,7 @@ help:
 	@echo "  signatures  Generate signatures/<selector> files for Otterscan"
 	@echo "  gas         forge snapshot (.gas-snapshot)"
 	@echo "  sync-abi    Copy abi/*.abi.json to sietch-core/bindings/abi/"
-	@echo "  sync-k8s    Regenerate sietch-core/deploy/k8s/devnet/04a-otterscan-signatures.yaml"
+	@echo "  sync-k8s    Regenerate sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml"
 	@echo "  rust-check  cargo check -p sietch-bindings + workspace check in sietch-core"
 	@echo ""
 	@echo "Maintenance:"
@@ -70,8 +70,8 @@ sync-abi:
 
 sync-k8s:
 	@echo "regenerating Otterscan signatures ConfigMap..."
-	@bash scripts/gen-otterscan-configmap.sh > $(K8S_DEVNET)/04a-otterscan-signatures.yaml
-	@echo "wrote $(K8S_DEVNET)/04a-otterscan-signatures.yaml"
+	@bash scripts/gen-otterscan-configmap.sh > $(K8S_BASE)/core/04a-otterscan-signatures.yaml
+	@echo "wrote $(K8S_BASE)/04a-otterscan-signatures.yaml"
 
 rust-check:
 	@echo ""

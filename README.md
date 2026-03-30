@@ -18,7 +18,7 @@ Solidity contracts for the Sietch bridge: `SietchBridge` (UUPS proxy), `SietchVe
 | `make signatures` | Generate `signatures/<selector>` files for Otterscan |
 | `make gas` | `forge snapshot` |
 | `make sync-abi` | Copy `abi/*.abi.json` to `../sietch-core/bindings/abi/` |
-| `make sync-k8s` | Regenerate `../sietch-core/deploy/k8s/devnet/04a-otterscan-signatures.yaml` |
+| `make sync-k8s` | Regenerate `../sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml` |
 | `make rust-check` | `cargo check -p sietch-bindings` + workspace `cargo check` in `sietch-core` |
 | `make clean` | `forge clean` + delete `abi/*.abi.json` and `signatures/` |
 
@@ -45,7 +45,7 @@ forge fmt
     -> export-signatures.sh   (abi/ -> signatures/)
     -> forge snapshot         (.gas-snapshot)
     -> sync-abi               (abi/ -> sietch-core/bindings/abi/)
-    -> gen-otterscan-configmap.sh  (abi/ + signatures/ -> deploy/k8s/devnet/04a-...yaml)
+    -> gen-otterscan-configmap.sh  (abi/ + signatures/ -> sietch-core/deploy/k8s/base/core/04a-...yaml)
     -> cargo check -p sietch-bindings
     -> cargo check (workspace)
 ```

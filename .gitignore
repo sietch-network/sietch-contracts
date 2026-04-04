@@ -33,6 +33,8 @@ out/
 # Ignores development broadcast logs
 !/broadcast
 /broadcast/*/31337/
+/broadcast/*/31338/
+/broadcast/*/31339/
 /broadcast/**/dry-run/
 
 # Docs

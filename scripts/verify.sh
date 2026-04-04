@@ -21,7 +21,7 @@
 #                       Sourcify devnet: http://localhost:5555
 #                       Sourcify public: https://sourcify.dev/server (default when VERIFIER=sourcify)
 #   ETHERSCAN_API_KEY - Required when VERIFIER=etherscan
-#   CHAIN_ID          - Chain ID (default: inferred from ETH_RPC_URL via cast)
+#   CHAIN_ID          - Chain ID (default: $ETH_CHAIN_ID, or inferred from ETH_RPC_URL via cast)
 #
 # Usage (devnet, Sourcify):
 #   IMPL_ADDRESS=0x... PROXY_ADDRESS=0x... VERIFIER_ADDRESS=0x... \
@@ -49,7 +49,7 @@ ETH_RPC_URL="${ETH_RPC_URL:?ETH_RPC_URL must be set}"
 
 # Optional
 VERIFIER="${VERIFIER:-sourcify}"
-CHAIN_ID="${CHAIN_ID:-$(cast chain-id --rpc-url "$ETH_RPC_URL")}"
+CHAIN_ID="${CHAIN_ID:-${ETH_CHAIN_ID:-$(cast chain-id --rpc-url "$ETH_RPC_URL")}}"
 
 echo "Chain ID:        $CHAIN_ID"
 echo "Verifier:        $VERIFIER"

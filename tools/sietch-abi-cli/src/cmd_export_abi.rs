@@ -4,11 +4,6 @@ use anyhow::{Context, Result, bail};
 
 use crate::abi::extract_abi_from_artifact;
 
-/// Export clean ABI JSON arrays from Foundry artifacts into `<abi-dir>/`.
-///
-/// Mirrors `scripts/export-abi.sh`:
-///   - reads  `<out-dir>/<Contract>.sol/<Contract>.json`
-///   - writes `<abi-dir>/<Contract>.abi.json`
 pub fn run(out_dir: &Path, abi_dir: &Path, contracts: &[String]) -> Result<()> {
     if !out_dir.is_dir() {
         bail!(

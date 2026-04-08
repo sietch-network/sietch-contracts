@@ -6,15 +6,6 @@ use anyhow::{Context, Result, bail};
 use crate::abi::{abi_files_in, event_signature, load_abi_file};
 use crate::keccak::keccak256_hex;
 
-/// Generate a Kubernetes `ConfigMap` YAML for Otterscan signature resolution.
-///
-/// Mirrors `scripts/gen-otterscan-configmap.sh`:
-///   - reads all selector files from `<sig-dir>/` (keys: `sig-<selector>`)
-///   - reads event entries from each `*.abi.json` in `<abi-dir>/`, computes
-///     topic0 hashes via keccak256 (keys: `topic-<hash>`)
-///   - writes the `ConfigMap` YAML to stdout
-///
-/// Pipe the output to a file or directly to `kubectl apply -f -`.
 pub fn run(abi_dir: &Path, sig_dir: &Path, name: &str, namespace: &str) -> Result<()> {
     if !sig_dir.is_dir() {
         bail!(
@@ -47,7 +38,6 @@ pub fn run(abi_dir: &Path, sig_dir: &Path, name: &str, namespace: &str) -> Resul
     writeln!(out, "    app.kubernetes.io/part-of: sietch")?;
     writeln!(out, "data:")?;
 
-    // Function selectors from the signatures/ directory.
     let mut sig_entries: Vec<(String, String)> = std::fs::read_dir(sig_dir)
         .with_context(|| format!("reading {}", sig_dir.display()))?
         .filter_map(std::result::Result::ok)
@@ -67,7 +57,6 @@ pub fn run(abi_dir: &Path, sig_dir: &Path, name: &str, namespace: &str) -> Resul
         writeln!(out, "  sig-{selector}: \"{signature}\"")?;
     }
 
-    // Event topic0 hashes from ABI files.
     let abi_files = abi_files_in(abi_dir)?;
 
     let mut topic_entries: Vec<(String, String)> = Vec::new();

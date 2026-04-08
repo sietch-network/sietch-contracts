@@ -104,7 +104,6 @@ fn main() -> anyhow::Result<()> {
         etherscan_api_key: cli.etherscan_api_key.clone(),
     };
 
-    // 1. SietchBridge implementation -- no constructor args (UUPS proxy pattern).
     println!("[1/3] Verifying SietchBridge implementation...");
     run::forge_verify(
         &base,
@@ -115,8 +114,6 @@ fn main() -> anyhow::Result<()> {
     println!("      done.");
     println!();
 
-    // 2. ERC1967Proxy -- constructor(address implementation, bytes data).
-    //    The proxy was deployed with `data = 0x` (empty bytes).
     println!("[2/3] Verifying ERC1967Proxy...");
     let proxy_constructor_args =
         run::encode_proxy_constructor_args(&cli.impl_address, &cli.rpc_url)?;
@@ -129,8 +126,6 @@ fn main() -> anyhow::Result<()> {
     println!("      done.");
     println!();
 
-    // 3. SietchVerifier wrapper -- constructor(address _innerVerifier).
-    //    We read the inner verifier address directly from the deployed contract.
     println!("[3/3] Verifying SietchVerifier wrapper...");
     let inner_verifier = run::read_inner_verifier(&cli.verifier_address, &cli.rpc_url)?;
     println!("      Inner verifier (read from chain): {inner_verifier}");

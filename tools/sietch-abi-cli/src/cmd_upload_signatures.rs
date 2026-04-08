@@ -8,14 +8,7 @@ use crate::abi::{abi_files_in, event_signature, function_signature, load_abi_fil
 
 const IMPORT_URL: &str = "https://api.4byte.sourcify.dev/signature-database/v1/import";
 
-/// Upload function and event signatures from ABI JSON files to the openchain.xyz
-/// signature database (now hosted at `api.4byte.sourcify.dev`).
-///
-/// Mirrors `scripts/upload-signatures.sh` (which delegates to `cast upload-signature`).
-/// The operation is idempotent -- re-uploading already-known signatures is a no-op
-/// on the server side.
-///
-/// Requires network access. Does not require Foundry.
+/// Idempotent: re-uploading known signatures is a no-op server-side.
 pub fn run(abi_dir: &Path) -> Result<()> {
     if !abi_dir.is_dir() {
         bail!(

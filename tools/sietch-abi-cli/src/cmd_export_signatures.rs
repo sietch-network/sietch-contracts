@@ -5,15 +5,7 @@ use anyhow::{Context, Result, bail};
 use crate::abi::{abi_files_in, function_signature, load_abi_file};
 use crate::keccak::selector_hex;
 
-/// Generate Otterscan-compatible 4-byte selector files from ABI JSON arrays.
-///
-/// Mirrors `scripts/export-signatures.sh`:
-///   - reads all `*.abi.json` files from `<abi-dir>/`
-///   - for each function entry computes the 4-byte selector via keccak256
-///   - writes `<sig-dir>/<selector>` containing the human-readable signature
-///
-/// The `signatures/` directory is cleared before writing so stale entries from
-/// removed functions are not left behind.
+/// Clears `sig_dir` before writing to avoid stale selectors.
 pub fn run(abi_dir: &Path, sig_dir: &Path) -> Result<()> {
     if !abi_dir.is_dir() {
         bail!(
@@ -22,8 +14,6 @@ pub fn run(abi_dir: &Path, sig_dir: &Path) -> Result<()> {
         );
     }
 
-    // Wipe and recreate the signatures directory to match the shell script
-    // behaviour (avoids stale selectors from renamed/removed functions).
     if sig_dir.exists() {
         std::fs::remove_dir_all(sig_dir)
             .with_context(|| format!("removing {}", sig_dir.display()))?;

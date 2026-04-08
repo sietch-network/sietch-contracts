@@ -106,7 +106,7 @@ contract SietchBridge is
     uint256 public lastStateRootUpdate;
 
     /// @notice Ring buffer of recent Merkle state roots used for eviction
-    ///         tracking only — sized to ROOT_HISTORY_SIZE so we know which
+    ///         tracking only - sized to ROOT_HISTORY_SIZE so we know which
     ///         root to delete from `knownRoots` when the buffer wraps around.
     bytes32[ROOT_HISTORY_SIZE] public rootHistory;
     uint32 public currentRootIndex;
@@ -159,7 +159,9 @@ contract SietchBridge is
 
         for (uint256 i = 0; i < _initialRelayers.length; i++) {
             if (_initialRelayers[i] == address(0)) revert ZeroAddress();
-            _relayers.add(_initialRelayers[i]);
+            if (!_relayers.add(_initialRelayers[i])) {
+                revert RelayerAlreadyExists(_initialRelayers[i]);
+            }
             emit RelayerAdded(_initialRelayers[i]);
         }
 
@@ -187,11 +189,7 @@ contract SietchBridge is
 
         uint256 principal = msg.value - protocolFee - reserve;
 
-        if (protocolFee > 0) {
-            (bool feeOk,) = treasury.call{value: protocolFee}("");
-            if (!feeOk) revert TransferFailed();
-        }
-
+        // Effects before interactions (CEI).
         totalProtocolFees += protocolFee;
         exitReservePool += reserve;
 
@@ -214,6 +212,12 @@ contract SietchBridge is
         });
 
         emit Deposit(msg.sender, principal, commitment, sietchOwner, protocolFee, reserve);
+
+        // Interaction: send protocol fee to treasury after all state is settled.
+        if (protocolFee > 0) {
+            (bool feeOk,) = treasury.call{value: protocolFee}("");
+            if (!feeOk) revert TransferFailed();
+        }
     }
 
     /// @notice Withdraw ETH by presenting a valid ZK burn proof.
@@ -242,7 +246,6 @@ contract SietchBridge is
         if (nullifiers[nullifier]) revert NullifierAlreadySpent(nullifier);
         if (!isKnownRoot(merkleRoot)) revert UnknownRoot(merkleRoot);
 
-        // Withdrawal must not exceed locked principal (balance minus the reserve pool).
         uint256 principal = address(this).balance - exitReservePool;
         if (amount > principal) {
             revert WithdrawalExceedsBalance(amount, principal);
@@ -253,22 +256,28 @@ contract SietchBridge is
 
         if (!verifier.verifyProof(proof, publicInputs)) revert InvalidProof();
 
+        // Effects: all state mutations before any external call (CEI).
         nullifiers[nullifier] = true;
 
-        (bool payoutOk,) = recipient.call{value: amount}("");
-        if (!payoutOk) revert TransferFailed();
-
-        // Sponsor reimbursement: only when the caller is not the recipient.
+        uint256 reimbursement = 0;
+        uint256 gasCost = 0;
         if (msg.sender != recipient) {
-            // 50 000 gas buffer accounts for the remaining operations (reimbursement
-            // transfer + event emission) that execute after this measurement point.
             uint256 gasUsed = gasStart - gasleft() + 50_000;
-            uint256 gasCost = gasUsed * tx.gasprice;
+            gasCost = gasUsed * tx.gasprice;
             uint256 pool = exitReservePool;
-            uint256 reimbursement = gasCost < pool ? gasCost : pool;
+            reimbursement = gasCost < pool ? gasCost : pool;
             if (reimbursement > 0) {
                 exitReservePool = pool - reimbursement;
                 totalReimbursed += reimbursement;
+            }
+        }
+
+        // Interactions: external calls after state is settled.
+        (bool payoutOk,) = recipient.call{value: amount}("");
+        if (!payoutOk) revert TransferFailed();
+
+        if (msg.sender != recipient) {
+            if (reimbursement > 0) {
                 (bool reimburseOk,) = msg.sender.call{value: reimbursement}("");
                 if (!reimburseOk) revert TransferFailed();
             }
@@ -281,6 +290,7 @@ contract SietchBridge is
     /// @notice Returns true when the escape hatch is active. Activates
     ///         automatically if the state root has not been updated within
     ///         ESCAPE_HATCH_DELAY, signalling potential ZK soundness failure.
+    // slither-disable-next-line incorrect-equality,timestamp
     function escapeHatchActive() public view returns (bool) {
         if (lastStateRootUpdate == 0) return false;
         return block.timestamp > lastStateRootUpdate + ESCAPE_HATCH_DELAY;
@@ -311,7 +321,7 @@ contract SietchBridge is
     }
 
     /// @notice Add ETH to the exit reserve pool directly.
-    ///         Callable by anyone — treasury, governance, or direct funding.
+    ///         Callable by anyone - treasury, governance, or direct funding.
     function topUpReserve() external payable {
         exitReservePool += msg.value;
         emit ReserveTopUp(msg.sender, msg.value);
@@ -344,7 +354,7 @@ contract SietchBridge is
 
     /// @notice Update the Sietch Merkle state root. Called by any authorised
     ///         relayer after each finalized Sietch block. Multiple relayers can
-    ///         submit independently using distinct Ethereum keys — no nonce
+    ///         submit independently using distinct Ethereum keys - no nonce
     ///         conflicts, no single point of failure.
     ///         Each new root is added to the `knownRoots` mapping (O(1) lookup)
     ///         and pushed into the ring buffer. When the buffer wraps, the
@@ -372,7 +382,7 @@ contract SietchBridge is
     }
 
     /// @notice Check whether a root exists in the recent history.
-    ///         O(1) — single mapping lookup, constant gas regardless of history depth.
+    ///         O(1) - single mapping lookup, constant gas regardless of history depth.
     /// @param _root  The Merkle root to look up.
     /// @return       True if the root is within the last ROOT_HISTORY_SIZE updates.
     function isKnownRoot(bytes32 _root) public view returns (bool) {

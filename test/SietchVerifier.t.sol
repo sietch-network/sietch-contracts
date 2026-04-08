@@ -5,12 +5,12 @@ import {Test} from "forge-std/Test.sol";
 import {SietchVerifier} from "../src/SietchVerifier.sol";
 
 /// @notice Unit tests for the SietchVerifier wrapper contract.
-/// These test the wrapper logic only — not real ZK proof verification.
+/// These test the wrapper logic only - not real ZK proof verification.
 /// Real proof verification is tested in the E2E Go integration test.
 contract SietchVerifierTest is Test {
     /// @notice A mock inner verifier that always succeeds (returns without reverting).
     function _deployAlwaysSucceed() internal returns (address) {
-        // Minimal bytecode: STOP (0x00) — returns successfully on any input.
+        // Minimal bytecode: STOP (0x00) - returns successfully on any input.
         // Deploy: PUSH1 0x01, PUSH1 0x00, RETURN  (runtime = 0x00)
         bytes memory initcode = hex"60016000f3"; // deploys 0x00 as runtime
         address addr;

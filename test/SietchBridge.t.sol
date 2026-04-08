@@ -38,7 +38,7 @@ contract ReentrancyAttacker {
     }
 }
 
-/// @dev Contract that reverts on receive — used to test treasury failure.
+/// @dev Contract that reverts on receive - used to test treasury failure.
 contract RevertingReceiver {
     receive() external payable {
         revert("no");
@@ -296,7 +296,7 @@ contract SietchBridgeTest is Test {
 
         bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
 
-        // Full amount to recipient — no withdrawal fee
+        // Full amount to recipient - no withdrawal fee
         assertEq(bob.balance, bobBefore + principal);
         // Treasury gets no additional fee on withdrawal
         assertEq(treasury.balance, treasuryBefore);
@@ -431,7 +431,7 @@ contract SietchBridgeTest is Test {
 
         // Teleport currentRootIndex to ROOT_HISTORY_SIZE - 1 so the next two
         // writes target slots 0 then 1, overwriting oldRoot's slot and evicting
-        // it from the knownRoots mapping — without iterating 30 000 times.
+        // it from the knownRoots mapping - without iterating 30 000 times.
         // `currentRootIndex` is at implementation slot 9 + ROOT_HISTORY_SIZE = 30009.
         uint32 histSize = bridge.ROOT_HISTORY_SIZE();
         uint256 currentIndexSlot = 9 + uint256(histSize);
@@ -468,7 +468,7 @@ contract SietchBridgeTest is Test {
         uint256 principal = _principal(2 ether);
         uint256 bobBefore = bob.balance;
 
-        // Should succeed — no fee transfer to treasury on withdrawal
+        // Should succeed - no fee transfer to treasury on withdrawal
         bridge.withdraw(hex"deadbeef", nullifier, root, principal, bob);
         assertEq(bob.balance, bobBefore + principal);
     }
@@ -659,7 +659,7 @@ contract SietchBridgeTest is Test {
         vm.prank(alice);
         bridge.emergencyWithdraw(0);
 
-        // Returns principal only — protocol fee and reserve are non-refundable
+        // Returns principal only - protocol fee and reserve are non-refundable
         assertEq(alice.balance, aliceBefore + principal);
     }
 
@@ -846,7 +846,7 @@ contract SietchBridgeTest is Test {
 
         // Teleport currentRootIndex to ROOT_HISTORY_SIZE - 1 so the next two
         // writes target slots 0 then 1, overwriting oldRoot's slot and evicting
-        // it from the knownRoots mapping — without iterating the full 30 000 ring entries in-test.
+        // it from the knownRoots mapping - without iterating the full 30 000 ring entries in-test.
         // `currentRootIndex` lives at implementation storage slot 30009
         // (= 9 + ROOT_HISTORY_SIZE), which maps directly to the proxy storage.
         uint32 histSize = bridge.ROOT_HISTORY_SIZE();
@@ -1097,6 +1097,22 @@ contract SietchBridgeTest is Test {
             address(impl),
             abi.encodeCall(
                 SietchBridge.initialize, (owner, address(verifier), treasury, empty, EXIT_RESERVE)
+            )
+        );
+    }
+
+    function test_initialize_duplicate_relayer_reverts() public {
+        SietchBridge impl = new SietchBridge();
+        address[] memory dupes = new address[](2);
+        dupes[0] = rootUpdater;
+        dupes[1] = rootUpdater;
+        vm.expectRevert(
+            abi.encodeWithSelector(SietchBridge.RelayerAlreadyExists.selector, rootUpdater)
+        );
+        new ERC1967Proxy(
+            address(impl),
+            abi.encodeCall(
+                SietchBridge.initialize, (owner, address(verifier), treasury, dupes, EXIT_RESERVE)
             )
         );
     }

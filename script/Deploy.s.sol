@@ -6,7 +6,8 @@ import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.s
 import {SietchBridge} from "../src/SietchBridge.sol";
 import {SietchVerifier} from "../src/SietchVerifier.sol";
 
-/// @notice Deploy inner ZK verifier bytecode, `SietchVerifier`, `SietchBridge` implementation, and UUPS proxy.
+/// @notice Deploy inner ZK verifier bytecode, `SietchVerifier`, `SietchBridge`
+///         implementation, and UUPS proxy. See `script/notes.md` for env vars.
 contract DeployScript is Script {
     function run() external {
         uint256 deployerKey = vm.envUint("PRIVATE_KEY");
@@ -18,7 +19,16 @@ contract DeployScript is Script {
             "VERIFIER_BYTECODE is not set. Generate it with gen_evm_verifier before deploying."
         );
 
-        address[] memory extraRelayers = _parseRelayers(vm.envOr("EXTRA_RELAYERS", string("")));
+        address owner = vm.envOr("OWNER_ADDRESS", deployer);
+        address treasuryAddr = vm.envOr("TREASURY_ADDRESS", deployer);
+        uint256 exitReservePerDeposit = vm.envOr("EXIT_RESERVE_PER_DEPOSIT", uint256(0.002 ether));
+
+        string[] memory relayerCsv = _splitCsv(vm.envOr("EXTRA_RELAYERS", string("")));
+        address[] memory extraRelayers = new address[](relayerCsv.length);
+        for (uint256 i = 0; i < relayerCsv.length; i++) {
+            extraRelayers[i] = vm.parseAddress(relayerCsv[i]);
+            console.log("  parsed relayer:", extraRelayers[i]);
+        }
         uint256 relayFundAmount = vm.envOr("RELAY_FUND_AMOUNT", uint256(0));
 
         vm.startBroadcast(deployerKey);
@@ -29,6 +39,7 @@ contract DeployScript is Script {
             innerVerifier := create(0, add(bytecode, 0x20), mload(bytecode))
         }
         require(innerVerifier != address(0), "inner verifier deployment failed");
+        require(innerVerifier.code.length > 0, "inner verifier has no runtime bytecode");
         console.log("Inner verifier deployed at:", innerVerifier);
 
         SietchVerifier wrapper = new SietchVerifier(innerVerifier);
@@ -38,8 +49,6 @@ contract DeployScript is Script {
         SietchBridge implementation = new SietchBridge();
         console.log("SietchBridge implementation:", address(implementation));
 
-        uint256 exitReservePerDeposit = 0.002 ether;
-
         address[] memory initialRelayers = new address[](1 + extraRelayers.length);
         initialRelayers[0] = deployer;
         for (uint256 i = 0; i < extraRelayers.length; i++) {
@@ -48,14 +57,22 @@ contract DeployScript is Script {
 
         bytes memory initData = abi.encodeCall(
             SietchBridge.initialize,
-            (deployer, verifierAddr, deployer, initialRelayers, exitReservePerDeposit)
+            (owner, verifierAddr, treasuryAddr, initialRelayers, exitReservePerDeposit)
         );
         ERC1967Proxy proxy = new ERC1967Proxy(address(implementation), initData);
         console.log("SietchBridge proxy:", address(proxy));
 
+        if (owner != deployer) {
+            console.log("Owner (separate from deployer):", owner);
+        }
+        if (treasuryAddr != deployer) {
+            console.log("Treasury (separate from deployer):", treasuryAddr);
+        }
+
         if (relayFundAmount > 0) {
             for (uint256 i = 0; i < extraRelayers.length; i++) {
-                payable(extraRelayers[i]).transfer(relayFundAmount);
+                (bool ok,) = payable(extraRelayers[i]).call{value: relayFundAmount}("");
+                require(ok, "relayer funding transfer failed");
                 console.log("Funded relay key:", extraRelayers[i]);
             }
         }
@@ -67,9 +84,9 @@ contract DeployScript is Script {
         vm.stopBroadcast();
     }
 
-    function _parseRelayers(string memory csv) internal pure returns (address[] memory) {
+    function _splitCsv(string memory csv) internal pure returns (string[] memory) {
         if (bytes(csv).length == 0) {
-            return new address[](0);
+            return new string[](0);
         }
 
         bytes memory b = bytes(csv);
@@ -79,7 +96,7 @@ contract DeployScript is Script {
             if (b[i] == bytes1(",")) count++;
         }
 
-        address[] memory result = new address[](count);
+        string[] memory result = new string[](count);
         uint256 idx = 0;
         uint256 start = 0;
 
@@ -90,7 +107,7 @@ contract DeployScript is Script {
                 for (uint256 j = start; j < i; j++) {
                     part[j - start] = b[j];
                 }
-                result[idx++] = vm.parseAddress(_trim(string(part)));
+                result[idx++] = _trim(string(part));
                 start = i + 1;
             }
         }

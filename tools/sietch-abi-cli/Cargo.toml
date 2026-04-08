@@ -1,0 +1,25 @@
+[package]
+name = "sietch-abi-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "CLI for exporting ABIs, generating Otterscan signatures, and producing Kubernetes ConfigMaps from Foundry artifacts"
+
+[[bin]]
+name = "sietch-abi"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny-keccak = { version = "2", features = ["keccak"] }
+ureq = { version = "3", features = ["json"] }
+
+[lints.rust]
+unsafe_code = "warn"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

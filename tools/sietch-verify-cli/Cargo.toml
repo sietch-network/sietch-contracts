@@ -1,0 +1,21 @@
+[package]
+name = "sietch-verify-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "CLI for verifying deployed Sietch contracts on Sourcify or Etherscan"
+
+[[bin]]
+name = "sietch-verify"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+
+[lints.rust]
+unsafe_code = "warn"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

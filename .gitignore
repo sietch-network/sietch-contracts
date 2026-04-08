@@ -42,3 +42,12 @@ docs/
 
 # Dotenv file
 .env
+
+# Rust build artifacts
+target/
+tools/*/target/
+
+# Release binaries built by 'make tools-build' -- tracked in git so they can be
+# called directly without a local Rust toolchain.
+!tools/sietch-abi
+!tools/sietch-verify

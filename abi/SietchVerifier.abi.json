@@ -1,55 +1,55 @@
 [
   {
-    "type": "constructor",
     "inputs": [
       {
+        "internalType": "address",
         "name": "_innerVerifier",
-        "type": "address",
-        "internalType": "address"
+        "type": "address"
       }
     ],
-    "stateMutability": "nonpayable"
+    "stateMutability": "nonpayable",
+    "type": "constructor"
   },
   {
-    "type": "function",
-    "name": "INNER_VERIFIER",
     "inputs": [],
+    "name": "INNER_VERIFIER",
     "outputs": [
       {
+        "internalType": "address",
         "name": "",
-        "type": "address",
-        "internalType": "address"
+        "type": "address"
       }
     ],
-    "stateMutability": "view"
+    "stateMutability": "view",
+    "type": "function"
   },
   {
-    "type": "function",
-    "name": "verifyProof",
     "inputs": [
       {
+        "internalType": "bytes",
         "name": "proof",
-        "type": "bytes",
-        "internalType": "bytes"
+        "type": "bytes"
       },
       {
+        "internalType": "uint256[4]",
         "name": "publicInputs",
-        "type": "uint256[4]",
-        "internalType": "uint256[4]"
+        "type": "uint256[4]"
       }
     ],
+    "name": "verifyProof",
     "outputs": [
       {
+        "internalType": "bool",
         "name": "",
-        "type": "bool",
-        "internalType": "bool"
+        "type": "bool"
       }
     ],
-    "stateMutability": "view"
+    "stateMutability": "view",
+    "type": "function"
   },
   {
-    "type": "error",
+    "inputs": [],
     "name": "ZeroVerifierAddress",
-    "inputs": []
+    "type": "error"
   }
 ]

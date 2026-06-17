@@ -11,6 +11,14 @@ ffi = false
 # out/<Contract>.sol/<Contract>.metadata.json is the standard input for
 # Sourcify and Etherscan verification (forge verify-contract --verifier sourcify).
 extra_output_files = ["metadata"]
+extra_output = ["storageLayout"]
+# Allow the storage-layout snapshot test (test/SietchBridgeStorageLayout.t.sol)
+# and its companion script (script/SnapshotStorage.s.sol) to read and rewrite
+# test/snapshots/storage-layout.json via vm.readFile / vm.writeFile.
+fs_permissions = [
+    {access = "read-write", path = "./test/snapshots"},
+    {access = "read", path = "./out"},
+]
 
 remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",

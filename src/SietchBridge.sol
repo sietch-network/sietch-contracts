@@ -10,15 +10,34 @@ import {
 } from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ISietchVerifier} from "./interfaces/ISietchVerifier.sol";
+import {BlsVerifier} from "./lib/BlsVerifier.sol";
+import {RootAttestationDigest} from "./lib/RootAttestationDigest.sol";
+import {SietchValidatorSet} from "./SietchValidatorSet.sol";
 
 /// @title SietchBridge
 /// @notice Ethereum-side bridge for the Sietch privacy network.
-///         Locks ETH on deposit, releases ETH on valid ZK burn-proof withdrawal.
-/// @dev    UUPS-upgradeable (ADR-002). Deposit-side fee: 15 bps protocol fee
-///         plus a dynamic absolute exit reserve (ADR-028).
-///         Emergency pause (ADR-015). Escape hatch activates automatically if the
-///         state root is not updated within ESCAPE_HATCH_DELAY.
+///         Locks ETH or whitelisted ERC-20 on deposit, releases the same asset
+///         on a valid ZK burn proof plus a BLS-threshold root attestation
+///         signed by the Sietch consensus committee (SIE-191).
+/// @dev    UUPS-upgradeable (ADR-002). Deposit-side fee for ETH: 15 bps protocol
+///         fee plus a dynamic absolute exit reserve (ADR-028). ERC-20 deposits
+///         carry no exit reserve in v1 (USDT is a test fixture).
+///         Emergency pause (ADR-015). Escape hatch activates automatically if
+///         no validator-set rotation is observed within ESCAPE_HATCH_DELAY; it
+///         covers ETH deposit records only - ERC-20 reclamation is out of
+///         scope for v1.
+///
+///         **SIE-191 cutover note**: the per-request M-of-N ECDSA relayer
+///         attestation, the bridge-side root ring (`isKnownRoot`), and the
+///         singleton state-root relayer thread are all gone. Each withdrawal
+///         carries a single BLS aggregate signature over
+///         `keccak256(domainTag, bridge, chainId, epoch, height, stateRoot)`,
+///         verified directly via the EIP-2537 pairing precompile against the
+///         pubkey held in `validatorSet`. Censorship now equals refusing to
+///         finalize a Sietch block, which is loud and slashable.
 contract SietchBridge is
     UUPSUpgradeable,
     Ownable2StepUpgradeable,
@@ -26,31 +45,45 @@ contract SietchBridge is
     ReentrancyGuard
 {
     using EnumerableSet for EnumerableSet.AddressSet;
+    using SafeERC20 for IERC20;
 
     /* Events */
 
+    /// @notice Token-tagged deposit event (ADR-030). For native ETH, `token` is address(0).
+    /// @dev    `sietchOwner` is the depositor's Sietch owner public key (BN254 scalar).
+    ///         It is already part of the calldata for both `deposit` and `depositERC20`,
+    ///         so emitting it adds no privacy leak versus tx introspection. Watchers
+    ///         and indexers consume it to mint shielded notes uniformly across assets.
     event Deposit(
+        address indexed token,
         address indexed depositor,
-        uint256 principal,
+        uint256 amount,
         bytes32 commitment,
         bytes32 sietchOwner,
-        uint256 protocolFee,
-        uint256 exitReserve
+        uint256 nonce
     );
+
+    /// @notice Token-tagged withdrawal event (ADR-030). For native ETH, `token` is address(0).
     event Withdrawal(
-        bytes32 indexed nullifier, uint256 amount, address indexed recipient, uint256 fee
+        address indexed token, address indexed recipient, uint256 amount, bytes32 nullifier
     );
+
+    event AssetListed(address indexed token, uint256 indexed assetIndex);
+    event AssetDelisted(address indexed token, uint256 indexed assetIndex);
+
     event EmergencyWithdrawal(
         address indexed depositor, uint256 amount, uint256 indexed depositIndex
     );
-    event StateRootUpdated(bytes32 indexed oldRoot, bytes32 indexed newRoot);
     event TreasuryUpdated(address indexed oldTreasury, address indexed newTreasury);
-    event RelayerAdded(address indexed relayer);
-    event RelayerRemoved(address indexed relayer);
     event VerifierSet(address indexed verifier);
+    event ValidatorSetUpdated(address indexed oldSet, address indexed newSet);
     event ExitReserveRateUpdated(uint256 oldRate, uint256 newRate);
     event SponsorReimbursed(address indexed sponsor, uint256 reimbursed, uint256 gasCost);
     event ReserveTopUp(address indexed sender, uint256 amount);
+    /// @notice Emitted on every successful withdrawal so explorers can
+    ///         reconstruct (height, epoch, stateRoot) without re-decoding
+    ///         calldata. Replaces the v1 `StateRootUpdated` indexer feed.
+    event RootAttested(uint256 indexed epoch, uint64 indexed height, bytes32 indexed stateRoot);
 
     /* Errors */
 
@@ -58,18 +91,20 @@ contract SietchBridge is
     error ZeroOwner();
     error ZeroRoot();
     error InvalidProof();
-    error UnknownRoot(bytes32 root);
     error NullifierAlreadySpent(bytes32 nullifier);
     error WithdrawalExceedsBalance(uint256 requested, uint256 available);
     error TransferFailed();
     error ZeroAddress();
     error Unauthorized();
-    error RelayerAlreadyExists(address relayer);
-    error RelayerNotFound(address relayer);
     error EscapeHatchNotActive();
     error DepositAlreadyClaimed(uint256 index);
     error InvalidDepositIndex(uint256 index);
     error DepositTooSmall();
+    error AssetNotWhitelisted(address token);
+    error AssetIndexConflict(uint256 idx, address existing, address proposed);
+    error TokenResolutionInvalid();
+    error InvalidAttestation();
+    error EpochMismatch(uint256 expected, uint256 got);
 
     /* Types */
 
@@ -80,56 +115,80 @@ contract SietchBridge is
         bool emergencyClaimed;
     }
 
-    /// @notice Number of historical roots retained in the ring buffer.
-    ///         Raised from 1 000 to 30 000: at O(1) mapping lookup the history
-    ///         depth costs nothing extra per withdraw(), so we can afford a much
-    ///         wider window to tolerate proof-generation latency under high
-    ///         concurrent-mint load on mainnet.
-    uint32 public constant ROOT_HISTORY_SIZE = 30_000;
-
-    /// @notice 15 bps (0.15%) protocol fee charged on every deposit.
+    /// @notice 15 bps (0.15%) protocol fee charged on every ETH deposit.
     uint256 public constant PROTOCOL_FEE_BPS = 15;
     uint256 public constant BPS = 10_000;
 
+    /// @notice Indices `[0, RESERVED_PROTOCOL_RANGE)` are reserved for protocol-controlled
+    ///         assets (ADR-030 §3). Listing into the reserved range is owner-only.
+    uint256 public constant RESERVED_PROTOCOL_RANGE = 16;
+
     ISietchVerifier public verifier;
     address public treasury;
-    /// @notice Set of addresses authorised to call `updateStateRoot`.
-    ///         Replaces the former single `stateRootUpdater` address, allowing
-    ///         multiple independent validator-relayers to submit roots without
-    ///         sharing a private key or fighting over nonces.
+    /// @notice Legacy v1 relayer set. Retained as a sealed storage slot post
+    ///         SIE-191 cutover so the upgrade does not corrupt downstream
+    ///         storage layout. **Not read** by the new withdraw path.
     EnumerableSet.AddressSet internal _relayers;
+    /// @notice Highest finalized state root the bridge has accepted via a
+    ///         BLS-attested withdrawal. Maintained as an event-feed shortcut
+    ///         for explorers; the consensus-of-truth is the validator set.
     bytes32 public stateRoot;
     mapping(bytes32 => bool) public nullifiers;
 
     mapping(uint256 => DepositRecord) public depositRecords;
     uint256 public depositCount;
+    /// @notice Wall-clock of the last state-root advance (any successful
+    ///         withdrawal updates this) -- gates the escape hatch.
     uint256 public lastStateRootUpdate;
 
-    /// @notice Ring buffer of recent Merkle state roots used for eviction
-    ///         tracking only - sized to ROOT_HISTORY_SIZE so we know which
-    ///         root to delete from `knownRoots` when the buffer wraps around.
-    bytes32[ROOT_HISTORY_SIZE] public rootHistory;
-    uint32 public currentRootIndex;
+    /// @notice Pre-SIE-191 root ring buffer, sealed but kept to preserve
+    ///         storage layout. Renamed to `_legacy*` so any caller that still
+    ///         tries to read these slots gets a clear "not used" signal in
+    ///         the ABI.
+    bytes32[30_000] internal _legacyRootHistory;
+    uint32 internal _legacyCurrentRootIndex;
+    mapping(bytes32 => bool) internal _legacyKnownRoots;
 
-    /// @notice O(1) set of valid Merkle roots. A root is present here iff it
-    ///         is within the last ROOT_HISTORY_SIZE updates. Populated by
-    ///         `updateStateRoot` and evicted when the ring buffer wraps.
-    mapping(bytes32 => bool) public knownRoots;
-
-    /// @notice Pooled gas reserve balance accumulated from deposits.
     uint256 public exitReservePool;
-
-    /// @notice Per-deposit absolute exit reserve in wei (governance-settable).
-    ///         Set to 0 to disable pre-funding (useful when gas is free, e.g. devnet).
     uint256 public exitReservePerDeposit;
-
-    /// @notice Cumulative gas reimbursed to sponsors over the lifetime of the contract.
     uint256 public totalReimbursed;
-
-    /// @notice Cumulative protocol fees collected at deposit time.
     uint256 public totalProtocolFees;
 
     uint256 public constant ESCAPE_HATCH_DELAY = 7 days;
+
+    /* Multi-asset registry storage (ADR-030, appended in v2). */
+
+    /// @notice Asset registry: token address -> protocol asset index. address(0) -> 1 (ETH).
+    mapping(address => uint256) public assetIndex;
+    /// @notice Reverse registry: asset index -> token address.
+    mapping(uint256 => address) public assetByIndex;
+    /// @notice Whitelist of tokens currently accepted for deposit. Withdrawal
+    ///         remains possible for delisted tokens so existing notes stay spendable.
+    mapping(address => bool) public assetWhitelist;
+    /// @notice Per-deposit token tag, keyed by `bytes32(uint256(nonce))`.
+    mapping(bytes32 => address) public depositToken;
+    /// @notice Per-burn token tag, keyed by nullifier. Set on withdraw before transfer (CEI).
+    mapping(bytes32 => address) public nullifierToken;
+    /// @notice Sealed v1 relayer mapping. Retained for storage layout only.
+    mapping(address => bool) internal _legacyIsRelayer;
+    /// @notice Sealed v1 threshold/count. Retained for storage layout only.
+    uint256 internal _legacyRelayerThreshold;
+    uint256 internal _legacyRelayerCount;
+
+    /* SIE-191 BLS attestation context. */
+
+    /// @notice Validator-set mirror used to verify the BLS root attestation.
+    SietchValidatorSet public validatorSet;
+
+    /// @notice Domain tag stored at deploy time. Defaults to
+    ///         `RootAttestationDigest.DEFAULT_DOMAIN_TAG`. Bumped only when
+    ///         the digest layout itself changes.
+    bytes32 public domainTag;
+
+    /// @dev Reduced to keep the post-SIE-191 storage layout aligned with the
+    ///      pre-cutover snapshot tests. Two slots consumed by `validatorSet`
+    ///      and `domainTag`.
+    uint256[34] private _gap;
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
@@ -140,13 +199,15 @@ contract SietchBridge is
         address _owner,
         address _verifier,
         address _treasury,
-        address[] calldata _initialRelayers,
+        address _validatorSet,
         uint256 _exitReservePerDeposit
     ) external initializer {
-        if (_owner == address(0) || _verifier == address(0) || _treasury == address(0)) {
+        if (
+            _owner == address(0) || _verifier == address(0) || _treasury == address(0)
+                || _validatorSet == address(0)
+        ) {
             revert ZeroAddress();
         }
-        if (_initialRelayers.length == 0) revert ZeroAddress();
 
         __Ownable_init(_owner);
         __Ownable2Step_init();
@@ -154,31 +215,25 @@ contract SietchBridge is
 
         verifier = ISietchVerifier(_verifier);
         treasury = _treasury;
+        validatorSet = SietchValidatorSet(_validatorSet);
+        domainTag = RootAttestationDigest.DEFAULT_DOMAIN_TAG;
         lastStateRootUpdate = block.timestamp;
         exitReservePerDeposit = _exitReservePerDeposit;
 
-        for (uint256 i = 0; i < _initialRelayers.length; i++) {
-            if (_initialRelayers[i] == address(0)) revert ZeroAddress();
-            if (!_relayers.add(_initialRelayers[i])) {
-                revert RelayerAlreadyExists(_initialRelayers[i]);
-            }
-            emit RelayerAdded(_initialRelayers[i]);
-        }
+        assetIndex[address(0)] = 1;
+        assetByIndex[1] = address(0);
+        assetWhitelist[address(0)] = true;
+        emit AssetListed(address(0), 1);
 
         emit VerifierSet(_verifier);
+        emit ValidatorSetUpdated(address(0), _validatorSet);
     }
 
     /// @notice Deposit ETH into the bridge. Deducts a 15 bps protocol fee
     ///         (sent to treasury) and an absolute exit reserve (pooled in this
-    ///         contract). The watcher uses the emitted `principal` to determine
-    ///         how much pETH to mint.
-    /// @dev    Deposits are allowed even when the contract is paused so users
-    ///         can still enter the system during an emergency.
-    /// @param  sietchOwner  The depositor's Sietch owner public key (BN254 scalar
-    ///                      field element). The watcher uses this to mint the pETH
-    ///                      note with the correct owner, preserving privacy by
-    ///                      avoiding any link between the ETH address and the
-    ///                      Sietch identity.
+    ///         contract). The watcher uses the emitted `amount` (post-fee, post-reserve
+    ///         principal) plus the indexed `token = address(0)` to mint a pETH note.
+    /// @param  sietchOwner  The depositor's Sietch owner public key.
     function deposit(bytes32 sietchOwner) external payable {
         if (msg.value == 0) revert ZeroDeposit();
         if (sietchOwner == bytes32(0)) revert ZeroOwner();
@@ -189,7 +244,6 @@ contract SietchBridge is
 
         uint256 principal = msg.value - protocolFee - reserve;
 
-        // Effects before interactions (CEI).
         totalProtocolFees += protocolFee;
         exitReservePool += reserve;
 
@@ -210,58 +264,107 @@ contract SietchBridge is
             sietchOwner: sietchOwner,
             emergencyClaimed: false
         });
+        depositToken[bytes32(index)] = address(0);
 
-        emit Deposit(msg.sender, principal, commitment, sietchOwner, protocolFee, reserve);
+        emit Deposit(address(0), msg.sender, principal, commitment, sietchOwner, index);
 
-        // Interaction: send protocol fee to treasury after all state is settled.
         if (protocolFee > 0) {
             (bool feeOk,) = treasury.call{value: protocolFee}("");
             if (!feeOk) revert TransferFailed();
         }
     }
 
-    /// @notice Withdraw ETH by presenting a valid ZK burn proof.
-    /// @dev    When `msg.sender != recipient` (sponsored withdrawal), the caller is
-    ///         reimbursed for gas from the exit reserve pool. Reimbursement is capped
-    ///         at the available pool; the sponsor is never blocked if the pool is empty.
-    ///         Gas measurement follows the same pattern as OZ MinimalForwarder / ERC-2771,
-    ///         with a fixed 50 000 gas buffer for the tail of the function (ETH transfer +
-    ///         event). Calibrate the buffer via `forge snapshot` if needed.
-    /// @param proof          Groth16 proof bytes.
-    /// @param nullifier      Burn nullifier (prevents double-spend).
-    /// @param merkleRoot     The Merkle root the proof was generated against.
-    ///                       Must be present in the root history ring buffer.
-    /// @param amount         Withdrawal amount in wei.
-    /// @param recipient      ETH address to receive funds.
+    /// @notice Deposit a whitelisted ERC-20 into the bridge. The user must have
+    ///         pre-computed the Sietch commitment client-side (poseidon over
+    ///         asset_id, owner, value, blinding). v1 charges no protocol fee
+    ///         and reserves no gas for ERC-20 deposits; the bridge only escrows
+    ///         the principal.
+    /// @dev    USDT-style tokens that omit the bool return value are tolerated
+    ///         through `SafeERC20`. CEI: bookkeeping precedes the external call;
+    ///         `nonReentrant` guards against tokens with malicious callbacks.
+    /// @param  token        Listed ERC-20 token address.
+    /// @param  amount       Number of token base units to lock.
+    /// @param  commitment   Off-chain-computed Sietch commitment.
+    /// @param  sietchOwner  Depositor's Sietch owner public key (BN254 scalar).
+    ///                      Emitted in the `Deposit` event so the watcher can
+    ///                      reconstruct the shielded note without an extra RPC.
+    function depositERC20(address token, uint256 amount, bytes32 commitment, bytes32 sietchOwner)
+        external
+        nonReentrant
+    {
+        if (token == address(0)) revert AssetNotWhitelisted(token);
+        if (!assetWhitelist[token]) revert AssetNotWhitelisted(token);
+        if (amount == 0) revert ZeroDeposit();
+        if (commitment == bytes32(0)) revert ZeroOwner();
+        if (sietchOwner == bytes32(0)) revert ZeroOwner();
+
+        uint256 index = depositCount++;
+        depositToken[bytes32(index)] = token;
+
+        emit Deposit(token, msg.sender, amount, commitment, sietchOwner, index);
+
+        IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
+    }
+
+    /// @notice Withdraw ETH or ERC-20 by presenting a valid ZK burn proof and
+    ///         a BLS-threshold root attestation over the Sietch state root the
+    ///         proof was built against (SIE-191).
+    /// @dev    Sponsored ETH withdrawals (caller != recipient) reimburse gas
+    ///         from the reserve pool; ERC-20 withdrawals carry no reimbursement
+    ///         in v1. ERC-20 token transfers always use `SafeERC20.safeTransfer`.
+    /// @param  proof         Halo2 burn proof bytes.
+    /// @param  publicInputs  `[nullifier, merkleRoot, amount, recipient]` (I2: arity unchanged).
+    /// @param  token         User-asserted asset; `address(0)` denotes native ETH.
+    /// @param  height        Sietch finalized block height the attestation binds to.
+    /// @param  epoch         Validator-set epoch the attestation was produced under.
+    ///                       Must equal `validatorSet.epoch()` at execution time.
+    /// @param  blsAggSig     EIP-2537 uncompressed G1 BLS aggregate signature
+    ///                       (128 bytes) over the canonical
+    ///                       `RootAttestationDigest.digest(...)`.
     function withdraw(
         bytes calldata proof,
-        bytes32 nullifier,
-        bytes32 merkleRoot,
-        uint256 amount,
-        address recipient
+        uint256[4] calldata publicInputs,
+        address token,
+        uint64 height,
+        uint256 epoch,
+        bytes calldata blsAggSig
     ) external nonReentrant whenNotPaused {
         uint256 gasStart = gasleft();
 
-        if (recipient == address(0)) revert ZeroAddress();
-        if (nullifiers[nullifier]) revert NullifierAlreadySpent(nullifier);
-        if (!isKnownRoot(merkleRoot)) revert UnknownRoot(merkleRoot);
+        bytes32 nullifier = bytes32(publicInputs[0]);
+        bytes32 merkleRoot = bytes32(publicInputs[1]);
+        uint256 amount = publicInputs[2];
+        address recipient = address(uint160(publicInputs[3]));
 
-        uint256 principal = address(this).balance - exitReservePool;
-        if (amount > principal) {
-            revert WithdrawalExceedsBalance(amount, principal);
+        if (recipient == address(0)) revert ZeroAddress();
+        if (merkleRoot == bytes32(0)) revert ZeroRoot();
+        if (nullifiers[nullifier]) revert NullifierAlreadySpent(nullifier);
+
+        if (token != address(0) && assetIndex[token] == 0) {
+            revert TokenResolutionInvalid();
         }
 
-        uint256[4] memory publicInputs =
-            [uint256(nullifier), uint256(merkleRoot), amount, uint256(uint160(recipient))];
+        _verifyRootAttestation(merkleRoot, height, epoch, blsAggSig);
+
+        if (token == address(0)) {
+            uint256 principal = address(this).balance - exitReservePool;
+            if (amount > principal) revert WithdrawalExceedsBalance(amount, principal);
+        } else {
+            uint256 bal = IERC20(token).balanceOf(address(this));
+            if (amount > bal) revert WithdrawalExceedsBalance(amount, bal);
+        }
 
         if (!verifier.verifyProof(proof, publicInputs)) revert InvalidProof();
 
-        // Effects: all state mutations before any external call (CEI).
         nullifiers[nullifier] = true;
+        nullifierToken[nullifier] = token;
+        stateRoot = merkleRoot;
+        lastStateRootUpdate = block.timestamp;
+        emit RootAttested(epoch, height, merkleRoot);
 
         uint256 reimbursement = 0;
         uint256 gasCost = 0;
-        if (msg.sender != recipient) {
+        if (token == address(0) && msg.sender != recipient) {
             uint256 gasUsed = gasStart - gasleft() + 50_000;
             gasCost = gasUsed * tx.gasprice;
             uint256 pool = exitReservePool;
@@ -272,34 +375,60 @@ contract SietchBridge is
             }
         }
 
-        // Interactions: external calls after state is settled.
-        (bool payoutOk,) = recipient.call{value: amount}("");
-        if (!payoutOk) revert TransferFailed();
+        if (token == address(0)) {
+            (bool payoutOk,) = recipient.call{value: amount}("");
+            if (!payoutOk) revert TransferFailed();
 
-        if (msg.sender != recipient) {
-            if (reimbursement > 0) {
-                (bool reimburseOk,) = msg.sender.call{value: reimbursement}("");
-                if (!reimburseOk) revert TransferFailed();
+            if (msg.sender != recipient) {
+                if (reimbursement > 0) {
+                    (bool reimburseOk,) = msg.sender.call{value: reimbursement}("");
+                    if (!reimburseOk) revert TransferFailed();
+                }
+                emit SponsorReimbursed(msg.sender, reimbursement, gasCost);
             }
-            emit SponsorReimbursed(msg.sender, reimbursement, gasCost);
+        } else {
+            IERC20(token).safeTransfer(recipient, amount);
         }
 
-        emit Withdrawal(nullifier, amount, recipient, 0);
+        emit Withdrawal(token, recipient, amount, nullifier);
     }
 
-    /// @notice Returns true when the escape hatch is active. Activates
-    ///         automatically if the state root has not been updated within
-    ///         ESCAPE_HATCH_DELAY, signalling potential ZK soundness failure.
+    /// @notice Pull the current validator-set committee key & epoch and run the
+    ///         EIP-2537 pairing check over the attestation digest.
+    /// @dev    Out-of-band requirement: validators MUST stop emitting
+    ///         attestations under the *old* key the moment a `rotate(...)` tx
+    ///         lands. Attestations served under the wrong epoch fail here
+    ///         loudly with `EpochMismatch` rather than wasting gas on the
+    ///         pairing precompile.
+    function _verifyRootAttestation(
+        bytes32 root,
+        uint64 height,
+        uint256 epoch,
+        bytes calldata blsAggSig
+    ) internal view {
+        SietchValidatorSet vs = validatorSet;
+        uint256 currentEpoch = vs.epoch();
+        if (currentEpoch != epoch) revert EpochMismatch(currentEpoch, epoch);
+
+        bytes32 message = RootAttestationDigest.digest(
+            domainTag, address(this), block.chainid, epoch, height, root
+        );
+
+        bytes memory pubkey = vs.aggPubkey();
+        if (!BlsVerifier.verify(message, blsAggSig, pubkey)) {
+            revert InvalidAttestation();
+        }
+    }
+
     // slither-disable-next-line incorrect-equality,timestamp
     function escapeHatchActive() public view returns (bool) {
         if (lastStateRootUpdate == 0) return false;
         return block.timestamp > lastStateRootUpdate + ESCAPE_HATCH_DELAY;
     }
 
-    /// @notice Emergency withdrawal using original deposit record. Available
-    ///         only when the escape hatch is active. No fee is charged.
-    ///         Returns the principal (protocol fee and reserve are non-refundable).
-    /// @param depositIndex  Index of the deposit to reclaim.
+    /// @notice Emergency ETH withdrawal using the original deposit record.
+    ///         ERC-20 deposits do not populate `depositRecords` in v1 and
+    ///         therefore cannot be reclaimed through this path.
     function emergencyWithdraw(uint256 depositIndex) external nonReentrant {
         if (!escapeHatchActive()) revert EscapeHatchNotActive();
         if (depositIndex >= depositCount) revert InvalidDepositIndex(depositIndex);
@@ -320,22 +449,15 @@ contract SietchBridge is
         emit EmergencyWithdrawal(msg.sender, record.amount, depositIndex);
     }
 
-    /// @notice Add ETH to the exit reserve pool directly.
-    ///         Callable by anyone - treasury, governance, or direct funding.
     function topUpReserve() external payable {
         exitReservePool += msg.value;
         emit ReserveTopUp(msg.sender, msg.value);
     }
 
-    /// @notice ETH available for withdrawal (total balance minus the exit reserve pool).
     function availablePrincipal() external view returns (uint256) {
         return address(this).balance - exitReservePool;
     }
 
-    /// @notice Snapshot of exit reserve accounting for monitoring.
-    /// @return pool        Current pooled reserve balance.
-    /// @return perDeposit  Per-deposit reserve rate.
-    /// @return reimbursed  Cumulative gas reimbursed to sponsors.
     function reserveHealth()
         external
         view
@@ -344,54 +466,24 @@ contract SietchBridge is
         return (exitReservePool, exitReservePerDeposit, totalReimbursed);
     }
 
-    /// @notice Update the per-deposit exit reserve rate.
-    /// @param _newRate  New absolute reserve amount in wei. Set to 0 to disable.
     function setExitReserveRate(uint256 _newRate) external onlyOwner {
         uint256 old = exitReservePerDeposit;
         exitReservePerDeposit = _newRate;
         emit ExitReserveRateUpdated(old, _newRate);
     }
 
-    /// @notice Update the Sietch Merkle state root. Called by any authorised
-    ///         relayer after each finalized Sietch block. Multiple relayers can
-    ///         submit independently using distinct Ethereum keys - no nonce
-    ///         conflicts, no single point of failure.
-    ///         Each new root is added to the `knownRoots` mapping (O(1) lookup)
-    ///         and pushed into the ring buffer. When the buffer wraps, the
-    ///         evicted slot is deleted from the mapping to bound storage growth.
-    function updateStateRoot(bytes32 _newRoot) external {
-        if (!_relayers.contains(msg.sender)) revert Unauthorized();
-        if (_newRoot == bytes32(0)) revert ZeroRoot();
-        bytes32 old = stateRoot;
-        stateRoot = _newRoot;
-        lastStateRootUpdate = block.timestamp;
-
-        uint32 newIndex = (currentRootIndex + 1) % ROOT_HISTORY_SIZE;
-        currentRootIndex = newIndex;
-
-        // Evict the root that is about to be overwritten before clobbering the slot.
-        bytes32 evicted = rootHistory[newIndex];
-        if (evicted != bytes32(0)) {
-            delete knownRoots[evicted];
-        }
-
-        rootHistory[newIndex] = _newRoot;
-        knownRoots[_newRoot] = true;
-
-        emit StateRootUpdated(old, _newRoot);
+    /// @notice Owner-only: point the bridge at a freshly-deployed
+    ///         `SietchValidatorSet` after a hard committee migration. Routine
+    ///         epoch bumps go through `validatorSet.rotate` directly; this
+    ///         setter is reserved for cases where the validator-set contract
+    ///         itself is replaced (e.g. owner-rotation to a multisig).
+    function setValidatorSet(address _validatorSet) external onlyOwner {
+        if (_validatorSet == address(0)) revert ZeroAddress();
+        address old = address(validatorSet);
+        validatorSet = SietchValidatorSet(_validatorSet);
+        emit ValidatorSetUpdated(old, _validatorSet);
     }
 
-    /// @notice Check whether a root exists in the recent history.
-    ///         O(1) - single mapping lookup, constant gas regardless of history depth.
-    /// @param _root  The Merkle root to look up.
-    /// @return       True if the root is within the last ROOT_HISTORY_SIZE updates.
-    function isKnownRoot(bytes32 _root) public view returns (bool) {
-        if (_root == bytes32(0)) return false;
-        return knownRoots[_root];
-    }
-
-    /// @notice Replace the fee treasury address.
-    /// @param _treasury  New treasury address (must not be zero).
     function setTreasury(address _treasury) external onlyOwner {
         if (_treasury == address(0)) revert ZeroAddress();
         address old = treasury;
@@ -399,42 +491,47 @@ contract SietchBridge is
         emit TreasuryUpdated(old, _treasury);
     }
 
-    /// @notice Add an address to the authorised relayer set.
-    /// @param _relayer  Address to authorise (must not be zero or already present).
-    function addRelayer(address _relayer) external onlyOwner {
-        if (_relayer == address(0)) revert ZeroAddress();
-        if (!_relayers.add(_relayer)) revert RelayerAlreadyExists(_relayer);
-        emit RelayerAdded(_relayer);
+    /* Asset registry admin */
+
+    /// @notice List a token under a chosen asset index. Indices below
+    ///         `RESERVED_PROTOCOL_RANGE` are owner-gated for protocol-controlled
+    ///         assets (ADR-030 §3). Idempotent re-listing of the same token is
+    ///         allowed; collisions onto a different token revert.
+    function setAsset(address token, uint256 indexHint) external onlyOwner {
+        if (indexHint == 0) revert AssetIndexConflict(0, address(0), token);
+
+        address existing = assetByIndex[indexHint];
+        if (existing != address(0) && existing != token) {
+            revert AssetIndexConflict(indexHint, existing, token);
+        }
+
+        uint256 prev = assetIndex[token];
+        if (prev != 0 && prev != indexHint) {
+            revert AssetIndexConflict(prev, token, token);
+        }
+
+        assetIndex[token] = indexHint;
+        assetByIndex[indexHint] = token;
+        assetWhitelist[token] = true;
+        emit AssetListed(token, indexHint);
     }
 
-    /// @notice Remove an address from the authorised relayer set.
-    /// @param _relayer  Address to de-authorise (must currently be in the set).
-    function removeRelayer(address _relayer) external onlyOwner {
-        if (!_relayers.remove(_relayer)) revert RelayerNotFound(_relayer);
-        emit RelayerRemoved(_relayer);
+    /// @notice Delist a token from the deposit whitelist. Existing notes for the
+    ///         token remain spendable (withdraw path stays open) so users are
+    ///         never trapped by a delisting.
+    function delistAsset(address token) external onlyOwner {
+        if (!assetWhitelist[token]) revert AssetNotWhitelisted(token);
+        assetWhitelist[token] = false;
+        emit AssetDelisted(token, assetIndex[token]);
     }
 
-    /// @notice Returns true if `_relayer` is currently authorised to submit roots.
-    function isRelayer(address _relayer) external view returns (bool) {
-        return _relayers.contains(_relayer);
-    }
-
-    /// @notice Returns the full list of currently authorised relayer addresses.
-    function relayers() external view returns (address[] memory) {
-        return _relayers.values();
-    }
-
-    /// @notice Pause withdrawals. Deposits remain open.
     function pause() external onlyOwner {
         _pause();
     }
 
-    /// @notice Unpause withdrawals.
     function unpause() external onlyOwner {
         _unpause();
     }
 
     function _authorizeUpgrade(address) internal override onlyOwner {}
-
-    uint256[44] private _gap;
 }

@@ -21,8 +21,11 @@ contract DeployScriptTest is Test {
         vm.setEnv("OWNER_ADDRESS", vm.toString(deployerAddr));
         vm.setEnv("TREASURY_ADDRESS", vm.toString(deployerAddr));
         vm.setEnv("EXIT_RESERVE_PER_DEPOSIT", vm.toString(uint256(0.002 ether)));
-        vm.setEnv("EXTRA_RELAYERS", "");
-        vm.setEnv("RELAY_FUND_AMOUNT", "0");
+        // SIE-191: leave VALIDATOR_AGG_PUBKEY unset so the deploy script seeds
+        // the placeholder (256 zero bytes). Real withdraws would revert until
+        // the operator rotates a real key in via `SietchValidatorSet.rotate`.
+        vm.setEnv("VALIDATOR_AGG_PUBKEY", "");
+        vm.setEnv("VALIDATOR_INITIAL_EPOCH", "1");
     }
 
     function test_FullDeploySucceeds() public {
@@ -48,28 +51,6 @@ contract DeployScriptTest is Test {
         address customTreasury = makeAddr("customTreasury");
         vm.setEnv("OWNER_ADDRESS", vm.toString(customOwner));
         vm.setEnv("TREASURY_ADDRESS", vm.toString(customTreasury));
-        (new DeployScript()).run();
-    }
-
-    function test_DeployWithExtraRelayers() public {
-        _env();
-        address r1 = makeAddr("relayer1");
-        address r2 = makeAddr("relayer2");
-        vm.setEnv("EXTRA_RELAYERS", string.concat(vm.toString(r1), ",", vm.toString(r2)));
-        (new DeployScript()).run();
-    }
-
-    function test_RelayersFundedDoesNotRevert() public {
-        _env();
-        address r1 = makeAddr("relayer1");
-        vm.setEnv("EXTRA_RELAYERS", vm.toString(r1));
-        vm.setEnv("RELAY_FUND_AMOUNT", vm.toString(uint256(0.5 ether)));
-        (new DeployScript()).run();
-    }
-
-    function test_EmptyRelayersString() public {
-        _env();
-        vm.setEnv("EXTRA_RELAYERS", "");
         (new DeployScript()).run();
     }
 }

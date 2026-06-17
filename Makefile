@@ -2,7 +2,7 @@ SIETCH_CORE := ../sietch-core
 BINDINGS_ABI := $(SIETCH_CORE)/bindings/abi
 K8S_BASE := $(SIETCH_CORE)/deploy/k8s/base
 
-.PHONY: build test fmt check abi signatures gas sync-abi sync-k8s rust-check tools-build clean help
+.PHONY: build test fmt check forbid-direct-withdraw abi signatures gas sync-abi sync-k8s rust-check tools-build clean help slither aderyn security
 
 help:
 	@echo "Usage: make <target>"
@@ -14,6 +14,8 @@ help:
 	@echo "Individual steps:"
 	@echo "  fmt           forge fmt"
 	@echo "  test          forge test -vvv"
+	@echo "  forbid-direct-withdraw"
+	@echo "                Fail unmarked raw bridge.withdraw calls outside the harness"
 	@echo "  abi           Export abi/*.abi.json from Foundry artifacts"
 	@echo "  signatures    Generate signatures/<selector> files for Otterscan"
 	@echo "  gas           forge snapshot (.gas-snapshot)"
@@ -22,6 +24,11 @@ help:
 	@echo "  rust-check    cargo check -p sietch-bindings + workspace check in sietch-core"
 	@echo "  tools-build   Build release binaries (tools/sietch-abi, tools/sietch-verify)"
 	@echo "                Run after changing source under tools/. Requires Rust toolchain."
+	@echo ""
+	@echo "Static analysis:"
+	@echo "  slither       Run Slither (--fail-high). Requires 'slither' on PATH."
+	@echo "  aderyn        Run Aderyn if installed; otherwise print install hint and exit 0."
+	@echo "  security      slither + aderyn."
 	@echo ""
 	@echo "Maintenance:"
 	@echo "  clean         forge clean + remove abi/*.abi.json and signatures/"
@@ -44,7 +51,10 @@ test:
 fmt:
 	forge fmt
 
-check: fmt
+forbid-direct-withdraw:
+	@python3 tools/check-direct-withdraws.py
+
+check: fmt forbid-direct-withdraw
 	forge build --force
 	@$(MAKE) --no-print-directory abi
 	@$(MAKE) --no-print-directory signatures
@@ -94,3 +104,27 @@ tools-build:
 clean:
 	forge clean
 	rm -rf abi/*.abi.json signatures/
+
+# Slither: filter the same paths the project's CI command uses. --fail-high
+# keeps the gate green on the existing informational/medium findings (mocks,
+# default-initialized locals) while still failing the build on any new high.
+slither:
+	@command -v slither >/dev/null 2>&1 || { \
+		echo "slither not installed. Install via 'pip install slither-analyzer'."; \
+		exit 1; \
+	}
+	slither . --filter-paths "lib|out|cache" --fail-high
+
+# Aderyn is optional: report clearly when missing rather than fake a pass. The
+# install hint keeps reviewers unblocked and matches the contracts README. The
+# command runs in a single shell so a missing binary does not also try the
+# `aderyn .` line on the next make invocation.
+aderyn:
+	@if command -v aderyn >/dev/null 2>&1; then \
+		aderyn .; \
+	else \
+		echo "aderyn not installed. Install via 'cargo install aderyn' or see"; \
+		echo "https://github.com/Cyfrin/aderyn. Skipping."; \
+	fi
+
+security: slither aderyn

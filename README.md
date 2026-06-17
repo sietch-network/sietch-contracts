@@ -20,6 +20,9 @@ Solidity contracts for the Sietch bridge: `SietchBridge` (UUPS proxy), `SietchVe
 | `make sync-abi` | Copy `abi/*.abi.json` to `../sietch-core/bindings/abi/` |
 | `make sync-k8s` | Regenerate `../sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml` |
 | `make rust-check` | `cargo check -p sietch-bindings` + workspace `cargo check` in `sietch-core` |
+| `make slither` | Run Slither with `--fail-high` and `--filter-paths "lib\|out\|cache"` |
+| `make aderyn` | Run Aderyn if installed; otherwise print install hint and exit 0 |
+| `make security` | `make slither` + `make aderyn` |
 | `make clean` | `forge clean` + delete `abi/*.abi.json` and `signatures/` |
 
 ### When to use which
@@ -81,6 +84,47 @@ git submodule update --init --recursive
 - CI verification scripts
 
 Re-run `make abi` (or `make build`) after any interface change and commit the updated files.
+
+## Reentrancy guard: ERC-7201 namespaced, no upgradeable variant needed
+
+`SietchBridge` inherits the non-upgradeable `ReentrancyGuard` from
+`@openzeppelin/contracts/utils/ReentrancyGuard.sol` (OZ 5.5+). Starting in
+v5.5, OZ rebased that contract onto an ERC-7201 namespaced storage slot —
+`keccak256("openzeppelin.storage.ReentrancyGuard")` — so it cannot collide
+with the proxy's named slot map. The OZ 5.6.1 `contracts-upgradeable`
+package no longer ships a `ReentrancyGuardUpgradeable.sol`; both proxy and
+non-proxy contracts share the same implementation.
+
+This is verified by the storage-layout snapshot
+(`test/snapshots/storage-layout.json`) which has no entry for the guard's
+state — it lives in the namespaced slot, not the linear named-storage
+range. A migration to a hypothetical `*Upgradeable` variant is therefore
+deferred indefinitely: it would be a no-op at the storage level and would
+churn imports without any safety gain.
+
+The `nonReentrant` modifier remains correct for proxies even though the
+implementation's constructor (which seeds the slot with `NOT_ENTERED`)
+never runs against proxy storage: the modifier only reverts when the slot
+holds `ENTERED`, treating both `NOT_ENTERED` and the uninitialized `0`
+state as safe to enter.
+
+## Static analysis
+
+Two analyzers gate the contracts. Both are local-only; CI runs them off this Makefile.
+
+- **Slither** (`make slither`) is required. Install with `pip install slither-analyzer`.
+  The target uses `--fail-high`, so it stays green on the existing informational
+  and medium findings (USDT mock interface, default-initialized loop locals)
+  but fails the build on any new high-severity finding. Filter paths match the
+  validation command: `lib|out|cache`.
+- **Aderyn** (`make aderyn`) is optional but recommended. Install with
+  `cargo install aderyn` (see https://github.com/Cyfrin/aderyn). When the binary
+  is missing the target prints the install hint and exits 0 — it does not
+  fake a pass and does not silently skip without telling you.
+
+`make security` runs both targets in sequence. Treat any new high or medium finding
+as a code review item; do not suppress with `// slither-disable` comments unless
+the rationale is documented in the diff.
 
 ## Deployment
 

@@ -15,6 +15,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ISietchVerifier} from "./interfaces/ISietchVerifier.sol";
 import {BlsVerifier} from "./lib/BlsVerifier.sol";
 import {RootAttestationDigest} from "./lib/RootAttestationDigest.sol";
+import {SealedRootDigest} from "./lib/SealedRootDigest.sol";
 import {SietchValidatorSet} from "./SietchValidatorSet.sol";
 
 /// @title SietchBridge
@@ -84,6 +85,11 @@ contract SietchBridge is
     ///         reconstruct (height, epoch, stateRoot) without re-decoding
     ///         calldata. Replaces the v1 `StateRootUpdated` indexer feed.
     event RootAttested(uint256 indexed epoch, uint64 indexed height, bytes32 indexed stateRoot);
+    /// @notice The final root of sealed Sietch commitment tree `treeId` is
+    ///         now a permanent withdraw anchor (ADR-032).
+    event SealedRootRegistered(
+        uint32 indexed treeId, bytes32 indexed root, uint64 sealHeight, uint256 epoch
+    );
 
     /* Errors */
 
@@ -105,6 +111,8 @@ contract SietchBridge is
     error TokenResolutionInvalid();
     error InvalidAttestation();
     error EpochMismatch(uint256 expected, uint256 got);
+    error SealedTreeOutOfOrder(uint32 expected, uint32 got);
+    error SealedRootAlreadyRegistered(bytes32 root);
 
     /* Types */
 
@@ -185,10 +193,20 @@ contract SietchBridge is
     ///         the digest layout itself changes.
     bytes32 public domainTag;
 
+    /* ADR-032 sealed-tree registry. */
+
+    /// @notice Final root of a sealed Sietch commitment tree -> `treeId + 1`
+    ///         (0 = not registered). A registered root is a withdraw anchor
+    ///         forever, independent of the validator-set epoch.
+    mapping(bytes32 => uint256) public sealedRoots;
+    /// @notice Number of registered sealed trees; the next registration must
+    ///         carry this `treeId`.
+    uint32 public sealedTreeCount;
+
     /// @dev Reduced to keep the post-SIE-191 storage layout aligned with the
-    ///      pre-cutover snapshot tests. Two slots consumed by `validatorSet`
-    ///      and `domainTag`.
-    uint256[34] private _gap;
+    ///      pre-cutover snapshot tests. Slots consumed since: `validatorSet`,
+    ///      `domainTag`, `sealedRoots`, `sealedTreeCount`.
+    uint256[32] private _gap;
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
@@ -306,9 +324,50 @@ contract SietchBridge is
         IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
     }
 
+    /// @notice Register the final root of sealed Sietch tree `treeId`
+    ///         (ADR-032). Permissionless: any relayer may submit the quorum
+    ///         signature. Trees register in order, with no gaps.
+    /// @param  treeId      Must equal `sealedTreeCount`.
+    /// @param  root        Final root of the sealed tree (big-endian, as in
+    ///                     the burn proof's `merkleRoot`).
+    /// @param  sealHeight  Sietch height of the block that sealed the tree.
+    /// @param  epoch       Validator-set epoch of the signature; must equal
+    ///                     `validatorSet.epoch()`.
+    /// @param  blsAggSig   EIP-2537 G1 aggregate over `SealedRootDigest.digest(...)`.
+    function registerSealedRoot(
+        uint32 treeId,
+        bytes32 root,
+        uint64 sealHeight,
+        uint256 epoch,
+        bytes calldata blsAggSig
+    ) external {
+        if (root == bytes32(0)) revert ZeroRoot();
+        if (sealedRoots[root] != 0) revert SealedRootAlreadyRegistered(root);
+        uint32 expected = sealedTreeCount;
+        if (treeId != expected) revert SealedTreeOutOfOrder(expected, treeId);
+
+        SietchValidatorSet vs = validatorSet;
+        uint256 currentEpoch = vs.epoch();
+        if (currentEpoch != epoch) revert EpochMismatch(currentEpoch, epoch);
+        bytes32 message =
+            SealedRootDigest.digest(address(this), block.chainid, epoch, treeId, sealHeight, root);
+        if (!BlsVerifier.verify(message, blsAggSig, vs.aggPubkey())) {
+            revert InvalidAttestation();
+        }
+
+        sealedRoots[root] = uint256(treeId) + 1;
+        sealedTreeCount = expected + 1;
+        emit SealedRootRegistered(treeId, root, sealHeight, epoch);
+    }
+
     /// @notice Withdraw ETH or ERC-20 by presenting a valid ZK burn proof and
     ///         a BLS-threshold root attestation over the Sietch state root the
     ///         proof was built against (SIE-191).
+    /// @dev    ADR-032: if `merkleRoot` is a registered sealed root, the
+    ///         attestation arguments are ignored and no pairing runs. That
+    ///         path leaves `stateRoot` and `lastStateRootUpdate` untouched, so
+    ///         the public root never moves backwards and sealed withdrawals do
+    ///         not reset the escape-hatch clock.
     /// @dev    Sponsored ETH withdrawals (caller != recipient) reimburse gas
     ///         from the reserve pool; ERC-20 withdrawals carry no reimbursement
     ///         in v1. ERC-20 token transfers always use `SafeERC20.safeTransfer`.
@@ -344,7 +403,8 @@ contract SietchBridge is
             revert TokenResolutionInvalid();
         }
 
-        _verifyRootAttestation(merkleRoot, height, epoch, blsAggSig);
+        bool sealedAnchor = sealedRoots[merkleRoot] != 0;
+        if (!sealedAnchor) _verifyRootAttestation(merkleRoot, height, epoch, blsAggSig);
 
         if (token == address(0)) {
             uint256 principal = address(this).balance - exitReservePool;
@@ -358,9 +418,11 @@ contract SietchBridge is
 
         nullifiers[nullifier] = true;
         nullifierToken[nullifier] = token;
-        stateRoot = merkleRoot;
-        lastStateRootUpdate = block.timestamp;
-        emit RootAttested(epoch, height, merkleRoot);
+        if (!sealedAnchor) {
+            stateRoot = merkleRoot;
+            lastStateRootUpdate = block.timestamp;
+            emit RootAttested(epoch, height, merkleRoot);
+        }
 
         uint256 reimbursement = 0;
         uint256 gasCost = 0;

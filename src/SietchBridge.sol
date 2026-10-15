@@ -26,10 +26,12 @@ import {SietchValidatorSet} from "./SietchValidatorSet.sol";
 /// @dev    UUPS-upgradeable (ADR-002). Deposit-side fee for ETH: 15 bps protocol
 ///         fee plus a dynamic absolute exit reserve (ADR-028). ERC-20 deposits
 ///         carry no exit reserve in v1 (USDT is a test fixture).
-///         Emergency pause (ADR-015). Escape hatch activates automatically if
-///         no validator-set rotation is observed within ESCAPE_HATCH_DELAY; it
-///         covers ETH deposit records only - ERC-20 reclamation is out of
-///         scope for v1.
+///         Emergency pause (ADR-015). The escape hatch opens when
+///         `lastStateRootUpdate` is older than `ESCAPE_HATCH_DELAY`. That
+///         clock is set in `initialize` and moves only when an attested
+///         `withdraw` succeeds. A sealed-root withdraw does not move it, and
+///         `SietchValidatorSet.rotate` does not move it. The hatch covers
+///         ETH deposit records only. ERC-20 reclamation is out of scope for v1.
 ///
 ///         **SIE-191 cutover note**: the per-request M-of-N ECDSA relayer
 ///         attestation, the bridge-side root ring (`isKnownRoot`), and the
@@ -482,6 +484,9 @@ contract SietchBridge is
         }
     }
 
+    /// @notice True once `ESCAPE_HATCH_DELAY` has passed since the last
+    ///         attested withdrawal. `lastStateRootUpdate == 0` keeps the
+    ///         hatch closed. Validator-set rotation does not reset the clock.
     // slither-disable-next-line incorrect-equality,timestamp
     function escapeHatchActive() public view returns (bool) {
         if (lastStateRootUpdate == 0) return false;

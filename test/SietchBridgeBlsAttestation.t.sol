@@ -147,6 +147,7 @@ contract SietchBridgeBlsAttestationTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(SietchBridge.EpochMismatch.selector, uint256(1), uint256(7))
         );
+        // direct-withdraw-ok: the call must revert on the epoch check.
         bridge.withdraw(hex"deadbeef", pi, address(0), uint64(42), 7, sig);
     }
 
@@ -154,6 +155,7 @@ contract SietchBridgeBlsAttestationTest is Test {
         uint256[4] memory pi = [uint256(1), uint256(0), 1 ether, uint256(uint160(recipient))];
         bytes memory sig = new bytes(128);
         vm.expectRevert(SietchBridge.ZeroRoot.selector);
+        // direct-withdraw-ok: the call must revert on a zero root.
         bridge.withdraw(hex"deadbeef", pi, address(0), uint64(42), 1, sig);
     }
 
@@ -162,6 +164,7 @@ contract SietchBridgeBlsAttestationTest is Test {
             [uint256(1), uint256(uint256(keccak256("root"))), 1 ether, uint256(uint160(recipient))];
         bytes memory shortSig = new bytes(64);
         vm.expectRevert();
+        // direct-withdraw-ok: the call must revert on a short signature.
         bridge.withdraw(hex"deadbeef", pi, address(0), uint64(42), 1, shortSig);
     }
 

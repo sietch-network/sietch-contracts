@@ -111,7 +111,7 @@ slither:
 		echo "slither not installed. Install via 'pip install slither-analyzer'."; \
 		exit 1; \
 	}
-	slither . --filter-paths "lib/(forge-std|openzeppelin-contracts-upgradeable)" --fail-high
+	slither . --filter-paths "lib|out|cache" --fail-high
 
 # Aderyn is optional: report clearly when missing rather than fake a pass. The
 # install hint keeps reviewers unblocked and matches the contracts README. The

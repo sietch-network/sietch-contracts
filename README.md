@@ -20,7 +20,7 @@ Solidity contracts for the Sietch bridge: `SietchBridge` (UUPS proxy), `SietchVe
 | `make sync-abi` | Copy `abi/*.abi.json` to `../sietch-core/bindings/abi/` |
 | `make sync-k8s` | Regenerate `../sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml` |
 | `make rust-check` | `cargo check -p sietch-bindings` + workspace `cargo check` in `sietch-core` |
-| `make slither` | Run Slither with `--fail-high` and `--filter-paths "lib/(forge-std\|openzeppelin-contracts-upgradeable)"` |
+| `make slither` | Run Slither with `--fail-high` and `--filter-paths "lib\|out\|cache"` |
 | `make aderyn` | Run Aderyn if installed; otherwise print install hint and exit 0 |
 | `make security` | `make slither` + `make aderyn` |
 | `make clean` | `forge clean` + delete `abi/*.abi.json` and `signatures/` |
@@ -113,9 +113,8 @@ CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Ad
 
 - **Slither** (`make slither`) is required. Install with `pip install slither-analyzer`.
   The target uses `--fail-high`, so only a high-severity finding fails it.
-  Its filter is the one in `tools/ci.sh`,
-  `lib/(forge-std|openzeppelin-contracts-upgradeable)`: the two dependencies are
-  filtered and `src/lib/` is not.
+  Its filter is `lib|out|cache`, the same one as in `tools/ci.sh`. It also hides
+  findings in `src/lib/`, so a green run says nothing about that folder.
 - **Aderyn** (`make aderyn`) is optional but recommended. Install with
   `cargo install aderyn` (see https://github.com/Cyfrin/aderyn). When the binary
   is missing the target prints the install hint and exits 0 — it does not

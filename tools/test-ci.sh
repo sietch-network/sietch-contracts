@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Test of the failure annotation, the cleanup, the hiding of Slither's output and
-# the arguments Slither gets in tools/ci.sh, and of the Makefile passing the same
-# ones. It runs a copy of the script against fake tools, so no real tool is started.
+# Test of the failure annotation, the cleanup, the hiding of the contract build's and
+# Slither's output, the build and Slither arguments in tools/ci.sh, and of the Makefile
+# passing Slither the same ones. It runs a copy of the script against fake tools, so no
+# real tool is started.
 # The captured output is never printed: GitHub would read its ::error lines as real.
 set -euo pipefail
 
@@ -10,6 +11,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/test-ci.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 export SLITHER_STDOUT=slither-marker-on-stdout SLITHER_STDERR=slither-marker-on-stderr
+export BUILD_STDOUT=build-marker-on-stdout BUILD_STDERR=build-marker-on-stderr
 
 mkdir "$work/bin"
 cat >"$work/bin/fake" <<'FAKE'
@@ -20,7 +22,13 @@ if [[ "$name" == slither ]]; then
     echo "$SLITHER_STDOUT"
     echo "$SLITHER_STDERR" >&2
 fi
-if [[ "$name" == "$FAIL_TOOL" ]]; then
+if [[ "$name ${1:-}" == "forge build" ]]; then
+    echo "$*" >>"$BUILD_ARGS_LOG"
+    echo "$BUILD_STDOUT"
+    echo "$BUILD_STDERR" >&2
+fi
+# FAIL_TOOL is a tool name, or a name and its first argument to fail that call only.
+if [[ "$name" == "$FAIL_TOOL" || "$name ${1:-}" == "$FAIL_TOOL" ]]; then
     exit "$FAIL_STATUS"
 fi
 if [[ "$name" == cargo ]]; then
@@ -51,7 +59,7 @@ new_case() {
     cp -R "$repo/src" "$repo/abi" "$dir/"
 }
 
-# run_ci <GITHUB_ACTIONS value, empty to unset> <failing tool or none> <its exit status>
+# run_ci <GITHUB_ACTIONS value, empty to unset> <FAIL_TOOL or none> <its exit status>
 run_ci() {
     status=0
     (
@@ -62,7 +70,7 @@ run_ci() {
         fi
         export FAIL_TOOL="$2" FAIL_STATUS="$3" EXPORT_LOG="$dir/export.log"
         export PATH="$work/bin:$PATH" TMPDIR="$dir/tmp" SLITHER_ARGS_LOG="$dir/slither.args"
-        export GITHUB_STEP_SUMMARY="$dir/step-summary"
+        export GITHUB_STEP_SUMMARY="$dir/step-summary" BUILD_ARGS_LOG="$dir/build.args"
         bash "$dir/tools/ci.sh"
     ) >"$dir/stdout" 2>"$dir/stderr" || status=$?
 }
@@ -91,6 +99,23 @@ expect_temp_folder_removed() {
 expect_slither_output_hidden() {
     ! grep -rqF -e "$SLITHER_STDOUT" -e "$SLITHER_STDERR" "$dir" ||
         fail "no Slither output in stdout, stderr or any file"
+}
+
+expect_build_output_hidden() {
+    ! grep -rqF -e "$BUILD_STDOUT" -e "$BUILD_STDERR" "$dir" ||
+        fail "no build output in stdout, stderr or any file"
+}
+
+expect_build_output_shown() {
+    grep -qxF "$BUILD_STDOUT" "$dir/stdout" || fail "the build's output on stdout"
+    grep -qxF "$BUILD_STDERR" "$dir/stderr" || fail "the build's error output on stderr"
+}
+
+# Hidden output alone would also pass a script that skips the build.
+expect_build_ran() {
+    grep -qxF "==> Contract build" "$dir/stdout" || fail "the line '==> Contract build'"
+    [[ "$(cat "$dir/build.args" 2>/dev/null)" == "build --force" ]] ||
+        fail "one call of 'forge build --force'"
 }
 
 expect_slither_output_shown() {
@@ -172,6 +197,34 @@ run_ci true slither 1
 expect_status 1
 expect_annotation "Slither"
 expect_temp_folder_removed
+
+new_case "Build succeeds on GitHub"
+run_ci true none 0
+expect_status 0
+expect_build_output_hidden
+expect_build_ran
+expect_no_annotation
+
+new_case "Build fails on GitHub"
+run_ci true "forge build" 3
+expect_status 3
+expect_build_output_hidden
+expect_build_ran
+expect_annotation "Contract build"
+
+new_case "Build succeeds outside GitHub"
+run_ci "" none 0
+expect_status 0
+expect_build_output_shown
+expect_build_ran
+expect_no_annotation
+
+new_case "Build fails outside GitHub"
+run_ci "" "forge build" 3
+expect_status 3
+expect_build_output_shown
+expect_build_ran
+expect_no_annotation
 
 new_case "Slither fails on GitHub"
 run_ci true slither 255

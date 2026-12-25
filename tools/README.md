@@ -27,11 +27,11 @@ tools/sietch-abi <SUBCOMMAND> [OPTIONS]
 
 Extracts ABI JSON arrays from Foundry artifacts in `out/` and writes `<Contract>.abi.json` into `abi/`. Requires `forge build` first. A missing artifact is an error, and no ABI file is written.
 
-| Flag         | Default                                                | Description                    |
-| :----------- | :----------------------------------------------------- | :----------------------------- |
-| `--out-dir`  | `out`                                                  | Foundry output directory       |
-| `--abi-dir`  | `abi`                                                  | Output directory for ABI files |
-| `--contract` | `SietchBridge`, `SietchValidatorSet`, `SietchVerifier` | Contract names; repeatable     |
+| Flag         | Default                                                                  | Description                    |
+| :----------- | :----------------------------------------------------------------------- | :----------------------------- |
+| `--out-dir`  | `out`                                                                    | Foundry output directory       |
+| `--abi-dir`  | `abi`                                                                    | Output directory for ABI files |
+| `--contract` | `SietchBridge`, `SietchValidatorSet`, `SietchVerifier`, `SlhDsaVerifier` | Contract names; repeatable     |
 
 Output files contain a JSON array (not the full Foundry artifact) and are consumed by the Rust bindings in `sietch-core`.
 

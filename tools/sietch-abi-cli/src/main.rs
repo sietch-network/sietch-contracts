@@ -39,7 +39,7 @@ enum Commands {
         /// Contract names to export (may be repeated)
         #[arg(
             long = "contract",
-            default_values = ["SietchBridge", "SietchValidatorSet", "SietchVerifier"]
+            default_values = ["SietchBridge", "SietchValidatorSet", "SietchVerifier", "SlhDsaVerifier"]
         )]
         contracts: Vec<String>,
     },
@@ -132,7 +132,12 @@ mod tests {
         };
         assert_eq!(
             contracts,
-            ["SietchBridge", "SietchValidatorSet", "SietchVerifier"]
+            [
+                "SietchBridge",
+                "SietchValidatorSet",
+                "SietchVerifier",
+                "SlhDsaVerifier"
+            ]
         );
     }
 }

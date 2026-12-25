@@ -12,3 +12,4 @@ One line per fact that cost a run.
 - In Yul, `and(staticcall(...), eq(returndatasize(), 32))` reads the size before the call is made: the arguments are evaluated from the right.
 - Without `via_ir`, a check of one SLH-DSA-SHA2-128s signature written as plain Solidity cost about 1,040 gas for each of its 2,100 hashes, of which the precompile takes 208; the same hash in an assembly loop costs about 310.
 - `forge test --debug --dump <path>` for a test with one such check wrote 22 GB.
+- A sandbox that refuses to create a `.git` stops `git init` and `git clone`, also under `$TMPDIR`; a bare repository with `core.bare=false` and `core.worktree` set to its own folder works there.

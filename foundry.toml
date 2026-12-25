@@ -17,12 +17,15 @@ extra_output = ["storageLayout"]
 fs_permissions = [
     {access = "read-write", path = "./test/snapshots"},
     {access = "read", path = "./out"},
+    {access = "read", path = "./vendor/lean-sphincs/bytecode"},
+    {access = "read", path = "./vectors"},
 ]
 
 remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",
     "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
     "forge-std/=lib/forge-std/src/",
+    "lean-sphincs/=vendor/lean-sphincs/src/",
 ]
 
 [fuzz]

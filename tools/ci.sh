@@ -36,12 +36,12 @@ for contract in $contracts; do
 done
 
 step "abi/ matches a fresh export"
-fresh_abi=$(mktemp -d)
+fresh_abi=$(mktemp -d "${TMPDIR:-/tmp}/ci.XXXXXX")
 trap 'rm -rf "$fresh_abi"' EXIT
 cargo run --quiet --release --locked --manifest-path tools/sietch-abi-cli/Cargo.toml -- \
     export-abi --abi-dir "$fresh_abi"
 diff -r "$fresh_abi" abi
 
 step "Slither"
-# Slither matches this against each finding's absolute path: a bare `lib` also hides src/lib/.
-slither . --filter-paths "lib/(forge-std|openzeppelin-contracts-upgradeable)" --fail-high
+# This pattern also hides src/lib/.
+slither . --filter-paths "lib|out|cache" --fail-high

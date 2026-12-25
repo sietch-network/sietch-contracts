@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Test of the failure annotation and cleanup of tools/ci.sh. It runs a copy of the
-# script against fake tools, so no real tool is started.
+# Test of the failure annotation, the cleanup and the hiding of Slither's output in
+# tools/ci.sh. It runs a copy of the script against fake tools, so no real tool is
+# started.
 # The captured output is never printed: GitHub would read its ::error lines as real.
 set -euo pipefail
 
@@ -8,10 +9,16 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-ci.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+export SLITHER_STDOUT=slither-marker-on-stdout SLITHER_STDERR=slither-marker-on-stderr
+
 mkdir "$work/bin"
 cat >"$work/bin/fake" <<'FAKE'
 #!/usr/bin/env bash
 name=$(basename "$0")
+if [[ "$name" == slither ]]; then
+    echo "$SLITHER_STDOUT"
+    echo "$SLITHER_STDERR" >&2
+fi
 if [[ "$name" == "$FAIL_TOOL" ]]; then
     exit "$FAIL_STATUS"
 fi
@@ -54,6 +61,7 @@ run_ci() {
         fi
         export FAIL_TOOL="$2" FAIL_STATUS="$3" EXPORT_LOG="$dir/export.log"
         export PATH="$work/bin:$PATH" TMPDIR="$dir/tmp"
+        export GITHUB_STEP_SUMMARY="$dir/step-summary"
         bash "$dir/tools/ci.sh"
     ) >"$dir/stdout" 2>"$dir/stderr" || status=$?
 }
@@ -78,6 +86,21 @@ expect_temp_folder_removed() {
     [[ ! -e "$(cat "$dir/export.log")" ]] || fail "the temporary folder to be removed"
 }
 
+# Searches the whole case folder: stdout, stderr and whatever the script left.
+expect_slither_output_hidden() {
+    ! grep -rqF -e "$SLITHER_STDOUT" -e "$SLITHER_STDERR" "$dir" ||
+        fail "no Slither output in stdout, stderr or any file"
+}
+
+expect_slither_output_shown() {
+    grep -qxF "$SLITHER_STDOUT" "$dir/stdout" || fail "Slither's output on stdout"
+    grep -qxF "$SLITHER_STDERR" "$dir/stderr" || fail "Slither's error output on stderr"
+}
+
+expect_slither_exit_line() {
+    grep -qxF "Slither exit code: $1" "$dir/stdout" || fail "the line with Slither's exit code $1"
+}
+
 new_case "First step fails"
 run_ci true forge 1
 expect_status 1
@@ -100,6 +123,19 @@ expect_status 1
 expect_annotation "Slither"
 expect_temp_folder_removed
 
+new_case "Slither fails on GitHub"
+run_ci true slither 255
+expect_status 255
+expect_slither_output_hidden
+expect_slither_exit_line 255
+expect_annotation "Slither"
+
+new_case "Slither fails outside GitHub"
+run_ci "" slither 255
+expect_status 255
+expect_slither_output_shown
+expect_no_annotation
+
 new_case "Not on GitHub"
 run_ci "" forge 1
 expect_status 1
@@ -108,6 +144,8 @@ expect_no_annotation
 new_case "Success"
 run_ci true none 0
 expect_status 0
+expect_slither_output_hidden
+expect_slither_exit_line 0
 expect_no_annotation
 expect_temp_folder_removed
 

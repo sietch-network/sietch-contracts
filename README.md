@@ -115,6 +115,9 @@ CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Ad
   The target uses `--fail-high`, so only a high-severity finding fails it.
   Its filter is `lib|out|cache`, the same one as in `tools/ci.sh`. It also hides
   findings in `src/lib/`, so a green run says nothing about that folder.
+  The workflow log is public, so GitHub shows only Slither's exit code; `make slither`
+  shows the findings. A non-zero code can be a finding or an error of Slither itself,
+  so somebody has to run it locally to know which.
 - **Aderyn** (`make aderyn`) is optional but recommended. Install with
   `cargo install aderyn` (see https://github.com/Cyfrin/aderyn). When the binary
   is missing the target prints the install hint and exits 0 — it does not

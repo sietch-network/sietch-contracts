@@ -61,4 +61,12 @@ diff -r "$fresh_abi" abi
 
 step "Slither"
 # This pattern also hides src/lib/.
-slither . --filter-paths "lib|out|cache" --fail-high
+slither_args=(. --filter-paths "lib|out|cache" --fail-high)
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    # The log is public, so GitHub gets the exit code and none of the findings.
+    status=0
+    slither "${slither_args[@]}" >/dev/null 2>&1 || status=$?
+    printf 'Slither exit code: %s\n' "$status"
+    exit "$status"
+fi
+slither "${slither_args[@]}"

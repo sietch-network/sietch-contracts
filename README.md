@@ -109,7 +109,7 @@ state as safe to enter.
 
 ## Static analysis
 
-CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Aderyn is local only.
+CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Aderyn is local only. When a step fails on GitHub, the annotation of the run names it.
 
 - **Slither** (`make slither`) is required. Install with `pip install slither-analyzer`.
   The target uses `--fail-high`, so only a high-severity finding fails it.

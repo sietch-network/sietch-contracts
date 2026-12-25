@@ -4,9 +4,27 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+current_step=
+fresh_abi=
+
 step() {
+    current_step=$1
     printf '==> %s\n' "$1"
 }
+
+# The annotation is readable without signing in, unlike the log. The repository is
+# public, so it holds the step name only and never a tool's output.
+# One handler for both jobs: a second EXIT trap would replace the first.
+on_exit() {
+    local status=$?
+    if [[ $status -ne 0 && "${GITHUB_ACTIONS:-}" == true ]]; then
+        printf '::error title=tools/ci.sh::Failed step: %s\n' "$current_step"
+    fi
+    if [[ -n "$fresh_abi" ]]; then
+        rm -rf "$fresh_abi"
+    fi
+}
+trap on_exit EXIT
 
 step "Solidity formatting"
 forge fmt --check
@@ -37,7 +55,6 @@ done
 
 step "abi/ matches a fresh export"
 fresh_abi=$(mktemp -d "${TMPDIR:-/tmp}/ci.XXXXXX")
-trap 'rm -rf "$fresh_abi"' EXIT
 cargo run --quiet --release --locked --manifest-path tools/sietch-abi-cli/Cargo.toml -- \
     export-abi --abi-dir "$fresh_abi"
 diff -r "$fresh_abi" abi

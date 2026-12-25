@@ -6,12 +6,15 @@ Shared test vectors for the interface version `0x0100`.
 | --- | --- |
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
+| `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json` and `inputs.json`.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json` and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It does not work out any bytes or result.
+
+`python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and `inputs.json` pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
 `python3 -B tools/vectors/published.py BASE` checks that no published case has changed. `BASE` is the commit `main` stood at before the change. For a change that is not on `main` yet, that is `main` itself, once the branch has all of it. It compares `sietch-vectors.json`, the file with the results, and `CORRECTIONS.md` with those in `BASE`.
 
@@ -95,10 +98,17 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 
 A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
 
+## sietch-vectors.json
+
+One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSON with an indent of 2 spaces and a final newline. `cases` is the common output of the two programs. `counts` is an object from label number to the number of its cases, good and refused together, as decimal text. It names only the labels that have a case, in ascending order.
+
+`test/Vectors.t.sol` counts the cases in this file and compares them with `counts`. It is no test of any label.
+
 ## Adding a case
 
-1. Add it to `inputs.json` with a new `id`, and with `madeFrom` if it is refused. Once the file with the results is published, cases are only added, never changed or removed. The one exception is a wrong case, which is replaced as `CORRECTIONS.md` says. The refused cases made from a good case that leaves must leave too, which `check.py` finds in `inputs.json` and `published.py` cannot, because the published file has no `madeFrom`.
+1. Add it to `inputs.json` with a new `id`, and with `madeFrom` if it is refused. The file with the results is published: cases are only added, never changed or removed. The one exception is a wrong case, which is replaced as `CORRECTIONS.md` says. The refused cases made from a good case that leaves must leave too, which `check.py` finds in `inputs.json` and `published.py` cannot, because the published file has no `madeFrom`.
 2. Keys and seeds are obvious patterns such as `00 01 02 ... 1f`, the chain ID is 31337 and the generation 32768 or above.
 3. A new field name also goes into `tools/vectors/check.py`.
 4. The first case of a label from a later round also takes the label off the list in `check.py`.
-5. Run `python3 -B tools/vectors/check.py`.
+5. Run `python3 -B tools/vectors/compare.py --write`, then `python3 -B tools/vectors/check.py` and `python3 -B tools/vectors/published.py BASE`.
+6. Update the lines of `VectorsTest` in `.gas-snapshot`: the gas of reading the file grows with it.

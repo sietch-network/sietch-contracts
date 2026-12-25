@@ -62,6 +62,25 @@ case_name=Control
 write_gas_snapshot
 expect 0
 
+# No other step reads a result, so only the comparison with the two programs can see this.
+case_name="Vector file"
+vectors=vectors/sietch-vectors.json
+python3 -I - "$copy/$vectors" <<'PY'
+import re
+import sys
+
+with open(sys.argv[1]) as file:
+    text = file.read()
+changed = re.sub(
+    r'("result": "0x)(.)', lambda m: m[1] + ("1" if m[2] == "0" else "0"), text, count=1
+)
+with open(sys.argv[1], "w") as file:
+    file.write(changed)
+PY
+! cmp -s "$repo/$vectors" "$copy/$vectors" || fail "the edit to change $vectors"
+expect nonzero "Vector file matches both programs"
+cp "$repo/$vectors" "$copy/$vectors"
+
 case_name=Formatting
 cat >"$copy/src/lib/CiBadFormat.sol" <<'SOL'
 // SPDX-License-Identifier: BUSL-1.1

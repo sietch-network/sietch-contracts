@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import check
@@ -50,7 +51,34 @@ def made_up_inputs() -> dict:
     }
 
 
+def vectors_for(inputs: dict) -> dict:
+    """The published file that belongs to made-up inputs, with made-up results.
+
+    It also takes broken inputs, which the check refuses before it reads this file.
+    """
+    listed = inputs.get("cases")
+    cases = []
+    for given in listed if isinstance(listed, list) else []:
+        if not isinstance(given, dict):
+            continue
+        case = {key: given[key] for key in ("id", "label", "input") if key in given}
+        if "refused" in given:
+            case["refused"] = given["refused"]
+        else:
+            case["result"] = "0x00"
+        cases.append(case)
+    counts = Counter(str(case.get("label")) for case in cases)
+    return {
+        "interfaceVersion": "0x0100",
+        "counts": {number: str(counts[number]) for number in sorted(counts)},
+        "cases": cases,
+    }
+
+
 class Made(unittest.TestCase):
+    # None: the file that belongs to the inputs.
+    vectors = None
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -64,6 +92,8 @@ class Made(unittest.TestCase):
     def write(self):
         (self.folder / "labels.json").write_text(json.dumps(self.labels))
         (self.folder / "inputs.json").write_text(json.dumps(self.inputs))
+        vectors = vectors_for(self.inputs) if self.vectors is None else self.vectors
+        (self.folder / "sietch-vectors.json").write_text(json.dumps(vectors))
 
     def found(self) -> list[str]:
         self.write()
@@ -593,6 +623,129 @@ class MadeFromInATree(Made):
         self.wrong["leaves"] = {"position": "5"}
         self.wrong["pathOf"]["position"] = "5"
         self.assert_only(self.WRONG)
+
+
+class PublishedFile(Made):
+    """sietch-vectors.json beside made-up inputs that pass."""
+
+    def setUp(self):
+        super().setUp()
+        self.vectors = copy.deepcopy(vectors_for(self.inputs))
+
+    def published(self, identifier: str) -> dict:
+        return next(c for c in self.vectors["cases"] if c["id"] == identifier)
+
+    def assert_file(self, *messages: str):
+        self.assertEqual(self.found(), [f"sietch-vectors.json: {m}" for m in messages])
+
+    def assert_text(self, text: str, message: str):
+        self.write()
+        (self.folder / "sietch-vectors.json").write_text(text)
+        self.assertEqual(check.problems(self.folder), [f"sietch-vectors.json: {message}"])
+
+    def test_the_file_that_belongs_to_the_inputs_passes(self):
+        self.assertEqual(self.found(), [])
+
+    def test_the_inputs_can_be_checked_without_it(self):
+        self.write()
+        (self.folder / "sietch-vectors.json").unlink()
+        self.assertEqual(check.input_problems(self.folder), [])
+
+    def test_a_missing_file(self):
+        self.write()
+        (self.folder / "sietch-vectors.json").unlink()
+        self.assertEqual(
+            check.problems(self.folder),
+            ["sietch-vectors.json: cannot be read (FileNotFoundError)"],
+        )
+
+    def test_a_file_that_is_not_json(self):
+        self.assert_text("{", "cannot be read (JSONDecodeError)")
+
+    def test_a_duplicate_json_key(self):
+        text = json.dumps(self.vectors).replace('"id": "a"', '"id": "a", "id": "a"')
+        self.assert_text(text, "duplicate key 'id'")
+
+    def test_not_an_object(self):
+        self.vectors = []
+        self.assert_file("the keys must be interfaceVersion, counts, cases")
+
+    def test_another_key(self):
+        self.vectors["note"] = "x"
+        self.assert_file("the keys must be interfaceVersion, counts, cases")
+
+    def test_another_interface_version(self):
+        self.vectors["interfaceVersion"] = "0x0101"
+        self.assert_file("interfaceVersion must be 0x0100")
+
+    def test_cases_that_are_not_a_list(self):
+        self.vectors["cases"] = {}
+        self.assert_file("cases is not a list")
+
+    def test_counts_that_are_not_an_object(self):
+        self.vectors["counts"] = []
+        self.assert_file("counts is not an object")
+
+    def test_a_wrong_count(self):
+        self.vectors["counts"]["0x0101"] = "4"
+        self.assert_file("counts: the number for label 0x0101 is wrong")
+
+    def test_a_count_as_a_json_number(self):
+        self.vectors["counts"]["0x0101"] = 3
+        self.assert_file("counts: the number for label 0x0101 is wrong")
+
+    def test_a_label_without_its_count(self):
+        del self.vectors["counts"]["0x0109"]
+        self.assert_file("counts: the number for label 0x0109 is wrong")
+
+    def test_a_count_of_a_label_without_a_case(self):
+        self.vectors["counts"]["0x0501"] = "0"
+        self.assert_file("counts: the number for label 0x0501 is wrong")
+
+    def test_a_case_of_the_inputs_that_is_missing(self):
+        del self.vectors["cases"][4]
+        self.assert_file("case e: is missing")
+
+    def test_a_case_that_the_inputs_do_not_have(self):
+        self.vectors["cases"].append({"id": "z", "label": "0x0109", "input": {}})
+        self.assert_file("case number 5: is not in inputs.json")
+
+    def test_a_case_that_is_not_an_object(self):
+        self.vectors["cases"].append("z")
+        self.assert_file("case number 5: is not in inputs.json")
+
+    def test_cases_in_another_order(self):
+        cases = self.vectors["cases"]
+        cases[3], cases[4] = cases[4], cases[3]
+        self.assert_file("case e: is not in its place")
+
+    def test_a_case_that_stands_twice(self):
+        self.vectors["cases"].append(dict(self.published("a")))
+        self.assert_file("case a: is not in its place")
+
+    def test_another_label(self):
+        self.published("e")["label"] = "0x0101"
+        self.assert_file("case e: field label is not that of inputs.json")
+
+    def test_another_input(self):
+        self.published("e")["input"] = {"marker": "0x23"}
+        self.assert_file("case e: field input is not that of inputs.json")
+
+    def test_another_refusal_reason(self):
+        self.published("b")["refused"] = "amount"
+        self.assert_file("case b: field refused is not that of inputs.json")
+
+    def test_a_refused_case_without_its_reason(self):
+        del self.published("b")["refused"]
+        self.assert_file("case b: field refused is not that of inputs.json")
+
+    def test_a_good_case_with_a_reason(self):
+        self.published("e")["refused"] = "length"
+        self.assert_file("case e: field refused is not that of inputs.json")
+
+    def test_a_good_case_with_null_as_its_reason(self):
+        self.published("e")["refused"] = None
+        self.assert_file("case e: field refused is not that of inputs.json")
 
 
 class EqualValues(Made):

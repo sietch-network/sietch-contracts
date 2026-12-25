@@ -32,10 +32,22 @@ forge fmt --check
 step "Direct withdraw calls"
 python3 tools/check-direct-withdraws.py
 
+step "Packages of vector program B"
+npm ci --ignore-scripts --prefix tools/vectors/b
+
 step "Test vectors"
 python3 -B tools/vectors/check.py
 python3 -B -m unittest discover -s tools/vectors
 python3 -B -m unittest discover -s tools/vectors/a
+# node runs no test and still exits 0 when the pattern matches no file.
+if ! compgen -G 'tools/vectors/b/*.test.ts' >/dev/null; then
+    echo "error: vector program B has no test file" >&2
+    exit 1
+fi
+node --test tools/vectors/b/*.test.ts
+
+step "Vector file matches both programs"
+python3 -B tools/vectors/compare.py
 
 step "Contract build"
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then

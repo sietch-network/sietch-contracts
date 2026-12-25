@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Checks vectors/labels.json and vectors/inputs.json. vectors/README.md has the forms."""
+"""Checks labels.json, inputs.json and sietch-vectors.json of vectors/. vectors/README.md has the forms."""
 
 import json
 import re
 import sys
+from collections import Counter
+from itertools import zip_longest
 from pathlib import Path
 
 
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
+PUBLISHED = "sietch-vectors.json"
+PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
 
 INTERFACE_VERSION = "0x0100"
 CHAIN_ID = 31337
@@ -74,7 +78,7 @@ def matches(pattern: re.Pattern, value) -> bool:
     return isinstance(value, str) and pattern.fullmatch(value) is not None
 
 
-def read(folder: Path, name: str):
+def parse(data: bytes, name: str):
     def unique(pairs):
         found = {}
         for key, value in pairs:
@@ -84,10 +88,17 @@ def read(folder: Path, name: str):
         return found
 
     try:
-        text = (folder / name).read_text(encoding="utf-8")
-        return json.loads(text, object_pairs_hook=unique)
-    except (OSError, ValueError) as error:
+        return json.loads(data.decode("utf-8"), object_pairs_hook=unique)
+    except ValueError as error:
         raise Refused(f"{name}: cannot be read ({type(error).__name__})") from error
+
+
+def read(folder: Path, name: str):
+    try:
+        data = (folder / name).read_bytes()
+    except OSError as error:
+        raise Refused(f"{name}: cannot be read ({type(error).__name__})") from error
+    return parse(data, name)
 
 
 def fixed_lengths(labels) -> dict[str, bool]:
@@ -321,7 +332,66 @@ def equal_value_problems(cases: list, lengths: dict) -> list[str]:
     return found
 
 
-def problems(folder: Path) -> list[str]:
+def counts_of(cases: list) -> dict[str, str]:
+    """Label number to the number of its cases as decimal text, in ascending order."""
+    found = Counter(case["label"] for case in cases)
+    return {label: str(found[label]) for label in sorted(found)}
+
+
+def listed_problems(cases, given: list) -> list[str]:
+    """How the worked-out `cases` are not those of inputs.json, which are `given`."""
+    if not isinstance(cases, list):
+        return ["cases is not a list"]
+    names = [case.get("id") if isinstance(case, dict) else None for case in cases]
+    wanted = [case["id"] for case in given]
+    if names != wanted:
+        missing = [f"case {name}: is missing" for name in wanted if name not in names]
+        extra = [
+            f"case number {position}: is not in inputs.json"
+            for position, name in enumerate(names)
+            if name not in wanted
+        ]
+        if missing or extra:
+            return missing + extra
+        moved = next(a for a, b in zip_longest(names, wanted) if a != b)
+        return [f"case {moved}: is not in its place"]
+    found = []
+    for case, origin in zip(cases, given):
+        differing = [key for key in ("label", "input") if case.get(key) != origin[key]]
+        if ("refused" in case, case.get("refused")) != ("refused" in origin, origin.get("refused")):
+            differing.append("refused")
+        found += [
+            f"case {origin['id']}: field {key} is not that of inputs.json" for key in differing
+        ]
+    return found
+
+
+def vector_problems(folder: Path) -> list[str]:
+    """Checks sietch-vectors.json against an inputs.json that has passed."""
+    try:
+        given = cases_of(read(folder, "inputs.json"))
+        document = read(folder, PUBLISHED)
+    except Refused as error:
+        return [str(error)]
+    if not isinstance(document, dict) or sorted(document) != sorted(PUBLISHED_KEYS):
+        return [f"{PUBLISHED}: the keys must be {', '.join(PUBLISHED_KEYS)}"]
+    if document["interfaceVersion"] != INTERFACE_VERSION:
+        return [f"{PUBLISHED}: interfaceVersion must be {INTERFACE_VERSION}"]
+    found = listed_problems(document["cases"], given)
+    counts, wanted = document["counts"], counts_of(given)
+    if not isinstance(counts, dict):
+        found.append("counts is not an object")
+    else:
+        found += [
+            f"counts: the number for label {label} is wrong"
+            for label in sorted(counts.keys() | wanted.keys())
+            if counts.get(label) != wanted.get(label)
+        ]
+    return [f"{PUBLISHED}: {problem}" for problem in found]
+
+
+def input_problems(folder: Path) -> list[str]:
+    """Checks labels.json and inputs.json alone, as is needed to write the published file."""
     try:
         lengths = fixed_lengths(read(folder, "labels.json"))
         cases = cases_of(read(folder, "inputs.json"))
@@ -333,6 +403,10 @@ def problems(folder: Path) -> list[str]:
         or coverage_problems(cases, lengths)
         or origin_problems(cases) + equal_value_problems(cases, lengths)
     )
+
+
+def problems(folder: Path) -> list[str]:
+    return input_problems(folder) or vector_problems(folder)
 
 
 def main(arguments: list[str]) -> int:

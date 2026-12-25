@@ -212,3 +212,110 @@ sign(slh_dsa_sha2_128s, "sietch");
 sign(slh_dsa_sha2_128s, "");
 sign(slh_dsa_sha2_128s.prehash(sha256), "SIETCH");
 ```
+
+## backup-approval.json
+
+Signatures we made ourselves, on 2026-12-25, for the tests of the backup approval. Each one is SLH-DSA-SHA2-128s in pure mode with the context `SIETCH`, over 40 signed bytes: ASCII `SIETCH`, a label and a message hash.
+
+| `id` | Seats | Label | Message hash |
+| :--- | :--- | :--- | :--- |
+| `first-hash-seat-0` to `first-hash-seat-13` | 0 to 13 | `0x0501` | The 32 bytes `c0 c1 c2 ... df` |
+| `second-hash-seat-7` to `second-hash-seat-13` | 7 to 13 | `0x0501` | The 32 bytes `e0 e1 e2 ... ff` |
+| `first-hash-quick-batch-label-seat-7` | 7 | `0x0502` | The 32 bytes `c0 c1 c2 ... df` |
+
+The entries stand in the file in this order, 22 in all.
+
+Every seat has a key of its own. Its seed is the seat number as one byte, then the 47 bytes `d1 d2 d3 ... ff`: SK.seed, SK.prf and PK.seed of FIPS 205, 16 bytes each. The seeds are obvious patterns and are never used on a network. The file holds no seed and no private key. The first half of a public key is its PK.seed, which FIPS 205 makes public.
+
+### Who signed
+
+OpenSSL, Node.js, `@noble/post-quantum`, `@noble/hashes` and Python, in the versions of `own-signatures.json` above.
+
+- Each signature is made twice without random bytes, by OpenSSL and by `@noble/post-quantum`. The script below stops unless both give the same public key and the same 7,856 bytes.
+- The 40 signed bytes are put together by the script, not by the contracts, so a test can compare the two.
+
+### How to make the file again
+
+In a new folder outside the repository, install the second library with the command of `own-signatures.json` above. Save the two files below in that folder and run, with `python3` and `node` on the `PATH`:
+
+```
+python3 -I -B backup-approval.py /opt/homebrew/opt/openssl@4/bin/openssl backup-approval.mjs > <repository>/vectors/backup-approval.json
+```
+
+OpenSSL reads a key and the signed bytes from files, which the script writes to a temporary folder and removes with it.
+
+The same tools give the same bytes: the SHA-256 of the file is `a5bb3a1e64508e1c507de41c0b36fbd4a7e59df0a392b0f60454d667cf3a42d3`.
+
+`backup-approval.py`:
+
+```python
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+openssl, noble = sys.argv[1:]
+
+SLH_DSA = "SLH-DSA-SHA2-128s"
+CONTEXT = b"SIETCH"
+ROOT = bytes.fromhex("0501")
+QUICK_BATCH = bytes.fromhex("0502")
+FIRST_HASH = bytes(range(0xC0, 0xE0))
+SECOND_HASH = bytes(range(0xE0, 0x100))
+GROUPS = [
+    ("first-hash", ROOT, FIRST_HASH, range(14)),
+    ("second-hash", ROOT, SECOND_HASH, range(7, 14)),
+    ("first-hash-quick-batch-label", QUICK_BATCH, FIRST_HASH, [7]),
+]
+
+
+def seed(seat):
+    return bytes([seat]) + bytes(range(0xD1, 0x100))
+
+
+def run(*command):
+    return subprocess.run(command, check=True, capture_output=True).stdout
+
+
+entries = []
+with tempfile.TemporaryDirectory() as folder:
+    key = folder + "/key.pem"
+    for name, label, message_hash, seats in GROUPS:
+        message = b"SIETCH" + label + message_hash
+        pathlib.Path(folder, "signed").write_bytes(message)
+        for seat in seats:
+            run(openssl, "genpkey", "-algorithm", SLH_DSA, "-pkeyopt", "hexseed:" + seed(seat).hex(), "-out", key)
+            public_key = run(openssl, "pkey", "-in", key, "-pubout", "-outform", "DER")[-32:]
+            signature = run(
+                openssl, "pkeyutl", "-sign", "-inkey", key, "-rawin", "-in", folder + "/signed",
+                "-pkeyopt", "deterministic:1", "-pkeyopt", "hexcontext-string:" + CONTEXT.hex(),
+            )
+            second = run("node", noble, seed(seat).hex(), message.hex()).decode().split()
+            if [bytes.fromhex(line) for line in second] != [public_key, signature] or len(signature) != 7856:
+                raise SystemExit("OpenSSL and @noble/post-quantum differ")
+            fields = {
+                "publicKey": public_key, "context": CONTEXT, "label": label,
+                "messageHash": message_hash, "message": message, "signature": signature,
+            }
+            entries.append(
+                {"id": f"{name}-seat-{seat}", "scheme": SLH_DSA, "seat": str(seat)}
+                | {field: "0x" + value.hex() for field, value in fields.items()}
+            )
+
+json.dump({"signatures": entries}, sys.stdout, indent=2)
+print()
+```
+
+`backup-approval.mjs`:
+
+```js
+import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
+
+const [seed, message] = process.argv.slice(2).map((hex) => Buffer.from(hex, "hex"));
+const { publicKey, secretKey } = slh_dsa_sha2_128s.keygen(seed);
+const print = (bytes) => console.log(Buffer.from(bytes).toString("hex"));
+
+print(publicKey);
+print(slh_dsa_sha2_128s.sign(message, secretKey, { context: Buffer.from("SIETCH"), extraEntropy: false }));
+```

@@ -13,7 +13,7 @@ copy=$work/copy
 mkdir "$copy"
 # lib is copied, not linked: Foundry can resolve a link to a path outside the copy.
 tar -C "$repo" --exclude=.git --exclude='.env*' -cf - \
-    foundry.toml src test script lib abi tools vendor | tar -C "$copy" -xf -
+    foundry.toml src test script lib abi tools vendor vectors | tar -C "$copy" -xf -
 
 fail() {
     printf 'FAIL: %s: expected %s\n' "$case_name" "$1" >&2

@@ -1,0 +1,92 @@
+# Test vectors
+
+Shared test vectors for the interface version `0x0100`.
+
+| File | Content |
+| --- | --- |
+| `labels.json` | Every label: number, name, hash function, length |
+| `inputs.json` | The inputs of the cases, with no expected bytes and no result |
+| `SOURCES.md` | The interface version and the outside sources |
+
+`python3 -B tools/vectors/check.py` checks `labels.json` and `inputs.json`.
+
+## Forms
+
+* Byte strings, label numbers and the interface version are lower-case hex with `0x`.
+* Whole numbers are decimal text, without leading zeros. No file holds a JSON number or a boolean. The only `null` is a `length` in `labels.json`.
+* No object holds a key twice.
+
+## labels.json
+
+A list with one object per label.
+
+| Field | Form |
+| --- | --- |
+| `number` | Four hex digits after `0x` |
+| `name` | Text |
+| `hash` | `keccak256` or `shake256` |
+| `length` | Bytes with the label, as decimal text. `null` where there is not exactly one number |
+
+## inputs.json
+
+An object with `interfaceVersion` and `cases`.
+
+| Field of a case | Content |
+| --- | --- |
+| `id` | Text, used once |
+| `label` | A `number` from `labels.json` |
+| `input` | An object, see below |
+| `refused` | Only in a case that must be refused: the expected reason |
+| `forbidden` | Only in a case that tests a chain ID other than 31337 or a generation below 32768: an object with `chainId` or `generation` and that one value |
+
+A program that works out the cases finds a refusal from `label` and `input`. It never reads `refused` or `id` to get there.
+
+### Refusal reasons
+
+`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`
+
+### Fields of an input
+
+The fields have the names of the values in the interface. Their order in an object means nothing.
+
+A case of a node label holds either one node or a tree:
+
+* One node has `child0`, `child1`, `child2` and `child3`.
+* A tree has `leaves` and the fields of the next section.
+
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer.
+
+### Trees
+
+A place is named by `position`, by `depositNumber` or, in a tree by key, by `key`.
+
+| Field | Content |
+| --- | --- |
+| `leaves` | The filled places, one object each: the place, and either `leaf` (32 bytes) or, for request answers, `requestNumber`, `queue` and `answer` |
+| `nodes` | Other filled parts of the tree, above the leaves: `level`, `index` and `node` (32 bytes) |
+| `pathOf` | An object with the place whose path is asked. The place need not be filled |
+| `shownFor` | An object with a place: the path of `pathOf`, with what stands there, is shown for this place instead |
+| `changedSibling` | `sibling` and `value`: the path of `pathOf` is shown with that sibling replaced by `value` |
+| `omittedSibling` | The number of a non-zero sibling: the path of `pathOf` is shown without it, neither listed nor marked |
+
+* Every place that is not in `leaves` and not under one of `nodes` is empty.
+* The leaves are at level 0. The node with `index` i at `level` l stands above the positions i times 4^l to (i + 1) times 4^l, the last one not included. A listed node covers no listed leaf and no other listed node.
+* `sibling` and `omittedSibling` count from 0 through the siblings in the order in which the path lists them.
+
+## Output of a program
+
+A program writes one object with `interfaceVersion` and `cases`, the cases in the order of `inputs.json`, as JSON with an indent of 2 spaces and a final newline. Each case has, in this order, `id`, `label`, `input` as given, and then:
+
+| Case | Fields |
+| --- | --- |
+| Good | `bytes`: everything that was hashed, label included. `result`: the output of the hash function |
+| Good tree | `bytes` and `result` of the root, then `path` if the case has `pathOf`: the bytes of that path. `bytes` is left out where nothing was hashed |
+| Refused | `refused`: the reason that the program found |
+
+## Adding a case
+
+1. Add it to `inputs.json` with a new `id`. From `0x0100` on, cases are only added, never changed or removed.
+2. Keys and seeds are obvious patterns such as `00 01 02 ... 1f`, the chain ID is 31337 and the generation 32768 or above.
+3. A new field name also goes into `tools/vectors/check.py`.
+4. The first case of a label from a later round also takes the label off the list in `check.py`.
+5. Run `python3 -B tools/vectors/check.py`.

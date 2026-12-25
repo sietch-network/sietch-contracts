@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Checks vectors/labels.json and vectors/inputs.json. vectors/README.md has the forms."""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+
+VECTORS = Path(__file__).resolve().parents[2] / "vectors"
+
+INTERFACE_VERSION = "0x0100"
+CHAIN_ID = 31337
+LOWEST_GENERATION = 0x8000
+
+# Labels whose cases come in a later round. A label leaves this list with its first case.
+LATER_ROUNDS = frozenset(
+    """
+    0x0203 0x0204
+    0x0301 0x0302 0x0303 0x0304
+    0x0501 0x0502 0x0503 0x0504 0x0505 0x0506 0x0507 0x0508 0x0509
+    0x050b 0x050c 0x050d 0x050e
+    0x0601 0x0602
+    0x0701 0x0702
+    0x0801 0x0802 0x0803 0x0804 0x0805 0x0806 0x0807
+    0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
+    0x090c 0x090d 0x090e 0x090f 0x0910 0x0911 0x0912 0x0913
+    0xff01 0xff02 0xff03
+    """.split()
+)
+
+# Fixed lengths with whole numbers only: no hex field can be a byte short or long.
+NO_HEX_FIELD = frozenset({"0x0108", "0x0407"})
+
+REASONS = frozenset(
+    """
+    length leftover unknown-code version position deposit-number share-zero amount
+    fee-above-share digits order message-not-zero signature path line-count seats
+    """.split()
+)
+
+# Every field of an input by its form, so a misspelled name cannot pass unchecked.
+HEX_FIELDS = frozenset(
+    """
+    child0 child1 child2 child3 key keyRoot leaf lineId lowerMarker higherMarker marker
+    node noteHash noteLeaf number oneTimeKey payerSecret randomness seed spendSecret
+    spendSecretHash value
+    """.split()
+)
+NUMBER_FIELDS = frozenset(
+    """
+    addressNumber amount answer asset batchNumber chainId depositNumber feeCredits
+    generation index keyIndex kind level lineIndex omittedSibling outputIndex position
+    queue reference requestNumber restartNumber sibling version
+    """.split()
+)
+GROUP_FIELDS = frozenset({"changedSibling", "leaves", "nodes", "pathOf", "shownFor"})
+
+HEX = re.compile(r"0x(?:[0-9a-f]{2})*")
+DECIMAL = re.compile(r"0|[1-9][0-9]*")
+LABEL_NUMBER = re.compile(r"0x[0-9a-f]{4}")
+
+LABEL_KEYS = ["number", "name", "hash", "length"]
+CASE_KEYS = ["id", "label", "input"]
+OPTIONAL_CASE_KEYS = ["refused", "forbidden"]
+EXPECTED_VALUES = frozenset({"bytes", "result"})
+
+
+class Refused(Exception):
+    pass
+
+
+def matches(pattern: re.Pattern, value) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def read(folder: Path, name: str):
+    def unique(pairs):
+        found = {}
+        for key, value in pairs:
+            if key in found:
+                raise Refused(f"{name}: duplicate key {key!r}")
+            found[key] = value
+        return found
+
+    try:
+        text = (folder / name).read_text(encoding="utf-8")
+        return json.loads(text, object_pairs_hook=unique)
+    except (OSError, ValueError) as error:
+        raise Refused(f"{name}: cannot be read ({type(error).__name__})") from error
+
+
+def fixed_lengths(labels) -> dict[str, bool]:
+    """Label number to whether it has a fixed length."""
+    if not isinstance(labels, list):
+        raise Refused("labels.json: not a list")
+    found = {}
+    for position, entry in enumerate(labels):
+        where = f"labels.json: entry {position}"
+        if not isinstance(entry, dict) or sorted(entry) != sorted(LABEL_KEYS):
+            raise Refused(f"{where}: the keys must be {', '.join(LABEL_KEYS)}")
+        number, length = entry["number"], entry["length"]
+        if not matches(LABEL_NUMBER, number):
+            raise Refused(f"{where}: number is not 0x and four lower-case hex digits")
+        where = f"labels.json: label {number}"
+        if number in found:
+            raise Refused(f"{where} stands twice")
+        if not isinstance(entry["name"], str) or not entry["name"]:
+            raise Refused(f"{where}: name is not text")
+        if entry["hash"] not in ("keccak256", "shake256"):
+            raise Refused(f"{where}: hash must be keccak256 or shake256")
+        if length is not None and not matches(DECIMAL, length):
+            raise Refused(f"{where}: length is not decimal text or null")
+        found[number] = length is not None
+    return found
+
+
+def cases_of(inputs) -> list:
+    keys = ["interfaceVersion", "cases"]
+    if not isinstance(inputs, dict) or sorted(inputs) != sorted(keys):
+        raise Refused(f"inputs.json: the keys must be {', '.join(keys)}")
+    if inputs["interfaceVersion"] != INTERFACE_VERSION:
+        raise Refused(f"inputs.json: interfaceVersion must be {INTERFACE_VERSION}")
+    if not isinstance(inputs["cases"], list) or not inputs["cases"]:
+        raise Refused("inputs.json: no cases")
+    return inputs["cases"]
+
+
+def check_fields(fields: dict, forbidden: dict):
+    for name, value in fields.items():
+        if name in EXPECTED_VALUES:
+            raise Refused(f"{name} is not allowed in inputs.json")
+        if name in HEX_FIELDS:
+            if not matches(HEX, value):
+                raise Refused(f"field {name} is not 0x and lower-case hex bytes")
+        elif name in NUMBER_FIELDS:
+            if not matches(DECIMAL, value):
+                raise Refused(f"field {name} is not decimal text")
+            check_sample_value(name, value, forbidden)
+        elif name in GROUP_FIELDS:
+            group = value if isinstance(value, list) else [value]
+            if not all(isinstance(item, dict) for item in group):
+                raise Refused(f"field {name} is not an object or a list of objects")
+            for item in group:
+                check_fields(item, forbidden)
+        else:
+            raise Refused(f"unknown field {name}")
+
+
+def check_sample_value(name: str, value: str, forbidden: dict):
+    """A sample must never be valid where real money is."""
+    if forbidden.get(name) == value:
+        return
+    if name == "chainId" and int(value) != CHAIN_ID:
+        raise Refused(f"chainId {value} is not {CHAIN_ID}")
+    if name == "generation" and int(value) < LOWEST_GENERATION:
+        raise Refused(f"generation {value} is below {LOWEST_GENERATION}")
+
+
+def check_case(case: dict, lengths: dict):
+    for key in case:
+        if key in EXPECTED_VALUES:
+            raise Refused(f"{key} is not allowed in inputs.json")
+        if key not in CASE_KEYS + OPTIONAL_CASE_KEYS:
+            raise Refused(f"unknown key {key}")
+    for key in CASE_KEYS:
+        if key not in case:
+            raise Refused(f"the key {key} is missing")
+    label = case["label"]
+    if not isinstance(label, str) or label not in lengths:
+        raise Refused(f"label {label!r} is not in labels.json")
+    if "refused" in case:
+        reason = case["refused"]
+        if not isinstance(reason, str) or reason not in REASONS:
+            raise Refused(f"unknown refusal reason {reason!r}")
+    forbidden = case.get("forbidden", {})
+    if not isinstance(forbidden, dict) or not all(
+        name in ("chainId", "generation") and matches(DECIMAL, value)
+        for name, value in forbidden.items()
+    ):
+        raise Refused("forbidden must name chainId or generation with a value")
+    if not isinstance(case["input"], dict):
+        raise Refused("input is not an object")
+    check_fields(case["input"], forbidden)
+
+
+def case_problems(cases: list, lengths: dict) -> list[str]:
+    found = []
+    identifiers = set()
+    for position, case in enumerate(cases):
+        identifier = case.get("id") if isinstance(case, dict) else None
+        if not isinstance(identifier, str) or not identifier:
+            found.append(f"case number {position}: no id")
+            continue
+        try:
+            if identifier in identifiers:
+                raise Refused("the id is used twice")
+            identifiers.add(identifier)
+            check_case(case, lengths)
+        except Refused as error:
+            found.append(f"case {identifier}: {error}")
+    return found
+
+
+def size_change(good: dict, other: dict) -> int | None:
+    """Bytes gained, if the two inputs differ in exactly one hex field."""
+    if good.keys() != other.keys():
+        return None
+    changed = [name for name in good if good[name] != other[name]]
+    if len(changed) != 1 or changed[0] not in HEX_FIELDS:
+        return None
+    return (len(other[changed[0]]) - len(good[changed[0]])) // 2
+
+
+def coverage_problems(cases: list, lengths: dict) -> list[str]:
+    found = []
+    for label, fixed in lengths.items():
+        own = [case for case in cases if case["label"] == label]
+        if label in LATER_ROUNDS:
+            if own:
+                found.append(f"label {label} has a case, take it off the later-round list")
+            continue
+        good = [case["input"] for case in own if "refused" not in case]
+        if not good:
+            found.append(f"label {label} has no good case")
+        elif label in NO_HEX_FIELD:
+            found += [
+                f"label {label} is on the no-hex list, but case {case['id']} has a hex field"
+                for case in own
+                if HEX_FIELDS & case["input"].keys()
+            ]
+        elif fixed:
+            wrong = [case["input"] for case in own if case.get("refused") == "length"]
+            changes = {size_change(a, b) for a in good for b in wrong}
+            for change, word in ((-1, "short"), (1, "long")):
+                if change not in changes:
+                    found.append(
+                        f"label {label} has no refused case that is one byte too {word}"
+                    )
+    return found
+
+
+def problems(folder: Path) -> list[str]:
+    try:
+        lengths = fixed_lengths(read(folder, "labels.json"))
+        cases = cases_of(read(folder, "inputs.json"))
+    except Refused as error:
+        return [str(error)]
+    return case_problems(cases, lengths) or coverage_problems(cases, lengths)
+
+
+def main(arguments: list[str]) -> int:
+    found = problems(Path(arguments[0]) if arguments else VECTORS)
+    for problem in found:
+        print(problem, file=sys.stderr)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

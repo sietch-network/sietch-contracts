@@ -32,6 +32,11 @@ forge fmt --check
 step "Direct withdraw calls"
 python3 tools/check-direct-withdraws.py
 
+step "Test vectors"
+python3 -B tools/vectors/check.py
+python3 -B -m unittest discover -s tools/vectors
+python3 -B -m unittest discover -s tools/vectors/a
+
 step "Contract build"
 forge build --force
 

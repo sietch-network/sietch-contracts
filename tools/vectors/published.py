@@ -209,6 +209,10 @@ def problems(root: Path, base: str) -> list[str]:
         elif canonical(now[name]) != canonical(case):
             found.append(f"case {name}: has changed")
     for name, lines in entries_before.items():
+        try:
+            read_entry(lines)
+        except Refused as error:
+            found.append(f"entry {name} in BASE: {error}")
         if name not in entries_now:
             found.append(f"entry {name}: is in BASE and was deleted")
         elif entries_now[name] != lines:
@@ -216,7 +220,7 @@ def problems(root: Path, base: str) -> list[str]:
     for name, lines in entries_now.items():
         if name in now:
             found.append(f"case {name}: has an entry and stands in the file")
-        # An entry of BASE was checked when it was new. Its replacement may be gone by now.
+        # Of an entry of BASE only the form is checked: its replacement may be gone by now.
         if name not in entries_before:
             try:
                 check_new_entry(name, lines, before, now)

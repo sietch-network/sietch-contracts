@@ -181,6 +181,14 @@ class Cases(Repository):
         self.case("a")["refused"] = "length"
         self.assert_only("case a: has changed")
 
+    def test_the_refusal_reason_of_a_refused_case_changed(self):
+        refused = self.case("a")
+        del refused["bytes"], refused["result"]
+        refused["refused"] = "length"
+        self.base = self.publish()
+        refused["refused"] = "leftover"
+        self.assert_only("case a: has changed")
+
     def test_the_type_of_a_value_changed(self):
         # 1, 1.0 and true are equal to Python.
         self.case("a")["input"]["asset"] = 1
@@ -249,6 +257,39 @@ class Entries(Repository):
         self.entries.append(self.entries[0])
         self.assert_only(f"{CORRECTIONS}: entry a stands twice", self.corrected)
 
+    def publish_broken(self) -> str:
+        """Commits the entry with an empty Place."""
+        self.entries[0] = self.entries[0].replace("section 1, table 1", "")
+        return self.publish()
+
+    def test_a_broken_entry_in_base(self):
+        broken = self.publish_broken()
+        self.assert_only("entry a in BASE: line 4 must be '- Place: ' and a value", broken)
+
+    def test_a_broken_entry_repaired(self):
+        good = self.entries[0]
+        broken = self.publish_broken()
+        self.entries[0] = good
+        self.assertEqual(
+            self.found(broken),
+            [
+                "entry a in BASE: line 4 must be '- Place: ' and a value",
+                "entry a: is in BASE and was changed",
+            ],
+        )
+        self.assertEqual(self.found(self.publish()), [])
+
+    def test_a_broken_entry_deleted(self):
+        broken = self.publish_broken()
+        self.entries.clear()
+        self.assertEqual(
+            self.found(broken),
+            [
+                "entry a in BASE: line 4 must be '- Place: ' and a value",
+                "entry a: is in BASE and was deleted",
+            ],
+        )
+
 
 class NewEntry(Repository):
     """A correct correction of `a`, of which each test breaks one rule."""
@@ -291,8 +332,16 @@ class NewEntry(Repository):
         self.change("- Place: section 1, table 1\n", "")
         self.assert_only("entry a: line 4 must be '- Place: ' and a value")
 
+    def test_with_an_empty_place(self):
+        self.change("- Place: section 1, table 1", "- Place:  ")
+        self.assert_only("entry a: line 4 must be '- Place: ' and a value")
+
     def test_without_who_confirmed(self):
         self.change("- Confirmed by: Made Up\n", "")
+        self.assert_only("entry a: line 5 must be '- Confirmed by: ' and a value")
+
+    def test_with_nobody_who_confirmed(self):
+        self.change("- Confirmed by: Made Up", "- Confirmed by:  ")
         self.assert_only("entry a: line 5 must be '- Confirmed by: ' and a value")
 
     def test_without_the_old_case(self):
@@ -306,6 +355,10 @@ class NewEntry(Repository):
     def test_a_block_that_is_not_marked_as_json(self):
         self.change("```json", "```")
         self.assert_only("entry a: the old case must be one fenced json block after a blank line")
+
+    def test_an_empty_block_for_the_old_case(self):
+        self.entries[0] = self.entries[0].split("```json")[0] + "```json\n```"
+        self.assert_only("entry a: the old case: cannot be read (JSONDecodeError)")
 
     def test_an_old_case_that_is_no_json(self):
         self.change('"id": "a",', '"id": "a"')

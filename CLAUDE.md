@@ -10,10 +10,25 @@ Run before any change is called done:
 forge fmt --check && python3 tools/check-direct-withdraws.py && forge build && forge test
 ```
 
+## Quality
+
+Quality and correctness come first, before speed and before cost. Late is acceptable, wrong is not.
+
+- Build the simplest solution that meets the requirement. Keep it readable, maintainable and secure.
+- Comment only what long-term maintenance needs. Delete useless comments you come across.
+- Tests first, always: write the test, see it fail for the expected reason, write the minimum code that passes, refactor with tests green. Write no code that tests do not cover.
+- Take expected values from the requirement, the spec or a shared test vector, never from your implementation's output.
+- Every test must fail when the behavior it covers breaks. Every rule that refuses something needs a test that breaks only that rule.
+- To change or delete a test, first write its replacement and confirm it checks the requirement.
+- Never weaken, skip or ignore a test or lint to make a run pass. The one exception is a test that its issue orders to be ignored. Its ignore reason names the issue.
+- Arithmetic on amounts is checked. It never wraps, and it rounds only where the issue says so.
+- Bad input is refused cleanly: a contract reverts, a node returns an error and keeps running. Handle a failed check or missing data the way the issue says, and never guess a default.
+- Never print, log or commit a private key, seed, note or other secret. The devnet's keys are the only exception.
+- If two rules contradict each other, or a gap could cost users money or privacy, stop and say so on the issue. Do not choose.
+- Say what you ran, what you did not run and what you could not check. An estimate is not a measurement.
+
 ## Rules
 
-- Write the failing test first and see it fail.
-- Never weaken, skip or ignore a test or a lint to pass the gate.
 - Code is what runs. Report a disagreement with an ADR; do not change code to match a document unasked.
 - Do not change a circuit, hash, curve, commitment, nullifier or verifier without an accepted ADR.
 - Do not push, deploy, apply to a cluster, broadcast a transaction, or read a key, `.env` or legal file.

@@ -13,8 +13,9 @@ import {RootContractStandIn} from "./utils/RootContractStandIn.sol";
 import {SanctionsListStandIn} from "./utils/SanctionsListStandIn.sol";
 import {SietchVaultHarness} from "./utils/SietchVaultHarness.sol";
 
-/// The frame of the vault (SIE-407): what is fixed at deployment and what its views show.
-/// The amounts of the token vault are those of a USDT vault with a cap of $1M.
+/// The frame of the vault (SIE-407): what is fixed at deployment, what is stored and what
+/// its views show. The amounts of the token vault are those of a USDT vault that starts
+/// with a cap of $1M. That is an example, not the cap at launch.
 contract SietchVaultTest is Test {
     // Test networks use generations from 0x8000 up (ADR-101 section 0).
     uint16 internal constant GENERATION = 0x8001;
@@ -175,12 +176,57 @@ contract SietchVaultTest is Test {
         assertEq(minimumDeposit, USDT_MINIMUM);
     }
 
-    // The minimum is 1/100,000 of the cap, rounded up to a whole unit (SIE-258 rule 3).
-    // Each expected value is worked out by hand from that rule.
+    // The cap is raised through the harness here, as a carried-out vote will raise it
+    // (SIE-416).
+
+    function test_terms_shows_a_raised_cap_and_its_minimum_and_keeps_the_other_four_values()
+        public
+    {
+        SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
+        (uint96 startCap,,,,, uint96 startMinimum) = vault.terms();
+        assertEq(startCap, USDT_CAP);
+        assertEq(startMinimum, USDT_MINIMUM);
+
+        vault.setCap(2_000_000_000_000);
+
+        (
+            uint96 cap,
+            uint96 largestQuickPayment,
+            uint96 largestSmallRequest,
+            uint16 depositFee,
+            uint96 creditPrice,
+            uint96 minimumDeposit
+        ) = vault.terms();
+        assertEq(cap, 2_000_000_000_000);
+        // 2,000,000,000,000 / 100,000.
+        assertEq(minimumDeposit, 20_000_000);
+        assertEq(largestQuickPayment, USDT_LARGEST_QUICK_PAYMENT);
+        assertEq(largestSmallRequest, USDT_LARGEST_SMALL_REQUEST);
+        assertEq(depositFee, 0);
+        assertEq(creditPrice, CREDIT_PRICE);
+    }
+
+    function test_the_minimum_of_a_cap_raised_to_1000000000001_units_is_rounded_up() public {
+        SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
+
+        vault.setCap(1_000_000_000_001);
+
+        (uint96 cap,,,,, uint96 minimumDeposit) = vault.terms();
+        assertEq(cap, 1_000_000_000_001);
+        assertEq(minimumDeposit, 10_000_001);
+    }
+
+    // The minimum is 1/100,000 of the cap in force, rounded up to a whole unit (SIE-258
+    // rule 3). Each expected value is worked out by hand from that rule.
 
     function test_the_minimum_of_the_two_caps_in_the_issue() public {
         assertEq(minimumFor(1_000_000_000_000), 10_000_000);
         assertEq(minimumFor(1_000_000_000_001), 10_000_001);
+    }
+
+    function test_the_minimum_of_a_start_cap_of_20_million_usdt_is_200_usdt() public {
+        // $20M and $200 in the 6 decimals of USDT.
+        assertEq(minimumFor(20_000_000_000_000), 200_000_000);
     }
 
     function test_the_minimum_of_a_cap_of_100000_units_is_1_and_of_one_unit_more_is_2() public {
@@ -355,26 +401,84 @@ contract SietchVaultTest is Test {
         assertEq(entries, 8);
     }
 
-    function test_the_storage_layout_holds_only_the_deposit_fee_in_place_0() public view {
+    // Nothing after SIE-407 may move one of these two entries without saying so.
+    function test_the_storage_layout_holds_the_deposit_fee_and_then_the_cap_in_place_0()
+        public
+        view
+    {
         string memory artifact = vm.readFile("out/SietchVault.sol/SietchVault.json");
 
         assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].label"), "_depositFee");
         assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].slot"), "0");
         assertEq(vm.parseJsonUint(artifact, ".storageLayout.storage[0].offset"), 0);
         assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].type"), "t_uint16");
-        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[1]"));
+
+        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[1].label"), "_cap");
+        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[1].slot"), "0");
+        assertEq(vm.parseJsonUint(artifact, ".storageLayout.storage[1].offset"), 2);
+        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[1].type"), "t_uint96");
+
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[2]"));
     }
 
-    function test_the_deposit_fee_is_read_from_storage_place_0() public {
+    // What a wallet reads by a storage path (SIE-258 rule 22). Each raw place is written
+    // out by hand: 18 bytes of zero, then the cap in 12 bytes, then the fee in the last 2
+    // bytes. A cap of 1,000,000,000,000 units is 0xe8d4a51000.
+
+    function test_the_deposit_fee_is_read_from_the_last_2_bytes_of_storage_place_0() public {
         SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
-        assertEq(vm.load(address(vault), bytes32(0)), bytes32(0));
+        assertEq(
+            vm.load(address(vault), bytes32(0)),
+            0x00000000000000000000000000000000000000000000000000e8d4a510000000
+        );
 
         vault.setDepositFee(15);
-        assertEq(vm.load(address(vault), bytes32(0)), bytes32(uint256(15)));
+        assertEq(
+            vm.load(address(vault), bytes32(0)),
+            0x00000000000000000000000000000000000000000000000000e8d4a51000000f
+        );
 
-        // The largest value that 2 bytes hold fills the last 2 bytes of the place.
+        // Only the last 2 bytes differ from the place above.
+        vm.store(
+            address(vault),
+            bytes32(0),
+            0x00000000000000000000000000000000000000000000000000e8d4a510000007
+        );
+        (uint96 cap,,, uint16 depositFee,,) = vault.terms();
+        assertEq(depositFee, 7);
+        assertEq(cap, USDT_CAP);
+    }
+
+    function test_the_largest_deposit_fee_fills_its_2_bytes_and_leaves_the_cap() public {
+        SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
+
         vault.setDepositFee(type(uint16).max);
-        assertEq(vm.load(address(vault), bytes32(0)), bytes32(uint256(0xffff)));
+
+        assertEq(
+            vm.load(address(vault), bytes32(0)),
+            0x00000000000000000000000000000000000000000000000000e8d4a51000ffff
+        );
+        (uint96 cap,,, uint16 depositFee,, uint96 minimumDeposit) = vault.terms();
+        assertEq(depositFee, 65_535);
+        assertEq(cap, USDT_CAP);
+        assertEq(minimumDeposit, USDT_MINIMUM);
+    }
+
+    function test_the_largest_cap_fills_its_12_bytes_and_leaves_the_deposit_fee() public {
+        SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
+        vault.setDepositFee(15);
+
+        vault.setCap(type(uint96).max);
+
+        assertEq(
+            vm.load(address(vault), bytes32(0)),
+            0x000000000000000000000000000000000000ffffffffffffffffffffffff000f
+        );
+        (uint96 cap,,, uint16 depositFee,, uint96 minimumDeposit) = vault.terms();
+        assertEq(cap, 79_228_162_514_264_337_593_543_950_335);
+        assertEq(depositFee, 15);
+        // 2^96 - 1 = 100,000 x 792,281,625,142,643,375,935,439 + 50,335.
+        assertEq(minimumDeposit, 792_281_625_142_643_375_935_440);
     }
 
     function test_the_selector_of_the_question_is_the_start_of_the_keccak_256_of_its_text()

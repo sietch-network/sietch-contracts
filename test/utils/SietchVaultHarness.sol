@@ -4,7 +4,8 @@ pragma solidity ^0.8.28;
 import {SietchVault} from "../../src/SietchVault.sol";
 
 /// Shows what the vault keeps without a view of its own, and sets the stored deposit fee
-/// as a carried-out vote will.
+/// and the stored cap as a carried-out vote will. It checks none of the rules of such a
+/// vote.
 contract SietchVaultHarness is SietchVault {
     constructor(Setup memory setup) SietchVault(setup) {}
 
@@ -26,5 +27,9 @@ contract SietchVaultHarness is SietchVault {
 
     function setDepositFee(uint16 fee) external {
         _depositFee = fee;
+    }
+
+    function setCap(uint96 cap) external {
+        _cap = cap;
     }
 }

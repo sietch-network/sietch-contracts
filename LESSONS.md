@@ -18,3 +18,6 @@ One line per fact that cost a run.
 - `openssl pkeyutl -sign` with an SLH-DSA key reads the message from a file only; from standard input OpenSSL 4.1.1 stops with "unable to determine size of file".
 - With `HOME` under `$TMPDIR`, `tools/ci.sh` stops at "sietch-abi tests" because rustup finds no toolchain; with `RUSTUP_HOME` set to the real `~/.rustup` it passes.
 - Forge 1.8.6-dev writes remappings with the absolute path of the checkout into a contract's metadata, so its code hash differs from one folder to the next; v1.10.0 writes relative ones and gives one hash.
+- Forge 1.8.6-dev and 1.10.0 run tests in isolation mode where no file sets `isolate`: a `call` that a test makes is a transaction of its own that starts cold, and `vm.lastCallGas` gives its whole gas with the 21,000, the call data and the floor of EIP-7623. A `staticcall` that a test makes starts as cold and gives execution gas alone.
+- `/// forge-config: default.isolate = true` above a test contract holds for all its tests, also when `forge test --no-isolate` is run.
+- Forge 1.10.0 warns that `vm.lastCallGas` is deprecated and replaced by `lastFrameGas`, which forge-std 1.15.0 does not declare.

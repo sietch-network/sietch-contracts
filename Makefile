@@ -67,7 +67,7 @@ check: fmt forbid-direct-withdraw
 	@echo "check complete: build + ABIs + signatures + gas + tests + K8s + Rust bindings"
 
 abi:
-	@tools/sietch-abi export-abi
+	@cargo run --quiet --release --locked --manifest-path tools/sietch-abi-cli/Cargo.toml -- export-abi
 
 signatures:
 	@tools/sietch-abi export-signatures
@@ -105,15 +105,13 @@ clean:
 	forge clean
 	rm -rf abi/*.abi.json signatures/
 
-# Slither: filter the same paths the project's CI command uses. --fail-high
-# keeps the gate green on the existing informational/medium findings (mocks,
-# default-initialized locals) while still failing the build on any new high.
+# Slither: same filter and --fail-high as tools/ci.sh. Only a high finding fails.
 slither:
 	@command -v slither >/dev/null 2>&1 || { \
 		echo "slither not installed. Install via 'pip install slither-analyzer'."; \
 		exit 1; \
 	}
-	slither . --filter-paths "lib|out|cache" --fail-high
+	slither . --filter-paths "lib/(forge-std|openzeppelin-contracts-upgradeable)" --fail-high
 
 # Aderyn is optional: report clearly when missing rather than fake a pass. The
 # install hint keeps reviewers unblocked and matches the contracts README. The

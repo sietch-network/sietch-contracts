@@ -7,7 +7,9 @@ Pre-built release binaries for the Sietch contract toolchain, committed so they 
 | `tools/sietch-abi`  | `sietch-abi-cli/`  | ABI export, Otterscan signatures, ConfigMap, upload |
 | `tools/sietch-verify` | `sietch-verify-cli/` | Contract verification on Sourcify or Etherscan  |
 
-The Makefile calls these directly. Run `make tools-build` to rebuild after changing source under `tools/*/src/`.
+The Makefile calls these directly, except in `make abi`. Run `make tools-build` to rebuild after changing source under `tools/*/src/`.
+
+`make abi` and CI run `export-abi` from source with `cargo run`. The committed `tools/sietch-abi` has the old `export-abi` behaviour until it is rebuilt: it skips a missing artifact with a warning, and by default exports only `SietchBridge` and `SietchVerifier`.
 
 ---
 
@@ -23,13 +25,13 @@ tools/sietch-abi <SUBCOMMAND> [OPTIONS]
 
 ### export-abi
 
-Extracts ABI JSON arrays from Foundry artifacts in `out/` and writes `<Contract>.abi.json` into `abi/`. Requires `forge build` first.
+Extracts ABI JSON arrays from Foundry artifacts in `out/` and writes `<Contract>.abi.json` into `abi/`. Requires `forge build` first. A missing artifact is an error, and no ABI file is written.
 
-| Flag         | Default                          | Description                        |
-| :----------- | :------------------------------- | :--------------------------------- |
-| `--out-dir`  | `out`                            | Foundry output directory           |
-| `--abi-dir`  | `abi`                            | Output directory for ABI files     |
-| `--contract` | `SietchBridge`, `SietchVerifier` | Contract names; repeatable         |
+| Flag         | Default                                                | Description                    |
+| :----------- | :----------------------------------------------------- | :----------------------------- |
+| `--out-dir`  | `out`                                                  | Foundry output directory       |
+| `--abi-dir`  | `abi`                                                  | Output directory for ABI files |
+| `--contract` | `SietchBridge`, `SietchValidatorSet`, `SietchVerifier` | Contract names; repeatable     |
 
 Output files contain a JSON array (not the full Foundry artifact) and are consumed by the Rust bindings in `sietch-core`.
 

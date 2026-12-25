@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Test that tools/ci.sh, run with the real forge, python3, cargo and slither, stops
+# each deliberate error at the step meant to catch it. tools/test-ci.sh uses fake
+# tools, so it cannot show that. The errors are made in a temporary copy only.
+# The captured output is never printed: GitHub would read its ::error lines as real.
+set -euo pipefail
+
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/test-ci-real.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+copy=$work/copy
+mkdir "$copy"
+# lib is copied, not linked: Foundry can resolve a link to a path outside the copy.
+tar -C "$repo" --exclude=.git --exclude='.env*' -cf - \
+    foundry.toml src test script lib abi tools | tar -C "$copy" -xf -
+
+fail() {
+    printf 'FAIL: %s: expected %s\n' "$case_name" "$1" >&2
+    exit 1
+}
+
+# The copy gets its own gas numbers: another Foundry version, or a new external
+# function, would stop tools/ci.sh at "Gas snapshot" before the step under test.
+# Forge 1.8.6-dev gave one test 12 gas more or less on a fresh compile than after
+# 'forge build --force', so the numbers come from the build tools/ci.sh checks.
+write_gas_snapshot() {
+    (cd "$copy" && forge build --force && forge snapshot) >"$work/snapshot.log" 2>&1 ||
+        fail "'forge snapshot' in the copy to succeed"
+}
+
+# expect <exit status, or nonzero> [<failed step, left out when none may fail>]
+expect() {
+    local want=$1 step=${2:-} status=0 annotation='' annotations found
+    GITHUB_ACTIONS=true bash "$copy/tools/ci.sh" >"$work/stdout" 2>"$work/stderr" || status=$?
+    if [[ -n "$step" ]]; then
+        annotation="::error title=tools/ci.sh::Failed step: $step"
+    fi
+    annotations=$(grep -h '^::error' "$work/stdout" "$work/stderr" || true)
+    found=$(sed -n 's/^::error title=tools\/ci\.sh::Failed step: //p' "$work/stdout" "$work/stderr")
+    case $want in
+        nonzero) [[ $status -ne 0 ]] ;;
+        *) [[ $status -eq $want ]] ;;
+    esac && [[ "$annotations" == "$annotation" ]] ||
+        fail "exit status $want at step '${step:-none}', got $status at '${found:-none}'"
+    printf 'ok: %s: failed step: %s\n' "$case_name" "${step:-none}"
+}
+
+probe=$copy/src/lib/CiProbe.sol
+cat >"$probe" <<'SOL'
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity ^0.8.28;
+
+contract CiProbe {
+    function one() external pure returns (uint256) {
+        return 1;
+    }
+}
+SOL
+
+case_name=Control
+write_gas_snapshot
+expect 0
+
+case_name=Formatting
+cat >"$copy/src/lib/CiBadFormat.sol" <<'SOL'
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity ^0.8.28;
+
+contract CiBadFormat {
+      uint256   public   value;
+}
+SOL
+expect nonzero "Solidity formatting"
+rm "$copy/src/lib/CiBadFormat.sol"
+
+case_name="Failing test"
+cat >"$copy/test/CiFailing.t.sol" <<'SOL'
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity ^0.8.28;
+
+contract CiFailingTest {
+    function test_alwaysFails() public pure {
+        assert(false);
+    }
+}
+SOL
+expect nonzero "Contract tests"
+rm "$copy/test/CiFailing.t.sol"
+
+# The control passed with this file, so the added function is the only difference.
+# The status is checked because Slither also ends with 255 on some errors of its own.
+case_name="High Slither finding"
+harmless=$(cat "$probe")
+{
+    sed '$d' <<<"$harmless"
+    cat <<'SOL'
+
+    function destroy() external {
+        selfdestruct(payable(msg.sender));
+    }
+}
+SOL
+} >"$probe"
+expect 255 "Slither"
+printf '%s\n' "$harmless" >"$probe"
+
+# This case is last: its gas numbers do not fit the copy without the new function.
+case_name=ABI
+verifier=src/SietchVerifier.sol
+cat >"$work/function.sol" <<'SOL'
+    function ciProbe() external pure returns (uint256) {
+        return 1;
+    }
+
+SOL
+sed "/^contract SietchVerifier /r $work/function.sol" "$repo/$verifier" >"$copy/$verifier"
+! cmp -s "$repo/$verifier" "$copy/$verifier" || fail "the edit to change $verifier"
+write_gas_snapshot
+expect nonzero "abi/ matches a fresh export"

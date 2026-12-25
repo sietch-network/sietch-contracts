@@ -118,6 +118,8 @@ state as safe to enter.
 CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Aderyn is local only. When a step fails on GitHub, the annotation of the run names it.
 CI then runs `tools/test-ci-real.sh`, which makes four deliberate errors in a temporary copy of the repository and fails unless the real tools stop `tools/ci.sh` at the matching step. Run it locally with `bash tools/test-ci-real.sh`; it needs `forge`, `python3`, `cargo`, `slither` and the submodules.
 
+The workflow log is public, so on GitHub the "Contract build" step shows only its name, and when it fails the annotation names it. Run `forge build --force` locally to read the linter's findings and any compiler error.
+
 - **Slither** (`make slither`) is required. Install with `pip install slither-analyzer`.
   The target uses `--fail-high`, so only a high-severity finding fails it.
   Its filter is `lib/(forge-std|openzeppelin-contracts-upgradeable)`, the same one

@@ -38,7 +38,13 @@ python3 -B -m unittest discover -s tools/vectors
 python3 -B -m unittest discover -s tools/vectors/a
 
 step "Contract build"
-forge build --force
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    # The log is public and the linter's warnings quote our code, so GitHub gets none of
+    # the output. set -e still ends the script with forge's status.
+    forge build --force >/dev/null 2>&1
+else
+    forge build --force
+fi
 
 step "Contract tests"
 forge test

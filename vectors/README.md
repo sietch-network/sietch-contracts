@@ -49,6 +49,8 @@ A program that works out the cases finds a refusal from `label` and `input`. It 
 
 The fields have the names of the values in the interface. Their order in an object means nothing.
 
+The two markers of `0x0107` are `firstMarker` and `secondMarker`, in no particular order.
+
 A case of a node label holds either one node or a tree:
 
 * One node has `child0`, `child1`, `child2` and `child3`.
@@ -62,16 +64,15 @@ A place is named by `position`, by `depositNumber` or, in a tree by key, by `key
 
 | Field | Content |
 | --- | --- |
-| `leaves` | The filled places, one object each: the place, and either `leaf` (32 bytes) or, for request answers, `requestNumber`, `queue` and `answer` |
+| `leaves` | The filled places, one object each: the place, and either `leaf` (32 bytes) or the fields of the leaf. Beside `depositNumber` these are `noteLeaf` and `position`, for request answers `requestNumber`, `queue` and `answer` |
 | `nodes` | Other filled parts of the tree, above the leaves: `level`, `index` and `node` (32 bytes) |
 | `pathOf` | An object with the place whose path is asked. The place need not be filled |
 | `shownFor` | An object with a place: the path of `pathOf`, with what stands there, is shown for this place instead |
 | `changedSibling` | `sibling` and `value`: the path of `pathOf` is shown with that sibling replaced by `value` |
-| `omittedSibling` | The number of a non-zero sibling: the path of `pathOf` is shown without it, neither listed nor marked |
 
 * Every place that is not in `leaves` and not under one of `nodes` is empty.
 * The leaves are at level 0. The node with `index` i at `level` l stands above the positions i times 4^l to (i + 1) times 4^l, the last one not included. A listed node covers no listed leaf and no other listed node.
-* `sibling` and `omittedSibling` count from 0 through the siblings in the order in which the path lists them.
+* `sibling` counts from 0 through the siblings in the order in which the path lists them.
 
 ## Output of a program
 

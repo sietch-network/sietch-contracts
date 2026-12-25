@@ -72,6 +72,20 @@
       }
     },
     {
+      "id": "note-other-byte-order",
+      "label": "0x0101",
+      "input": {
+        "amount": "311917102708983781990730508",
+        "asset": "1230066625199609624",
+        "feeCredits": "2387509390608836392",
+        "keyIndex": "258",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      }
+    },
+    {
       "id": "note-amount-2-96",
       "label": "0x0101",
       "input": {
@@ -229,25 +243,40 @@
       "id": "number-two-notes-0001",
       "label": "0x0107",
       "input": {
-        "higherMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
-        "lowerMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
       }
     },
     {
-      "id": "number-two-notes-wrong-order",
+      "id": "number-two-notes-other-order",
       "label": "0x0107",
       "input": {
-        "higherMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-        "lowerMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
-      },
-      "refused": "order"
+        "firstMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "secondMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "number-two-notes-high-byte",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x8000000000000000000000000000000000000000000000000000000000000001",
+        "secondMarker": "0x7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe"
+      }
+    },
+    {
+      "id": "number-two-notes-high-byte-other-order",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+        "secondMarker": "0x8000000000000000000000000000000000000000000000000000000000000001"
+      }
     },
     {
       "id": "number-two-notes-same-marker",
       "label": "0x0107",
       "input": {
-        "higherMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-        "lowerMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
       },
       "refused": "order"
     },
@@ -255,8 +284,8 @@
       "id": "number-two-notes-short",
       "label": "0x0107",
       "input": {
-        "higherMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e",
-        "lowerMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e"
       },
       "refused": "length"
     },
@@ -264,8 +293,8 @@
       "id": "number-two-notes-long",
       "label": "0x0107",
       "input": {
-        "higherMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3fff",
-        "lowerMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3fff"
       },
       "refused": "length"
     },
@@ -394,6 +423,16 @@
       }
     },
     {
+      "id": "disputed-leaf-other-byte-order",
+      "label": "0x0403",
+      "input": {
+        "batchNumber": "1230066625199609624",
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "lineIndex": "31",
+        "restartNumber": "72623859790382856"
+      }
+    },
+    {
       "id": "disputed-leaf-short",
       "label": "0x0403",
       "input": {
@@ -457,6 +496,15 @@
       }
     },
     {
+      "id": "answer-leaf-other-byte-order",
+      "label": "0x0407",
+      "input": {
+        "answer": "1",
+        "queue": "2",
+        "requestNumber": "72623859790382856"
+      }
+    },
+    {
       "id": "deposit-leaf-0001",
       "label": "0x0409",
       "input": {
@@ -489,6 +537,16 @@
       "label": "0x0409",
       "input": {
         "depositNumber": "4294967296",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "position": "0"
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "deposit-leaf-number-plus-2-32",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "4294967297",
         "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
         "position": "0"
       },
@@ -1004,6 +1062,42 @@
       }
     },
     {
+      "id": "notes-path-mixed-digits",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "4749728539"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "4749728538"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "1187432135",
+            "level": "1",
+            "node": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          {
+            "index": "72472",
+            "level": "8",
+            "node": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+          },
+          {
+            "index": "2",
+            "level": "16",
+            "node": "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+          }
+        ],
+        "pathOf": {
+          "position": "4749728539"
+        }
+      }
+    },
+    {
       "id": "notes-position-2-34",
       "label": "0x0104",
       "input": {
@@ -1320,27 +1414,6 @@
       }
     },
     {
-      "id": "spend-labels-omitted-sibling",
-      "label": "0x0402",
-      "input": {
-        "leaves": [
-          {
-            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
-          },
-          {
-            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1c",
-            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
-          }
-        ],
-        "omittedSibling": "0",
-        "pathOf": {
-          "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
-        }
-      },
-      "refused": "path"
-    },
-    {
       "id": "deposits-root-empty",
       "label": "0x040a",
       "input": {
@@ -1411,17 +1484,38 @@
       }
     },
     {
-      "id": "deposits-number-0",
+      "id": "deposits-path-1",
       "label": "0x040a",
       "input": {
         "leaves": [
           {
             "depositNumber": "1",
-            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
           },
           {
             "depositNumber": "2",
             "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ],
+        "pathOf": {
+          "depositNumber": "1"
+        }
+      }
+    },
+    {
+      "id": "deposits-number-0",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "0",
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
+          },
+          {
+            "depositNumber": "1",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
           }
         ],
         "pathOf": {
@@ -1436,12 +1530,13 @@
       "input": {
         "leaves": [
           {
-            "depositNumber": "1",
-            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+            "depositNumber": "4294967296",
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
           },
           {
-            "depositNumber": "2",
-            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+            "depositNumber": "1",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
           }
         ],
         "pathOf": {
@@ -1456,8 +1551,9 @@
       "input": {
         "leaves": [
           {
-            "depositNumber": "1",
-            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+            "depositNumber": "4294967297",
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
           },
           {
             "depositNumber": "2",
@@ -1465,9 +1561,6 @@
           }
         ],
         "pathOf": {
-          "depositNumber": "1"
-        },
-        "shownFor": {
           "depositNumber": "4294967297"
         }
       },
@@ -1748,6 +1841,74 @@
       }
     },
     {
+      "id": "one-time-key-32768-2-63-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "one-time-key-32768-2-63-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "seed-spend-secret-32768-2-63",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "one-time-key-32769-2-63-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32769",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "one-time-key-32769-2-63-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32769",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "seed-spend-secret-32769-2-63",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32769",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "one-time-key-32768-2-63-258",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "keyIndex": "258",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
       "id": "one-time-key-short",
       "label": "0x0901",
       "input": {
@@ -1794,6 +1955,13 @@
       "label": "0x0903",
       "input": {
         "payerSecret": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      }
+    },
+    {
+      "id": "payment-values-0002",
+      "label": "0x0903",
+      "input": {
+        "payerSecret": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
       }
     },
     {

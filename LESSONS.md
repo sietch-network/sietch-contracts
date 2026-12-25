@@ -7,3 +7,8 @@ One line per fact that cost a run.
 - The test EVM refuses `vm.etch` of code that starts with `0xef01` unless it is a 23-byte delegation; deploying those bytes after `vm.setEvmVersion("berlin")` works.
 - A sandbox that refuses writes under `~/Library` stops forge installing a new solc with only `Operation not permitted`; running forge with `HOME` under `$TMPDIR` installs it there.
 - Apple's `/usr/bin/python3` is 3.9 and `tools/ci.sh` stops with it at "Test vectors"; a newer `python3` first on `PATH` passes.
+- `vm.mockCall` and `vm.mockCallRevert` on address 2 intercept the SHA-256 precompile in Forge 1.8.6-dev and 1.10.0, and a mock for empty calldata answers every call to it.
+- `vm.parseJsonStringArray` refuses a path with `[*]` ("must return exactly one JSON value"); `vm.keyExistsJson` on `[n]` tells how many entries an array has.
+- In Yul, `and(staticcall(...), eq(returndatasize(), 32))` reads the size before the call is made: the arguments are evaluated from the right.
+- Without `via_ir`, a check of one SLH-DSA-SHA2-128s signature written as plain Solidity cost about 1,040 gas for each of its 2,100 hashes, of which the precompile takes 208; the same hash in an assembly loop costs about 310.
+- `forge test --debug --dump <path>` for a test with one such check wrote 22 GB.

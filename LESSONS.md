@@ -21,3 +21,4 @@ One line per fact that cost a run.
 - Forge 1.8.6-dev and 1.10.0 run tests in isolation mode where no file sets `isolate`: a `call` that a test makes is a transaction of its own that starts cold, and `vm.lastCallGas` gives its whole gas with the 21,000, the call data and the floor of EIP-7623. A `staticcall` that a test makes starts as cold and gives execution gas alone.
 - `/// forge-config: default.isolate = true` above a test contract holds for all its tests, also when `forge test --no-isolate` is run.
 - Forge 1.10.0 warns that `vm.lastCallGas` is deprecated and replaced by `lastFrameGas`, which forge-std 1.15.0 does not declare.
+- Slither builds with `--skip ./test/** ./script/**`, so a state variable that only a harness in `test/` writes counts as never written: `uninitialized-state` has high impact and stops `tools/ci.sh` at "Slither".

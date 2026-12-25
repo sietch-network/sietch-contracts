@@ -1,0 +1,190 @@
+[
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "asset",
+            "type": "uint64"
+          },
+          {
+            "internalType": "address",
+            "name": "token",
+            "type": "address"
+          },
+          {
+            "internalType": "uint16",
+            "name": "generation",
+            "type": "uint16"
+          },
+          {
+            "internalType": "uint96",
+            "name": "cap",
+            "type": "uint96"
+          },
+          {
+            "internalType": "uint96",
+            "name": "largestQuickPayment",
+            "type": "uint96"
+          },
+          {
+            "internalType": "uint96",
+            "name": "largestSmallRequest",
+            "type": "uint96"
+          },
+          {
+            "internalType": "address",
+            "name": "rootContract",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "feePot",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "listContract",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "slhDsaVerifier",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "slhDsaVerifierCodeHash",
+            "type": "bytes32"
+          }
+        ],
+        "internalType": "struct SietchVault.Setup",
+        "name": "setup",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "constructor"
+  },
+  {
+    "inputs": [],
+    "name": "asset",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "feePot",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "listContract",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "terms",
+    "outputs": [
+      {
+        "internalType": "uint96",
+        "name": "cap",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "largestQuickPayment",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "largestSmallRequest",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint16",
+        "name": "depositFee",
+        "type": "uint16"
+      },
+      {
+        "internalType": "uint96",
+        "name": "creditPrice",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "minimumDeposit",
+        "type": "uint96"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "target",
+        "type": "address"
+      }
+    ],
+    "name": "DelegatedAccount",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "target",
+        "type": "address"
+      }
+    ],
+    "name": "NoCode",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "target",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "actual",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "expected",
+        "type": "bytes32"
+      }
+    ],
+    "name": "WrongCodeHash",
+    "type": "error"
+  }
+]

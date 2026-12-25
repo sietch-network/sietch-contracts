@@ -59,6 +59,16 @@ cargo run --quiet --release --locked --manifest-path tools/sietch-abi-cli/Cargo.
     export-abi --abi-dir "$fresh_abi"
 diff -r "$fresh_abi" abi
 
+step "vendor/ matches its list of hashes"
+python3 tools/test-check-vendor.py
+python3 tools/check-vendor.py
+
+# The copied verifier needs another solc than ours, so it is tested as a project of its
+# own. Its build output goes under our cache/: the step above refuses any extra file.
+step "Tests of the copied leanSPHINCS verifier"
+forge test --root vendor/lean-sphincs \
+    --out "$PWD/cache/lean-sphincs/out" --cache-path "$PWD/cache/lean-sphincs/cache"
+
 step "Slither"
 slither_args=(. --filter-paths "lib/(forge-std|openzeppelin-contracts-upgradeable)" --fail-high)
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then

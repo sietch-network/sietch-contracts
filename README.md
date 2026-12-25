@@ -109,6 +109,10 @@ never runs against proxy storage: the modifier only reverts when the slot
 holds `ENTERED`, treating both `NOT_ENTERED` and the uninitialized `0`
 state as safe to enter.
 
+## Vendored code
+
+`vendor/lean-sphincs/` is an unchanged copy of the leanSPHINCS signature verifier, which its authors call under audit; `vendor/SOURCES.md` names the address, commit and license. `tools/ci.sh` fails if a file there differs from `vendor/lean-sphincs.sha256`, and runs the verifier's own tests.
+
 ## Static analysis
 
 CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Aderyn is local only. When a step fails on GitHub, the annotation of the run names it.

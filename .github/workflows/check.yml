@@ -16,6 +16,27 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+          # The published test vectors are compared with main as it was before the change.
+          fetch-depth: 0
+
+      # Not part of tools/ci.sh, which tools/test-ci-real.sh runs in a copy without .git.
+      - name: Published test vectors
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              base=$PULL_REQUEST_BASE
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+              base=$PUSH_BEFORE
+          else
+              base=$(git merge-base HEAD origin/main)
+          fi
+          if [[ "$base" =~ ^0*$ ]]; then
+              echo "error: no commit to compare the published test vectors with" >&2
+              exit 1
+          fi
+          python3 -B tools/vectors/published.py "$base"
 
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:

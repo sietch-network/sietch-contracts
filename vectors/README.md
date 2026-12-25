@@ -7,8 +7,11 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `SOURCES.md` | The interface version and the outside sources |
+| `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
 `python3 -B tools/vectors/check.py` checks `labels.json` and `inputs.json`.
+
+`python3 -B tools/vectors/published.py BASE` checks that no published case has changed. `BASE` is the commit `main` stood at before the change. For a change that is not on `main` yet, that is `main` itself, once the branch has all of it. It compares `sietch-vectors.json`, the file with the results, and `CORRECTIONS.md` with those in `BASE`.
 
 ## Forms
 
@@ -92,7 +95,7 @@ A good case of `0x0903` also has `keyIndex`, the key index as decimal text, dire
 
 ## Adding a case
 
-1. Add it to `inputs.json` with a new `id`, and with `madeFrom` if it is refused. Once the file with the results is published, cases are only added, never changed or removed.
+1. Add it to `inputs.json` with a new `id`, and with `madeFrom` if it is refused. Once the file with the results is published, cases are only added, never changed or removed. The one exception is a wrong case, which is replaced as `CORRECTIONS.md` says. The refused cases made from a good case that leaves must leave too, which `check.py` finds in `inputs.json` and `published.py` cannot, because the published file has no `madeFrom`.
 2. Keys and seeds are obvious patterns such as `00 01 02 ... 1f`, the chain ID is 31337 and the generation 32768 or above.
 3. A new field name also goes into `tools/vectors/check.py`.
 4. The first case of a label from a later round also takes the label off the list in `check.py`.

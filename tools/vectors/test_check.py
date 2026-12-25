@@ -1,3 +1,4 @@
+import copy
 import json
 import subprocess
 import sys
@@ -34,14 +35,16 @@ def made_up_inputs() -> dict:
                 "label": "0x0101",
                 "input": {"keyRoot": "0x00", "keyIndex": "0"},
                 "refused": "length",
+                "madeFrom": "a",
             },
             {
                 "id": "c",
                 "label": "0x0101",
                 "input": {"keyRoot": "0x001122", "keyIndex": "0"},
                 "refused": "length",
+                "madeFrom": "a",
             },
-            {"id": "d", "label": "0x0108", "input": {"generation": "32768", "asset": "1"}},
+            {"id": "d", "label": "0x0108", "input": {"generation": "32768", "asset": "2"}},
             {"id": "e", "label": "0x0109", "input": {"marker": "0x22"}},
         ],
     }
@@ -444,6 +447,204 @@ class Coverage(Made):
         self.assert_only(
             "label 0x0108 is on the no-hex list, but case d has a hex field"
         )
+
+
+class MadeFrom(Made):
+    def refuse(self, fields: dict):
+        """Another refused case of 0x0101, so the two length cases stay as they are."""
+        self.inputs["cases"].append(
+            {
+                "id": "f",
+                "label": "0x0101",
+                "input": fields,
+                "refused": "amount",
+                "madeFrom": "a",
+            }
+        )
+
+    def test_a_refused_case_without_it(self):
+        del self.case("b")["madeFrom"]
+        self.assert_only("case b: the key madeFrom is missing")
+
+    def test_an_id_that_no_case_has(self):
+        self.case("b")["madeFrom"] = "z"
+        self.assert_only("case b: madeFrom names 'z', which is no case")
+
+    def test_a_case_that_is_refused_itself(self):
+        self.case("b")["madeFrom"] = "c"
+        self.assert_only("case b: madeFrom names 'c', which is refused")
+
+    def test_a_case_with_another_label(self):
+        # The same input as case a, so only the label is wrong.
+        self.labels.append(label("0x0102", None))
+        self.inputs["cases"].append(
+            {"id": "g", "label": "0x0102", "input": dict(self.case("a")["input"])}
+        )
+        self.case("b")["madeFrom"] = "g"
+        self.assert_only("case b: madeFrom names 'g', which has another label")
+
+    def test_a_value_that_is_not_text(self):
+        self.case("b")["madeFrom"] = ["a"]
+        self.assert_only("case b: madeFrom is not text")
+
+    def test_a_good_case_with_it(self):
+        self.case("a")["madeFrom"] = "a"
+        self.assert_only("case a: only a refused case has madeFrom")
+
+    def test_two_changed_fields(self):
+        self.refuse({"keyRoot": "0x0022", "keyIndex": "1"})
+        self.assert_only("case f: the input is not that of 'a' with one change")
+
+    def test_no_changed_field(self):
+        self.refuse(dict(self.case("a")["input"]))
+        self.assert_only("case f: the input is not that of 'a' with one change")
+
+    def test_one_added_field_passes(self):
+        self.refuse({**self.case("a")["input"], "amount": "7"})
+        self.assertEqual(self.found(), [])
+
+    def test_a_missing_field_beside_one_change(self):
+        self.refuse({"keyRoot": "0x0022"})
+        self.assert_only("case f: the input is not that of 'a' with one change")
+
+
+class MadeFromInATree(Made):
+    WRONG = "case u: the input is not that of 't' with one change"
+
+    def setUp(self):
+        super().setUp()
+        self.good = {
+            "leaves": [
+                {"position": "1", "leaf": "0x22"},
+                {"position": "2", "leaf": "0x33"},
+            ],
+            "pathOf": {"position": "1"},
+        }
+        self.wrong = copy.deepcopy(self.good)
+
+    def found(self) -> list[str]:
+        self.inputs["cases"] += [
+            {"id": "t", "label": "0x0109", "input": self.good},
+            {
+                "id": "u",
+                "label": "0x0109",
+                "input": self.wrong,
+                "refused": "position",
+                "madeFrom": "t",
+            },
+        ]
+        return super().found()
+
+    def move(self):
+        self.wrong["leaves"][0]["position"] = "5"
+        self.wrong["pathOf"]["position"] = "5"
+
+    def test_a_place_replaced_in_leaves_and_path_of_passes(self):
+        self.move()
+        self.assertEqual(self.found(), [])
+
+    def test_a_place_replaced_in_path_of_only_passes(self):
+        self.wrong["pathOf"]["position"] = "5"
+        self.assertEqual(self.found(), [])
+
+    def test_a_place_replaced_in_leaves_only(self):
+        self.wrong["leaves"][0]["position"] = "5"
+        self.assert_only(self.WRONG)
+
+    def test_a_second_change_in_leaves(self):
+        self.move()
+        self.wrong["leaves"][1]["leaf"] = "0x44"
+        self.assert_only(self.WRONG)
+
+    def test_leaves_in_another_order(self):
+        self.move()
+        self.wrong["leaves"].reverse()
+        self.assert_only(self.WRONG)
+
+    def test_a_change_beside_the_replaced_place(self):
+        self.move()
+        self.wrong["shownFor"] = {"position": "2"}
+        self.assert_only(self.WRONG)
+
+    def test_a_path_of_that_the_good_case_does_not_have(self):
+        del self.good["pathOf"]
+        self.move()
+        self.assert_only(self.WRONG)
+
+    def test_a_path_of_that_names_another_kind_of_place(self):
+        self.wrong["leaves"][0]["position"] = "5"
+        self.wrong["pathOf"] = {"depositNumber": "5"}
+        self.assert_only(self.WRONG)
+
+    def test_a_path_of_with_two_places(self):
+        self.good["pathOf"]["depositNumber"] = "1"
+        self.wrong["pathOf"]["depositNumber"] = "1"
+        self.move()
+        self.assert_only(self.WRONG)
+
+    def test_a_path_of_that_is_a_list(self):
+        self.good["pathOf"] = [{"position": "1"}]
+        self.wrong["pathOf"] = [{"position": "5"}]
+        self.wrong["leaves"][0]["position"] = "5"
+        self.assert_only(self.WRONG)
+
+    def test_leaves_that_are_not_a_list(self):
+        self.good["leaves"] = {"position": "1"}
+        self.wrong["leaves"] = {"position": "5"}
+        self.wrong["pathOf"]["position"] = "5"
+        self.assert_only(self.WRONG)
+
+
+class EqualValues(Made):
+    NUMBERS = "label 0x0109 has no good case with all its number fields different"
+    HEX = "label 0x0109 has no good case with all its hex fields different"
+
+    def good(self, identifier: str, fields: dict):
+        self.inputs["cases"].append(
+            {"id": identifier, "label": "0x0109", "input": fields}
+        )
+
+    def test_two_equal_numbers(self):
+        self.case("e")["input"] = {"asset": "7", "amount": "7"}
+        self.assert_only(self.NUMBERS)
+
+    def test_two_equal_hex_values(self):
+        self.case("e")["input"] = {"marker": "0x22", "leaf": "0x22"}
+        self.assert_only(self.HEX)
+
+    def test_one_good_case_with_all_different_is_enough(self):
+        self.case("e")["input"] = {"marker": "0x22", "leaf": "0x22"}
+        self.good("f", {"marker": "0x22", "leaf": "0x33"})
+        self.assertEqual(self.found(), [])
+
+    def test_numbers_and_hex_are_asked_separately(self):
+        self.case("e")["input"] = {
+            "asset": "7",
+            "amount": "8",
+            "marker": "0x22",
+            "leaf": "0x22",
+        }
+        self.good("f", {"asset": "7", "amount": "7", "marker": "0x22", "leaf": "0x33"})
+        self.assertEqual(self.found(), [])
+
+    def test_a_case_without_the_fields_does_not_count(self):
+        # A tree case has no hex field at the top, so no two of its values are equal.
+        self.case("e")["input"] = {"child0": "0x22", "child1": "0x22"}
+        self.good("f", {"leaves": []})
+        self.assert_only(self.HEX)
+
+    def test_a_refused_case_does_not_count(self):
+        self.case("e")["input"] = {"marker": "0x22", "leaf": "0x22"}
+        self.inputs["cases"].append(
+            {
+                "id": "f",
+                "label": "0x0109",
+                "input": {"marker": "0x22", "leaf": "0x33"},
+                "refused": "order",
+                "madeFrom": "e",
+            }
+        )
+        self.assert_only(self.HEX)
 
 
 if __name__ == "__main__":

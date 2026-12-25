@@ -62,7 +62,7 @@ LABEL_NUMBER = re.compile(r"0x[0-9a-f]{4}")
 
 LABEL_KEYS = ["number", "name", "hash", "length"]
 CASE_KEYS = ["id", "label", "input"]
-OPTIONAL_CASE_KEYS = ["refused", "forbidden"]
+OPTIONAL_CASE_KEYS = ["refused", "madeFrom", "forbidden"]
 EXPECTED_VALUES = frozenset({"bytes", "result"})
 
 
@@ -240,13 +240,99 @@ def coverage_problems(cases: list, lengths: dict) -> list[str]:
     return found
 
 
+def is_moved_place(good: dict, other: dict) -> bool:
+    """Whether `other` is `good` with the place of pathOf replaced, in leaves and pathOf."""
+    before, after = good.get("pathOf"), other.get("pathOf")
+    leaves = good.get("leaves")
+    if not (isinstance(before, dict) and isinstance(after, dict) and isinstance(leaves, list)):
+        return False
+    if len(before) != 1 or before.keys() != after.keys():
+        return False
+    [(field, place)] = before.items()
+    moved = [
+        {**leaf, field: after[field]} if leaf.get(field) == place else leaf
+        for leaf in leaves
+    ]
+    return other == {**good, "leaves": moved, "pathOf": after}
+
+
+def is_one_change(good: dict, other: dict) -> bool:
+    if good.keys() - other.keys():
+        return False
+    changed = [name for name in other if good.get(name) != other[name]]
+    if "leaves" in changed:
+        return is_moved_place(good, other)
+    return len(changed) == 1
+
+
+def check_origin(case: dict, by_id: dict):
+    if "refused" not in case:
+        if "madeFrom" in case:
+            raise Refused("only a refused case has madeFrom")
+        return
+    if "madeFrom" not in case:
+        raise Refused("the key madeFrom is missing")
+    origin = case["madeFrom"]
+    if not isinstance(origin, str):
+        raise Refused("madeFrom is not text")
+    good = by_id.get(origin)
+    if good is None:
+        raise Refused(f"madeFrom names {origin!r}, which is no case")
+    if "refused" in good:
+        raise Refused(f"madeFrom names {origin!r}, which is refused")
+    if good["label"] != case["label"]:
+        raise Refused(f"madeFrom names {origin!r}, which has another label")
+    if not is_one_change(good["input"], case["input"]):
+        raise Refused(f"the input is not that of {origin!r} with one change")
+
+
+def origin_problems(cases: list) -> list[str]:
+    by_id = {case["id"]: case for case in cases}
+    found = []
+    for case in cases:
+        try:
+            check_origin(case, by_id)
+        except Refused as error:
+            found.append(f"case {case['id']}: {error}")
+    return found
+
+
+def equal_value_problems(cases: list, lengths: dict) -> list[str]:
+    """Labels where a program could swap two fields and no good case would show it."""
+    found = []
+    for label in lengths:
+        good = [
+            case["input"]
+            for case in cases
+            if case["label"] == label and "refused" not in case
+        ]
+        for kind, known in (("number", NUMBER_FIELDS), ("hex", HEX_FIELDS)):
+            names = set().union(*(known & fields.keys() for fields in good))
+            if len(names) < 2:
+                continue
+            if not any(
+                names <= fields.keys()
+                and len({fields[name] for name in names}) == len(names)
+                for fields in good
+            ):
+                found.append(
+                    f"label {label} has no good case with all its {kind} fields different"
+                )
+    return found
+
+
 def problems(folder: Path) -> list[str]:
     try:
         lengths = fixed_lengths(read(folder, "labels.json"))
         cases = cases_of(read(folder, "inputs.json"))
     except Refused as error:
         return [str(error)]
-    return case_problems(cases, lengths) or coverage_problems(cases, lengths)
+    # The last two read fields that the first two have made sure of.
+    return (
+        case_problems(cases, lengths)
+        or coverage_problems(cases, lengths)
+        or origin_problems(cases) + equal_value_problems(cases, lengths)
+    )
 
 
 def main(arguments: list[str]) -> int:

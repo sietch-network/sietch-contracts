@@ -37,9 +37,12 @@ An object with `interfaceVersion` and `cases`.
 | `label` | A `number` from `labels.json` |
 | `input` | An object, see below |
 | `refused` | Only in a case that must be refused: the expected reason |
+| `madeFrom` | In every case with `refused` and in no other: the `id` of a good case with the same label |
 | `forbidden` | Only in a case that tests a chain ID other than 31337 or a generation below 32768: an object with `chainId` or `generation` and that one value |
 
-A program that works out the cases finds a refusal from `label` and `input`. It never reads `refused` or `id` to get there.
+A program that works out the cases finds a refusal from `label` and `input`. It never reads `refused`, `madeFrom` or `id` to get there.
+
+A refused input differs from the input of its `madeFrom` case in a single field, which is changed or new. The exception is a tree in which the place of `pathOf` gets another number both in `leaves` and in `pathOf`. `leaves` changes in no other way.
 
 ### Refusal reasons
 
@@ -70,6 +73,7 @@ A place is named by `position`, by `depositNumber` or, in a tree by key, by `key
 | `shownFor` | An object with a place: the path of `pathOf`, with what stands there, is shown for this place instead |
 | `changedSibling` | `sibling` and `value`: the path of `pathOf` is shown with that sibling replaced by `value` |
 
+* For a number in `depositNumber` outside its range the reason is `deposit-number`, also where `position` or `path` might seem to fit.
 * Every place that is not in `leaves` and not under one of `nodes` is empty.
 * The leaves are at level 0. The node with `index` i at `level` l stands above the positions i times 4^l to (i + 1) times 4^l, the last one not included. A listed node covers no listed leaf and no other listed node.
 * `sibling` counts from 0 through the siblings in the order in which the path lists them.
@@ -84,9 +88,11 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 | Good tree | `bytes` and `result` of the root, then `path` if the case has `pathOf`: the bytes of that path. `bytes` is left out where nothing was hashed |
 | Refused | `refused`: the reason that the program found |
 
+A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
+
 ## Adding a case
 
-1. Add it to `inputs.json` with a new `id`. From `0x0100` on, cases are only added, never changed or removed.
+1. Add it to `inputs.json` with a new `id`, and with `madeFrom` if it is refused. Once the file with the results is published, cases are only added, never changed or removed.
 2. Keys and seeds are obvious patterns such as `00 01 02 ... 1f`, the chain ID is 31337 and the generation 32768 or above.
 3. A new field name also goes into `tools/vectors/check.py`.
 4. The first case of a label from a later round also takes the label off the list in `check.py`.

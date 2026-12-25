@@ -1,0 +1,3213 @@
+{
+  "interfaceVersion": "0x0100",
+  "counts": {
+    "0x0101": "9",
+    "0x0102": "3",
+    "0x0103": "3",
+    "0x0104": "19",
+    "0x0105": "3",
+    "0x0106": "4",
+    "0x0107": "7",
+    "0x0108": "2",
+    "0x0201": "4",
+    "0x0202": "9",
+    "0x0401": "6",
+    "0x0402": "6",
+    "0x0403": "4",
+    "0x0404": "6",
+    "0x0405": "3",
+    "0x0406": "8",
+    "0x0407": "3",
+    "0x0408": "8",
+    "0x0409": "8",
+    "0x040a": "12",
+    "0x0901": "15",
+    "0x0902": "8",
+    "0x0903": "4"
+  },
+  "cases": [
+    {
+      "id": "note-0001",
+      "label": "0x0101",
+      "input": {
+        "amount": "1000000",
+        "asset": "1",
+        "feeCredits": "171",
+        "keyIndex": "1",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "bytes": "0x0101000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f00010000000000000000000f4240000000000000000100000000000000ab01",
+      "result": "0x5dceacd5cc1d2149f5f3adbe37414399eb5ca42c9561da5424da9fd7755ce351"
+    },
+    {
+      "id": "note-amount-zero-with-credits",
+      "label": "0x0101",
+      "input": {
+        "amount": "0",
+        "asset": "1",
+        "feeCredits": "171",
+        "keyIndex": "1",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "bytes": "0x0101000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f0001000000000000000000000000000000000000000100000000000000ab01",
+      "result": "0x3054982a327f5d769b0104ff516090497e01cdd64f85bda9b8833d59ce9ad3b2"
+    },
+    {
+      "id": "note-largest-amount-and-credits",
+      "label": "0x0101",
+      "input": {
+        "amount": "79228162514264337593543950335",
+        "asset": "1",
+        "feeCredits": "18446744073709551615",
+        "keyIndex": "1",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "bytes": "0x0101000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f0001ffffffffffffffffffffffff0000000000000001ffffffffffffffff01",
+      "result": "0x89230bfd1cc9d4f694cd7acb6b79fad7c87f8c8c03e9df32181a70345e1bee7b"
+    },
+    {
+      "id": "note-key-index-0",
+      "label": "0x0101",
+      "input": {
+        "amount": "1000000",
+        "asset": "1",
+        "feeCredits": "171",
+        "keyIndex": "0",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "bytes": "0x0101000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f00000000000000000000000f4240000000000000000100000000000000ab01",
+      "result": "0x9875d22f2a54be2144e85c9ba9317a2d2d5e4b768d9fa6920219e766c6e87b98"
+    },
+    {
+      "id": "note-key-index-65535",
+      "label": "0x0101",
+      "input": {
+        "amount": "1000000",
+        "asset": "1",
+        "feeCredits": "171",
+        "keyIndex": "65535",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "bytes": "0x0101000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5fffff0000000000000000000f4240000000000000000100000000000000ab01",
+      "result": "0x63e33dfb27c9649eb9e7056dea75ff6bcf7423e79926b29f287bdc251a77bc7f"
+    },
+    {
+      "id": "note-other-byte-order",
+      "label": "0x0101",
+      "input": {
+        "amount": "311917102708983781990730508",
+        "asset": "1230066625199609624",
+        "feeCredits": "2387509390608836392",
+        "keyIndex": "258",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "bytes": "0x0101000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f01020102030405060708090a0b0c1112131415161718212223242526272801",
+      "result": "0xc9a92fd415c4c2e0b8f91c248b58caa7651e53254d0de513c910db5bce7ff4a7"
+    },
+    {
+      "id": "note-amount-2-96",
+      "label": "0x0101",
+      "input": {
+        "amount": "79228162514264337593543950336",
+        "asset": "1",
+        "feeCredits": "171",
+        "keyIndex": "1",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "amount"
+    },
+    {
+      "id": "note-short",
+      "label": "0x0101",
+      "input": {
+        "amount": "1000000",
+        "asset": "1",
+        "feeCredits": "171",
+        "keyIndex": "1",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "note-long",
+      "label": "0x0101",
+      "input": {
+        "amount": "1000000",
+        "asset": "1",
+        "feeCredits": "171",
+        "keyIndex": "1",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "spend-secret-0001",
+      "label": "0x0102",
+      "input": {
+        "spendSecret": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0102000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "result": "0x4018b6e7bc9e1204ea27c40a86d414ab7473df25d392794823ce7506f8ef15bf"
+    },
+    {
+      "id": "spend-secret-short",
+      "label": "0x0102",
+      "input": {
+        "spendSecret": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "spend-secret-long",
+      "label": "0x0102",
+      "input": {
+        "spendSecret": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "note-leaf-0001",
+      "label": "0x0103",
+      "input": {
+        "noteHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "number": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+      },
+      "bytes": "0x0103000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "result": "0x079b8916639306ee2d8ebfb00edaafed79527ca88e2fddfdd47ace8e06ed520e"
+    },
+    {
+      "id": "note-leaf-short",
+      "label": "0x0103",
+      "input": {
+        "noteHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+        "number": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "note-leaf-long",
+      "label": "0x0103",
+      "input": {
+        "noteHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff",
+        "number": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "marker-0001",
+      "label": "0x0105",
+      "input": {
+        "number": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "oneTimeKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0105000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "result": "0xa01c891affdd6972c5bf68f9c915481175afce4e91f49a4faeb7b19478173a58"
+    },
+    {
+      "id": "marker-short",
+      "label": "0x0105",
+      "input": {
+        "number": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "oneTimeKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "marker-long",
+      "label": "0x0105",
+      "input": {
+        "number": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "oneTimeKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "number-one-note-output-0",
+      "label": "0x0106",
+      "input": {
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "outputIndex": "0"
+      },
+      "bytes": "0x0106000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f0000",
+      "result": "0xe63b663764b995c65baded95d6e6e513d8ac379fc95a8f29ca78258e2a119391"
+    },
+    {
+      "id": "number-one-note-output-1",
+      "label": "0x0106",
+      "input": {
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "outputIndex": "1"
+      },
+      "bytes": "0x0106000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f0001",
+      "result": "0xf841db495259781417c04b88be3b86d04e4013dc68558ab6ed72539eece9ac92"
+    },
+    {
+      "id": "number-one-note-short",
+      "label": "0x0106",
+      "input": {
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+        "outputIndex": "0"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "number-one-note-long",
+      "label": "0x0106",
+      "input": {
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff",
+        "outputIndex": "0"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "number-two-notes-0001",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+      },
+      "bytes": "0x0107000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "result": "0x8ed466b38caadcedad22d7a97d9b1e137a9a9acd9233883445182cf18148f888"
+    },
+    {
+      "id": "number-two-notes-other-order",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "secondMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0107000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "result": "0x8ed466b38caadcedad22d7a97d9b1e137a9a9acd9233883445182cf18148f888"
+    },
+    {
+      "id": "number-two-notes-high-byte",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x8000000000000000000000000000000000000000000000000000000000000001",
+        "secondMarker": "0x7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe"
+      },
+      "bytes": "0x01077ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe8000000000000000000000000000000000000000000000000000000000000001",
+      "result": "0xd594c905cecc0fc91dc122706579641f8d0cc30f0ff00b7f16df689c25e2df4b"
+    },
+    {
+      "id": "number-two-notes-high-byte-other-order",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+        "secondMarker": "0x8000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "bytes": "0x01077ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe8000000000000000000000000000000000000000000000000000000000000001",
+      "result": "0xd594c905cecc0fc91dc122706579641f8d0cc30f0ff00b7f16df689c25e2df4b"
+    },
+    {
+      "id": "number-two-notes-same-marker",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "refused": "order"
+    },
+    {
+      "id": "number-two-notes-short",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "number-two-notes-long",
+      "label": "0x0107",
+      "input": {
+        "firstMarker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "secondMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "number-deposit-0001",
+      "label": "0x0108",
+      "input": {
+        "asset": "1",
+        "depositNumber": "1",
+        "generation": "32768"
+      },
+      "bytes": "0x0108800000000000000000010000000000000001",
+      "result": "0xcfc5c2c724ad3ee9917075a1b3c614e7712927f5f020359fcdf3b3858f243f7b"
+    },
+    {
+      "id": "number-deposit-last",
+      "label": "0x0108",
+      "input": {
+        "asset": "1",
+        "depositNumber": "4294967295",
+        "generation": "32768"
+      },
+      "bytes": "0x01088000000000000000000100000000ffffffff",
+      "result": "0x018c915b36d2d8368a51d0019d139e27ee0c3e70baefab1a05bb81d0e0d5c3f7"
+    },
+    {
+      "id": "key-leaf-generation-32768",
+      "label": "0x0201",
+      "input": {
+        "generation": "32768",
+        "oneTimeKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x02018000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "result": "0x48c8985172d53eddbcb3cb8f7b252e34492f78f5b62004945dbf6cc2cebc777c"
+    },
+    {
+      "id": "key-leaf-generation-32769",
+      "label": "0x0201",
+      "input": {
+        "generation": "32769",
+        "oneTimeKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x02018001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "result": "0x6adfa564c914794668a69d8b920a13130880a035feb81328c1e94be487e1f841"
+    },
+    {
+      "id": "key-leaf-short",
+      "label": "0x0201",
+      "input": {
+        "generation": "32768",
+        "oneTimeKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "key-leaf-long",
+      "label": "0x0201",
+      "input": {
+        "generation": "32768",
+        "oneTimeKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "spend-label-leaf-slow",
+      "label": "0x0401",
+      "input": {
+        "kind": "1",
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "reference": "0"
+      },
+      "bytes": "0x0401000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00010000000000000000202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "result": "0x20269635b72dc10b49a4c78c4b8aaf1792f1352f12cbea94c9dedf14d2eb7760"
+    },
+    {
+      "id": "spend-label-leaf-transfer",
+      "label": "0x0401",
+      "input": {
+        "kind": "1",
+        "lineId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "reference": "0"
+      },
+      "bytes": "0x0401000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000100000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x9b93719801b2f2865fc4f386e98a2bda139b0031b72b4bf8470a6530a0ded516"
+    },
+    {
+      "id": "spend-label-leaf-request",
+      "label": "0x0401",
+      "input": {
+        "kind": "2",
+        "lineId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "reference": "1"
+      },
+      "bytes": "0x0401000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000200000000000000010000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x0485e68da26d370f6096328212be35ff2b122e891699e0e485016037f585e1c8"
+    },
+    {
+      "id": "spend-label-leaf-quick",
+      "label": "0x0401",
+      "input": {
+        "kind": "3",
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "reference": "1"
+      },
+      "bytes": "0x0401000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00030000000000000001202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "result": "0x0322805910014efbe30e0705cc925d4422f6c5125a37a160401a0107b7bee691"
+    },
+    {
+      "id": "spend-label-leaf-short",
+      "label": "0x0401",
+      "input": {
+        "kind": "1",
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+        "reference": "0"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "spend-label-leaf-long",
+      "label": "0x0401",
+      "input": {
+        "kind": "1",
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff",
+        "reference": "0"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "disputed-leaf-0001",
+      "label": "0x0403",
+      "input": {
+        "batchNumber": "1",
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "lineIndex": "0",
+        "restartNumber": "1"
+      },
+      "bytes": "0x0403000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000000000000000100000000000000010000",
+      "result": "0x60fad1b83e82500c50bad299eaa5582317af0b820ddb23985a1d9389f27f7a71"
+    },
+    {
+      "id": "disputed-leaf-other-byte-order",
+      "label": "0x0403",
+      "input": {
+        "batchNumber": "1230066625199609624",
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "lineIndex": "31",
+        "restartNumber": "72623859790382856"
+      },
+      "bytes": "0x0403000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f01020304050607081112131415161718001f",
+      "result": "0x2a0c3845acf79a0b14a054550de220413e3a10817548ab612fc4970ff7f7c494"
+    },
+    {
+      "id": "disputed-leaf-short",
+      "label": "0x0403",
+      "input": {
+        "batchNumber": "1",
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+        "lineIndex": "0",
+        "restartNumber": "1"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "disputed-leaf-long",
+      "label": "0x0403",
+      "input": {
+        "batchNumber": "1",
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff",
+        "lineIndex": "0",
+        "restartNumber": "1"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "line-leaf-0001",
+      "label": "0x0405",
+      "input": {
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0405000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "result": "0x8c60e89fe91da5da684cc48d0991b71219d07cec0d3803714337c6b664ac7721"
+    },
+    {
+      "id": "line-leaf-short",
+      "label": "0x0405",
+      "input": {
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "line-leaf-long",
+      "label": "0x0405",
+      "input": {
+        "lineId": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "answer-leaf-pay",
+      "label": "0x0407",
+      "input": {
+        "answer": "1",
+        "queue": "1",
+        "requestNumber": "1"
+      },
+      "bytes": "0x0407000000000000000100010001",
+      "result": "0x1362e1eef6e365c6d891afb737c6f06636abd792aec34ef9dbf74aa7c6088f4e"
+    },
+    {
+      "id": "answer-leaf-reopened-spent",
+      "label": "0x0407",
+      "input": {
+        "answer": "2",
+        "queue": "2",
+        "requestNumber": "1"
+      },
+      "bytes": "0x0407000000000000000100020002",
+      "result": "0x1d38b70543b9d2fe506a59e0c36b9f63053d168cc7b59ed6dccbe97b2c0c82dd"
+    },
+    {
+      "id": "answer-leaf-other-byte-order",
+      "label": "0x0407",
+      "input": {
+        "answer": "1",
+        "queue": "2",
+        "requestNumber": "72623859790382856"
+      },
+      "bytes": "0x0407010203040506070800020001",
+      "result": "0xcaec54ff9f7eea5484cdea36a57f4d947f9e98de3ea66188654a46ee4ec2a816"
+    },
+    {
+      "id": "deposit-leaf-0001",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "1",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "position": "0"
+      },
+      "bytes": "0x04090000000000000001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f0000000000000000",
+      "result": "0x2657af32de154b31ed9104c24cbe9993a5cccb93643d8d7d8d287256ad3cbba3"
+    },
+    {
+      "id": "deposit-leaf-last",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "4294967295",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "position": "17179869183"
+      },
+      "bytes": "0x040900000000ffffffff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000003ffffffff",
+      "result": "0x0bc91ac0f317fef3d5c234a0c6c415a302610b833424d9f0a366e3ab02c35085"
+    },
+    {
+      "id": "deposit-leaf-number-0",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "0",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "position": "0"
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "deposit-leaf-number-2-32",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "4294967296",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "position": "0"
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "deposit-leaf-number-plus-2-32",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "4294967297",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "position": "0"
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "deposit-leaf-position-2-34",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "1",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "position": "17179869184"
+      },
+      "refused": "position"
+    },
+    {
+      "id": "deposit-leaf-short",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "1",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+        "position": "0"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "deposit-leaf-long",
+      "label": "0x0409",
+      "input": {
+        "depositNumber": "1",
+        "noteLeaf": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff",
+        "position": "0"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "note-node-0001",
+      "label": "0x0104",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+      },
+      "bytes": "0x0104000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "result": "0x569f0a514d62db71cb5da6ce0b32d00a9f57f625f215c3269830fd59fb470851"
+    },
+    {
+      "id": "note-node-short",
+      "label": "0x0104",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "note-node-long",
+      "label": "0x0104",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "key-node-0001",
+      "label": "0x0202",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+      },
+      "bytes": "0x0202000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "result": "0xbc4ce7a5c8d8a1cbb01836268ab4fb87ae901abcee1fc3d298b49111dc9b3d67"
+    },
+    {
+      "id": "key-node-short",
+      "label": "0x0202",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "key-node-long",
+      "label": "0x0202",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "spend-label-node-0001",
+      "label": "0x0402",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+      },
+      "bytes": "0x0402000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "result": "0xedbabeef85af5600c8a6db884540166a14dff15e0ac59ddaa412c6128e44236d"
+    },
+    {
+      "id": "spend-label-node-short",
+      "label": "0x0402",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "spend-label-node-long",
+      "label": "0x0402",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "disputed-node-0001",
+      "label": "0x0404",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+      },
+      "bytes": "0x0404000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "result": "0x72c7850a2931f58054f6149ca4f82c761a53fd11270e35c4cdc3d911becc759b"
+    },
+    {
+      "id": "disputed-node-short",
+      "label": "0x0404",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "disputed-node-long",
+      "label": "0x0404",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "line-node-0001",
+      "label": "0x0406",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+      },
+      "bytes": "0x0406000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "result": "0x4e328a8e37a5bbaff8bc7e929fa3b225cf930c3b91b010cfd525eead3defc747"
+    },
+    {
+      "id": "line-node-short",
+      "label": "0x0406",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "line-node-long",
+      "label": "0x0406",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "answer-node-0001",
+      "label": "0x0408",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+      },
+      "bytes": "0x0408000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "result": "0x2ed318af80be98a6e5325b7f334306506071a09f8096de3819d4f070d203390b"
+    },
+    {
+      "id": "answer-node-short",
+      "label": "0x0408",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "answer-node-long",
+      "label": "0x0408",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "deposit-node-0001",
+      "label": "0x040a",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+      },
+      "bytes": "0x040a000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+      "result": "0x61f79850a296084a1f10e4405a0d4beaddf3404c958ffc166b38713bcaebe778"
+    },
+    {
+      "id": "deposit-node-short",
+      "label": "0x040a",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "deposit-node-long",
+      "label": "0x040a",
+      "input": {
+        "child0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "child1": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "child2": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "child3": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "notes-root-empty",
+      "label": "0x0104",
+      "input": {
+        "leaves": []
+      },
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "notes-root-1",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          }
+        ]
+      },
+      "bytes": "0x0104118dd608acaee85fc79512d4e0d072eb63708b5cfc557288cce5a1a5f5655e71000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x46d856270416403f3e3d006d030bb3627a38f88cf267be4e9b62c2f879fc7119"
+    },
+    {
+      "id": "notes-root-4",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "3"
+          }
+        ]
+      },
+      "bytes": "0x0104d7312754cf67cb8c0a23359695686dda052f5513f3835750bcc1bd738f3e45ea000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x53feb35c8b75c88fd27cb39929ff8e9e1aa7737c90f43c5765f8c488c1caf03f"
+    },
+    {
+      "id": "notes-root-5",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "3"
+          },
+          {
+            "leaf": "0x0505050505050505050505050505050505050505050505050505050505050505",
+            "position": "4"
+          }
+        ]
+      },
+      "bytes": "0x0104d5cb4d50b44abf070632b74d8b34b361b0059c397ec575e9d5ae793b0fc436d2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xa3d623173002a502410a8e31a7eb485d8665f1334ea1c165555a13fa126d200c"
+    },
+    {
+      "id": "notes-root-17",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "3"
+          },
+          {
+            "leaf": "0x0505050505050505050505050505050505050505050505050505050505050505",
+            "position": "4"
+          },
+          {
+            "leaf": "0x0606060606060606060606060606060606060606060606060606060606060606",
+            "position": "5"
+          },
+          {
+            "leaf": "0x0707070707070707070707070707070707070707070707070707070707070707",
+            "position": "6"
+          },
+          {
+            "leaf": "0x0808080808080808080808080808080808080808080808080808080808080808",
+            "position": "7"
+          },
+          {
+            "leaf": "0x0909090909090909090909090909090909090909090909090909090909090909",
+            "position": "8"
+          },
+          {
+            "leaf": "0x0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+            "position": "9"
+          },
+          {
+            "leaf": "0x0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "position": "10"
+          },
+          {
+            "leaf": "0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+            "position": "11"
+          },
+          {
+            "leaf": "0x0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+            "position": "12"
+          },
+          {
+            "leaf": "0x0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
+            "position": "13"
+          },
+          {
+            "leaf": "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "position": "14"
+          },
+          {
+            "leaf": "0x1010101010101010101010101010101010101010101010101010101010101010",
+            "position": "15"
+          },
+          {
+            "leaf": "0x1111111111111111111111111111111111111111111111111111111111111111",
+            "position": "16"
+          }
+        ]
+      },
+      "bytes": "0x01049d900f3d8d4c55fcf81f7c59cb5fe89e2533adcb4d4cecbcbc195a2b824dc923000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xf84b87ad938641bacfe40613e31407750a45e13dbd4f0cf6ea4ca37e995efa96"
+    },
+    {
+      "id": "notes-path-0",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "1",
+            "level": "1",
+            "node": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          {
+            "index": "2",
+            "level": "8",
+            "node": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+          },
+          {
+            "index": "3",
+            "level": "16",
+            "node": "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+          }
+        ],
+        "pathOf": {
+          "position": "0"
+        }
+      },
+      "bytes": "0x01048d0c81115edb3231f453906c413dd51c6fde8ab386b74aa4b2e93ab9519b554f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+      "result": "0x63674cf472a1836eac5ed0a787fb0fcf109061df3d8a0c20006cbac1d20e1e5a",
+      "path": "0x020202020202020202020202020202020202020202020202020202020202020200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+    },
+    {
+      "id": "notes-path-2-32",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "4294967296"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "4294967297"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "1073741825",
+            "level": "1",
+            "node": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          {
+            "index": "65537",
+            "level": "8",
+            "node": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+          },
+          {
+            "index": "0",
+            "level": "16",
+            "node": "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+          }
+        ],
+        "pathOf": {
+          "position": "4294967296"
+        }
+      },
+      "bytes": "0x0104a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3c52ba7ced7ed784b15f53431649b670ca8e23667997e9f175779f61d5a47608b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xc3fcc071ec456ef418bbbe819fbaabe5022cb6814d3d5e2f398dfda999ec7a99",
+      "path": "0x020202020202020202020202020202020202020202020202020202020202020200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "notes-path-last",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "17179869183"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "17179869182"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "4294967292",
+            "level": "1",
+            "node": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          {
+            "index": "262140",
+            "level": "8",
+            "node": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+          },
+          {
+            "index": "0",
+            "level": "16",
+            "node": "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+          }
+        ],
+        "pathOf": {
+          "position": "17179869183"
+        }
+      },
+      "bytes": "0x0104a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d9673cd0e1bd7c01e71cab2a9666f765e4d58cdeb372bb206f86112f599817d0",
+      "result": "0x5e219dd39170cc8aee58e85bbd66849867e5b054e07e21a8202f268e30c14c9a",
+      "path": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000202020202020202020202020202020202020202020202020202020202020202a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "notes-path-mixed-digits",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "4749728539"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "4749728538"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "1187432135",
+            "level": "1",
+            "node": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          {
+            "index": "72472",
+            "level": "8",
+            "node": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+          },
+          {
+            "index": "2",
+            "level": "16",
+            "node": "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
+          }
+        ],
+        "pathOf": {
+          "position": "4749728539"
+        }
+      },
+      "bytes": "0x010400000000000000000000000000000000000000000000000000000000000000000e9e17ab6dfb02f7f4d66016afbc5682f3341281c0ea1de099d0833b8458f646a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a30000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xc773a51678203e36737ee328b6de221a2aae0b019e7da2f4d8d7c5949f713bbd",
+      "path": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020202020202020202020202020202020202020202020202020202020202020200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a30000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "notes-path-filled",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "4749728536"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "4749728537"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "4749728538"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "4749728539"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "1187432132",
+            "level": "1",
+            "node": "0x0505050505050505050505050505050505050505050505050505050505050505"
+          },
+          {
+            "index": "1187432133",
+            "level": "1",
+            "node": "0x0606060606060606060606060606060606060606060606060606060606060606"
+          },
+          {
+            "index": "1187432135",
+            "level": "1",
+            "node": "0x0808080808080808080808080808080808080808080808080808080808080808"
+          },
+          {
+            "index": "296858032",
+            "level": "2",
+            "node": "0x0909090909090909090909090909090909090909090909090909090909090909"
+          },
+          {
+            "index": "296858034",
+            "level": "2",
+            "node": "0x0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          },
+          {
+            "index": "296858035",
+            "level": "2",
+            "node": "0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          },
+          {
+            "index": "74214509",
+            "level": "3",
+            "node": "0x0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+          },
+          {
+            "index": "74214510",
+            "level": "3",
+            "node": "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+          },
+          {
+            "index": "74214511",
+            "level": "3",
+            "node": "0x1010101010101010101010101010101010101010101010101010101010101010"
+          },
+          {
+            "index": "18553624",
+            "level": "4",
+            "node": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "index": "18553625",
+            "level": "4",
+            "node": "0x1212121212121212121212121212121212121212121212121212121212121212"
+          },
+          {
+            "index": "18553626",
+            "level": "4",
+            "node": "0x1313131313131313131313131313131313131313131313131313131313131313"
+          },
+          {
+            "index": "4638404",
+            "level": "5",
+            "node": "0x1515151515151515151515151515151515151515151515151515151515151515"
+          },
+          {
+            "index": "4638405",
+            "level": "5",
+            "node": "0x1616161616161616161616161616161616161616161616161616161616161616"
+          },
+          {
+            "index": "4638407",
+            "level": "5",
+            "node": "0x1818181818181818181818181818181818181818181818181818181818181818"
+          },
+          {
+            "index": "1159600",
+            "level": "6",
+            "node": "0x1919191919191919191919191919191919191919191919191919191919191919"
+          },
+          {
+            "index": "1159602",
+            "level": "6",
+            "node": "0x1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b"
+          },
+          {
+            "index": "1159603",
+            "level": "6",
+            "node": "0x1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c"
+          },
+          {
+            "index": "289901",
+            "level": "7",
+            "node": "0x1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e"
+          },
+          {
+            "index": "289902",
+            "level": "7",
+            "node": "0x1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"
+          },
+          {
+            "index": "289903",
+            "level": "7",
+            "node": "0x2020202020202020202020202020202020202020202020202020202020202020"
+          },
+          {
+            "index": "72472",
+            "level": "8",
+            "node": "0x2121212121212121212121212121212121212121212121212121212121212121"
+          },
+          {
+            "index": "72473",
+            "level": "8",
+            "node": "0x2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "index": "72474",
+            "level": "8",
+            "node": "0x2323232323232323232323232323232323232323232323232323232323232323"
+          },
+          {
+            "index": "18116",
+            "level": "9",
+            "node": "0x2525252525252525252525252525252525252525252525252525252525252525"
+          },
+          {
+            "index": "18117",
+            "level": "9",
+            "node": "0x2626262626262626262626262626262626262626262626262626262626262626"
+          },
+          {
+            "index": "18119",
+            "level": "9",
+            "node": "0x2828282828282828282828282828282828282828282828282828282828282828"
+          },
+          {
+            "index": "4528",
+            "level": "10",
+            "node": "0x2929292929292929292929292929292929292929292929292929292929292929"
+          },
+          {
+            "index": "4530",
+            "level": "10",
+            "node": "0x2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b"
+          },
+          {
+            "index": "4531",
+            "level": "10",
+            "node": "0x2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c"
+          },
+          {
+            "index": "1133",
+            "level": "11",
+            "node": "0x2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e"
+          },
+          {
+            "index": "1134",
+            "level": "11",
+            "node": "0x2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f"
+          },
+          {
+            "index": "1135",
+            "level": "11",
+            "node": "0x3030303030303030303030303030303030303030303030303030303030303030"
+          },
+          {
+            "index": "280",
+            "level": "12",
+            "node": "0x3131313131313131313131313131313131313131313131313131313131313131"
+          },
+          {
+            "index": "281",
+            "level": "12",
+            "node": "0x3232323232323232323232323232323232323232323232323232323232323232"
+          },
+          {
+            "index": "282",
+            "level": "12",
+            "node": "0x3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "index": "68",
+            "level": "13",
+            "node": "0x3535353535353535353535353535353535353535353535353535353535353535"
+          },
+          {
+            "index": "69",
+            "level": "13",
+            "node": "0x3636363636363636363636363636363636363636363636363636363636363636"
+          },
+          {
+            "index": "71",
+            "level": "13",
+            "node": "0x3838383838383838383838383838383838383838383838383838383838383838"
+          },
+          {
+            "index": "16",
+            "level": "14",
+            "node": "0x3939393939393939393939393939393939393939393939393939393939393939"
+          },
+          {
+            "index": "18",
+            "level": "14",
+            "node": "0x3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b"
+          },
+          {
+            "index": "19",
+            "level": "14",
+            "node": "0x3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+          },
+          {
+            "index": "5",
+            "level": "15",
+            "node": "0x3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e"
+          },
+          {
+            "index": "6",
+            "level": "15",
+            "node": "0x3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f"
+          },
+          {
+            "index": "7",
+            "level": "15",
+            "node": "0x4040404040404040404040404040404040404040404040404040404040404040"
+          },
+          {
+            "index": "0",
+            "level": "16",
+            "node": "0x4141414141414141414141414141414141414141414141414141414141414141"
+          },
+          {
+            "index": "2",
+            "level": "16",
+            "node": "0x4343434343434343434343434343434343434343434343434343434343434343"
+          },
+          {
+            "index": "3",
+            "level": "16",
+            "node": "0x4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "pathOf": {
+          "position": "4749728539"
+        }
+      },
+      "bytes": "0x010441414141414141414141414141414141414141414141414141414141414141413370b0deb83bcfa26c60cce1e46fa88f55fa914351e723d2b142cb75f6e6001143434343434343434343434343434343434343434343434343434343434343434444444444444444444444444444444444444444444444444444444444444444",
+      "result": "0xaa4bfae7043ca3f0dba6a8564787b69f8089d2c9340bbfa130c239a7e73f404e",
+      "path": "0x01010101010101010101010101010101010101010101010101010101010101010202020202020202020202020202020202020202020202020202020202020202030303030303030303030303030303030303030303030303030303030303030305050505050505050505050505050505050505050505050505050505050505050606060606060606060606060606060606060606060606060606060606060606080808080808080808080808080808080808080808080808080808080808080809090909090909090909090909090909090909090909090909090909090909090b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f101010101010101010101010101010101010101010101010101010101010101011111111111111111111111111111111111111111111111111111111111111111212121212121212121212121212121212121212121212121212121212121212131313131313131313131313131313131313131313131313131313131313131315151515151515151515151515151515151515151515151515151515151515151616161616161616161616161616161616161616161616161616161616161616181818181818181818181818181818181818181818181818181818181818181819191919191919191919191919191919191919191919191919191919191919191b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f202020202020202020202020202020202020202020202020202020202020202021212121212121212121212121212121212121212121212121212121212121212222222222222222222222222222222222222222222222222222222222222222232323232323232323232323232323232323232323232323232323232323232325252525252525252525252525252525252525252525252525252525252525252626262626262626262626262626262626262626262626262626262626262626282828282828282828282828282828282828282828282828282828282828282829292929292929292929292929292929292929292929292929292929292929292b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f303030303030303030303030303030303030303030303030303030303030303031313131313131313131313131313131313131313131313131313131313131313232323232323232323232323232323232323232323232323232323232323232333333333333333333333333333333333333333333333333333333333333333335353535353535353535353535353535353535353535353535353535353535353636363636363636363636363636363636363636363636363636363636363636383838383838383838383838383838383838383838383838383838383838383839393939393939393939393939393939393939393939393939393939393939393b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f4040404040404040404040404040404040404040404040404040404040404040414141414141414141414141414141414141414141414141414141414141414143434343434343434343434343434343434343434343434343434343434343434444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+      "id": "notes-3-leaves-path-0",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          }
+        ],
+        "pathOf": {
+          "position": "0"
+        }
+      },
+      "bytes": "0x010435bc6da71a3c123cfc087f3db68b38ded4f59e3ddce230ef000de4b4a018a486000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x07ac06558c7d14220ae648f4570c64b1347bc2b7b067ecbd946daf0f0241657a",
+      "path": "0x020202020202020202020202020202020202020202020202020202020202020203030303030303030303030303030303030303030303030303030303030303030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "notes-3-leaves-path-1",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          }
+        ],
+        "pathOf": {
+          "position": "1"
+        }
+      },
+      "bytes": "0x010435bc6da71a3c123cfc087f3db68b38ded4f59e3ddce230ef000de4b4a018a486000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x07ac06558c7d14220ae648f4570c64b1347bc2b7b067ecbd946daf0f0241657a",
+      "path": "0x010101010101010101010101010101010101010101010101010101010101010103030303030303030303030303030303030303030303030303030303030303030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "notes-position-2-34",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          }
+        ],
+        "pathOf": {
+          "position": "17179869184"
+        }
+      },
+      "refused": "position"
+    },
+    {
+      "id": "notes-position-plus-2-34",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          }
+        ],
+        "pathOf": {
+          "position": "1"
+        },
+        "shownFor": {
+          "position": "17179869185"
+        }
+      },
+      "refused": "position"
+    },
+    {
+      "id": "notes-changed-sibling",
+      "label": "0x0104",
+      "input": {
+        "changedSibling": {
+          "sibling": "0",
+          "value": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          }
+        ],
+        "pathOf": {
+          "position": "0"
+        }
+      },
+      "refused": "path"
+    },
+    {
+      "id": "notes-other-position",
+      "label": "0x0104",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          }
+        ],
+        "pathOf": {
+          "position": "0"
+        },
+        "shownFor": {
+          "position": "1"
+        }
+      },
+      "refused": "path"
+    },
+    {
+      "id": "keys-root",
+      "label": "0x0202",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "4"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "65535"
+          }
+        ]
+      },
+      "bytes": "0x0202779a29d964b8e6f51d3b58d381e03f421ddfea286c13a5979da57376f2227903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327",
+      "result": "0x1b7ff3c2f25016090fe1e154ffe2d61079d2ee0bbcac3a0c6ca576ffbbe4f20d"
+    },
+    {
+      "id": "keys-path-0",
+      "label": "0x0202",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "4"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "65535"
+          }
+        ],
+        "pathOf": {
+          "position": "0"
+        }
+      },
+      "bytes": "0x0202779a29d964b8e6f51d3b58d381e03f421ddfea286c13a5979da57376f2227903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327",
+      "result": "0x1b7ff3c2f25016090fe1e154ffe2d61079d2ee0bbcac3a0c6ca576ffbbe4f20d",
+      "path": "0x020202020202020202020202020202020202020202020202020202020202020200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e7432c06377a440aae8b5e17496e18013df4646d39d5170f5e7b09ec61ec731200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327"
+    },
+    {
+      "id": "keys-path-1",
+      "label": "0x0202",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "4"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "65535"
+          }
+        ],
+        "pathOf": {
+          "position": "1"
+        }
+      },
+      "bytes": "0x0202779a29d964b8e6f51d3b58d381e03f421ddfea286c13a5979da57376f2227903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327",
+      "result": "0x1b7ff3c2f25016090fe1e154ffe2d61079d2ee0bbcac3a0c6ca576ffbbe4f20d",
+      "path": "0x010101010101010101010101010101010101010101010101010101010101010100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e7432c06377a440aae8b5e17496e18013df4646d39d5170f5e7b09ec61ec731200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327"
+    },
+    {
+      "id": "keys-path-4",
+      "label": "0x0202",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "4"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "65535"
+          }
+        ],
+        "pathOf": {
+          "position": "4"
+        }
+      },
+      "bytes": "0x0202779a29d964b8e6f51d3b58d381e03f421ddfea286c13a5979da57376f2227903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327",
+      "result": "0x1b7ff3c2f25016090fe1e154ffe2d61079d2ee0bbcac3a0c6ca576ffbbe4f20d",
+      "path": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff7fc0727b94c5ba3a28766d440da878c1bd7193b5630d836ee52dd9c00989a500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327"
+    },
+    {
+      "id": "keys-path-65535",
+      "label": "0x0202",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "4"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "65535"
+          }
+        ],
+        "pathOf": {
+          "position": "65535"
+        }
+      },
+      "bytes": "0x0202779a29d964b8e6f51d3b58d381e03f421ddfea286c13a5979da57376f2227903000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004eca908fc81368be20474f22a600e5e829957528e31457af21fdb1e2a69db327",
+      "result": "0x1b7ff3c2f25016090fe1e154ffe2d61079d2ee0bbcac3a0c6ca576ffbbe4f20d",
+      "path": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000779a29d964b8e6f51d3b58d381e03f421ddfea286c13a5979da57376f222790300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "keys-path-filled",
+      "label": "0x0202",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "6936"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "6937"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "6938"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "6939"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "1732",
+            "level": "1",
+            "node": "0x0505050505050505050505050505050505050505050505050505050505050505"
+          },
+          {
+            "index": "1733",
+            "level": "1",
+            "node": "0x0606060606060606060606060606060606060606060606060606060606060606"
+          },
+          {
+            "index": "1735",
+            "level": "1",
+            "node": "0x0808080808080808080808080808080808080808080808080808080808080808"
+          },
+          {
+            "index": "432",
+            "level": "2",
+            "node": "0x0909090909090909090909090909090909090909090909090909090909090909"
+          },
+          {
+            "index": "434",
+            "level": "2",
+            "node": "0x0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          },
+          {
+            "index": "435",
+            "level": "2",
+            "node": "0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          },
+          {
+            "index": "109",
+            "level": "3",
+            "node": "0x0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+          },
+          {
+            "index": "110",
+            "level": "3",
+            "node": "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+          },
+          {
+            "index": "111",
+            "level": "3",
+            "node": "0x1010101010101010101010101010101010101010101010101010101010101010"
+          },
+          {
+            "index": "24",
+            "level": "4",
+            "node": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "index": "25",
+            "level": "4",
+            "node": "0x1212121212121212121212121212121212121212121212121212121212121212"
+          },
+          {
+            "index": "26",
+            "level": "4",
+            "node": "0x1313131313131313131313131313131313131313131313131313131313131313"
+          },
+          {
+            "index": "4",
+            "level": "5",
+            "node": "0x1515151515151515151515151515151515151515151515151515151515151515"
+          },
+          {
+            "index": "5",
+            "level": "5",
+            "node": "0x1616161616161616161616161616161616161616161616161616161616161616"
+          },
+          {
+            "index": "7",
+            "level": "5",
+            "node": "0x1818181818181818181818181818181818181818181818181818181818181818"
+          },
+          {
+            "index": "0",
+            "level": "6",
+            "node": "0x1919191919191919191919191919191919191919191919191919191919191919"
+          },
+          {
+            "index": "2",
+            "level": "6",
+            "node": "0x1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b"
+          },
+          {
+            "index": "3",
+            "level": "6",
+            "node": "0x1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c"
+          },
+          {
+            "index": "1",
+            "level": "7",
+            "node": "0x1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e"
+          },
+          {
+            "index": "2",
+            "level": "7",
+            "node": "0x1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"
+          },
+          {
+            "index": "3",
+            "level": "7",
+            "node": "0x2020202020202020202020202020202020202020202020202020202020202020"
+          }
+        ],
+        "pathOf": {
+          "position": "6939"
+        }
+      },
+      "bytes": "0x020269c54007a225105aab45818e93495c7b0122adbdf629ac57ab359a41f7aa149f1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f2020202020202020202020202020202020202020202020202020202020202020",
+      "result": "0x082442c5f2c9794851ee4ca0c844a74bb4a42153f01d90ea605357bba21119d8",
+      "path": "0x01010101010101010101010101010101010101010101010101010101010101010202020202020202020202020202020202020202020202020202020202020202030303030303030303030303030303030303030303030303030303030303030305050505050505050505050505050505050505050505050505050505050505050606060606060606060606060606060606060606060606060606060606060606080808080808080808080808080808080808080808080808080808080808080809090909090909090909090909090909090909090909090909090909090909090b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f101010101010101010101010101010101010101010101010101010101010101011111111111111111111111111111111111111111111111111111111111111111212121212121212121212121212121212121212121212121212121212121212131313131313131313131313131313131313131313131313131313131313131315151515151515151515151515151515151515151515151515151515151515151616161616161616161616161616161616161616161616161616161616161616181818181818181818181818181818181818181818181818181818181818181819191919191919191919191919191919191919191919191919191919191919191b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f2020202020202020202020202020202020202020202020202020202020202020"
+    },
+    {
+      "id": "spend-labels-root-empty",
+      "label": "0x0402",
+      "input": {
+        "leaves": []
+      },
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "spend-labels-root-2",
+      "label": "0x0402",
+      "input": {
+        "leaves": [
+          {
+            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "key": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ]
+      },
+      "bytes": "0x040232886385a4e0fe347e50d580aa934dd4b7c1925e96e4aa020df4343ee57fb8750000000000000000000000000000000000000000000000000000000000000000347430c3ce5c33ff5b0b8fab2fbb109b880a003a5327d3e8b039139c548487d10000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x0445b35dcbc64b254783b693e8c45789c88c8a0160c96e829dd280686e79fc10"
+    },
+    {
+      "id": "spend-labels-root-shared-254-bits",
+      "label": "0x0402",
+      "input": {
+        "leaves": [
+          {
+            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1c",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ]
+      },
+      "bytes": "0x04023a25ffd9b85bb4fdc89eb62698d086ba0f4df36ecd426d526168891134500134000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x246931c33604a96850fb5b5bc6fa12735a11343df5a1184023f988220e46efa6"
+    },
+    {
+      "id": "disputed-root-empty",
+      "label": "0x0404",
+      "input": {
+        "leaves": []
+      },
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "disputed-root-2",
+      "label": "0x0404",
+      "input": {
+        "leaves": [
+          {
+            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "key": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ]
+      },
+      "bytes": "0x0404db6b8a879a6230979e25e6c1a209ebf89fca33c3e61aeb259d1f6987efc0f6e6000000000000000000000000000000000000000000000000000000000000000054ff6ba39bcb48dea31d458363a663f11d5ae033fcf60c42f3e3cc564f1ec4fc0000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x13f2c1ab4afea9d36da0a22b4388369cbbede357d95a89439226713abcf11ffd"
+    },
+    {
+      "id": "disputed-root-shared-254-bits",
+      "label": "0x0404",
+      "input": {
+        "leaves": [
+          {
+            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "key": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1c",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ]
+      },
+      "bytes": "0x0404bf2c14f1c3dd89c287f5cb33483e0fbc891ad910ec4e1dcefbbe619c564efb4c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x14e4bcc7a92dcd5420b1e0d5473557db31b77382b5d2437e0d59e43578cb10b4"
+    },
+    {
+      "id": "deposits-root-empty",
+      "label": "0x040a",
+      "input": {
+        "leaves": []
+      },
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "deposits-root-1",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "1",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          }
+        ]
+      },
+      "bytes": "0x040ac5744956f0b8994458b5c4bf2dd4e2e55d8d65dff111302d6e1b1930cd526ad2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x73792231e673f6a5650738b85afccbbd6a97a251c9092b6a57bf6c0ef5e6813c"
+    },
+    {
+      "id": "deposits-root-5",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "1",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "depositNumber": "2",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          },
+          {
+            "depositNumber": "3",
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303"
+          },
+          {
+            "depositNumber": "4",
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404"
+          },
+          {
+            "depositNumber": "5",
+            "leaf": "0x0505050505050505050505050505050505050505050505050505050505050505"
+          }
+        ]
+      },
+      "bytes": "0x040a1a0ebbabf6de9d4f3801986e39385035107f11f7e3f9c73252033e1fe06b6e55000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xf0e2ddbbef6cd35aaba2dbf57e59bdcfe1cd34d7d6669ca3fd1b9bede5fd4072"
+    },
+    {
+      "id": "deposits-path-last",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "1",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "depositNumber": "4294967294",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          },
+          {
+            "depositNumber": "4294967295",
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303"
+          }
+        ],
+        "pathOf": {
+          "depositNumber": "4294967295"
+        }
+      },
+      "bytes": "0x040ac5744956f0b8994458b5c4bf2dd4e2e55d8d65dff111302d6e1b1930cd526ad200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000603ca53fe1c800e8ac72e174a5c689fe9b6b7555db467ee075d1e70c864a0000",
+      "result": "0x8ed902b3f1b4f399ea6fe51e026389f4d7801ffaf3d11cae9e283db275b17996",
+      "path": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000202020202020202020202020202020202020202020202020202020202020202000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c5744956f0b8994458b5c4bf2dd4e2e55d8d65dff111302d6e1b1930cd526ad200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "deposits-path-1",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "1",
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
+          },
+          {
+            "depositNumber": "2",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ],
+        "pathOf": {
+          "depositNumber": "1"
+        }
+      },
+      "bytes": "0x040a49499568b28b763d220fea21d027038fff50a803e13b2a71da114cd99681a3d8000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xb48fbc792073f4b7984bda7fd950f7a8b60fee18a9ffa93974dd9c0af181b6c5",
+      "path": "0x000000000000000000000000000000000000000000000000000000000000000002020202020202020202020202020202020202020202020202020202020202020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "deposits-path-filled",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "454761240",
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "depositNumber": "454761241",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          },
+          {
+            "depositNumber": "454761242",
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303"
+          },
+          {
+            "depositNumber": "454761243",
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "113690308",
+            "level": "1",
+            "node": "0x0505050505050505050505050505050505050505050505050505050505050505"
+          },
+          {
+            "index": "113690309",
+            "level": "1",
+            "node": "0x0606060606060606060606060606060606060606060606060606060606060606"
+          },
+          {
+            "index": "113690311",
+            "level": "1",
+            "node": "0x0808080808080808080808080808080808080808080808080808080808080808"
+          },
+          {
+            "index": "28422576",
+            "level": "2",
+            "node": "0x0909090909090909090909090909090909090909090909090909090909090909"
+          },
+          {
+            "index": "28422578",
+            "level": "2",
+            "node": "0x0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          },
+          {
+            "index": "28422579",
+            "level": "2",
+            "node": "0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          },
+          {
+            "index": "7105645",
+            "level": "3",
+            "node": "0x0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+          },
+          {
+            "index": "7105646",
+            "level": "3",
+            "node": "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+          },
+          {
+            "index": "7105647",
+            "level": "3",
+            "node": "0x1010101010101010101010101010101010101010101010101010101010101010"
+          },
+          {
+            "index": "1776408",
+            "level": "4",
+            "node": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "index": "1776409",
+            "level": "4",
+            "node": "0x1212121212121212121212121212121212121212121212121212121212121212"
+          },
+          {
+            "index": "1776410",
+            "level": "4",
+            "node": "0x1313131313131313131313131313131313131313131313131313131313131313"
+          },
+          {
+            "index": "444100",
+            "level": "5",
+            "node": "0x1515151515151515151515151515151515151515151515151515151515151515"
+          },
+          {
+            "index": "444101",
+            "level": "5",
+            "node": "0x1616161616161616161616161616161616161616161616161616161616161616"
+          },
+          {
+            "index": "444103",
+            "level": "5",
+            "node": "0x1818181818181818181818181818181818181818181818181818181818181818"
+          },
+          {
+            "index": "111024",
+            "level": "6",
+            "node": "0x1919191919191919191919191919191919191919191919191919191919191919"
+          },
+          {
+            "index": "111026",
+            "level": "6",
+            "node": "0x1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b"
+          },
+          {
+            "index": "111027",
+            "level": "6",
+            "node": "0x1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c"
+          },
+          {
+            "index": "27757",
+            "level": "7",
+            "node": "0x1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e"
+          },
+          {
+            "index": "27758",
+            "level": "7",
+            "node": "0x1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"
+          },
+          {
+            "index": "27759",
+            "level": "7",
+            "node": "0x2020202020202020202020202020202020202020202020202020202020202020"
+          },
+          {
+            "index": "6936",
+            "level": "8",
+            "node": "0x2121212121212121212121212121212121212121212121212121212121212121"
+          },
+          {
+            "index": "6937",
+            "level": "8",
+            "node": "0x2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "index": "6938",
+            "level": "8",
+            "node": "0x2323232323232323232323232323232323232323232323232323232323232323"
+          },
+          {
+            "index": "1732",
+            "level": "9",
+            "node": "0x2525252525252525252525252525252525252525252525252525252525252525"
+          },
+          {
+            "index": "1733",
+            "level": "9",
+            "node": "0x2626262626262626262626262626262626262626262626262626262626262626"
+          },
+          {
+            "index": "1735",
+            "level": "9",
+            "node": "0x2828282828282828282828282828282828282828282828282828282828282828"
+          },
+          {
+            "index": "432",
+            "level": "10",
+            "node": "0x2929292929292929292929292929292929292929292929292929292929292929"
+          },
+          {
+            "index": "434",
+            "level": "10",
+            "node": "0x2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b"
+          },
+          {
+            "index": "435",
+            "level": "10",
+            "node": "0x2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c"
+          },
+          {
+            "index": "109",
+            "level": "11",
+            "node": "0x2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e"
+          },
+          {
+            "index": "110",
+            "level": "11",
+            "node": "0x2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f"
+          },
+          {
+            "index": "111",
+            "level": "11",
+            "node": "0x3030303030303030303030303030303030303030303030303030303030303030"
+          },
+          {
+            "index": "24",
+            "level": "12",
+            "node": "0x3131313131313131313131313131313131313131313131313131313131313131"
+          },
+          {
+            "index": "25",
+            "level": "12",
+            "node": "0x3232323232323232323232323232323232323232323232323232323232323232"
+          },
+          {
+            "index": "26",
+            "level": "12",
+            "node": "0x3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "index": "4",
+            "level": "13",
+            "node": "0x3535353535353535353535353535353535353535353535353535353535353535"
+          },
+          {
+            "index": "5",
+            "level": "13",
+            "node": "0x3636363636363636363636363636363636363636363636363636363636363636"
+          },
+          {
+            "index": "7",
+            "level": "13",
+            "node": "0x3838383838383838383838383838383838383838383838383838383838383838"
+          },
+          {
+            "index": "0",
+            "level": "14",
+            "node": "0x3939393939393939393939393939393939393939393939393939393939393939"
+          },
+          {
+            "index": "2",
+            "level": "14",
+            "node": "0x3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b"
+          },
+          {
+            "index": "3",
+            "level": "14",
+            "node": "0x3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c"
+          },
+          {
+            "index": "1",
+            "level": "15",
+            "node": "0x3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e"
+          },
+          {
+            "index": "2",
+            "level": "15",
+            "node": "0x3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f"
+          },
+          {
+            "index": "3",
+            "level": "15",
+            "node": "0x4040404040404040404040404040404040404040404040404040404040404040"
+          }
+        ],
+        "pathOf": {
+          "depositNumber": "454761243"
+        }
+      },
+      "bytes": "0x040a954f9fa8ed63706e434a1792bd11573efbef2691349bf0e865ab8a25cce25b543e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f4040404040404040404040404040404040404040404040404040404040404040",
+      "result": "0x6d86b4a060418a24d41f0ad0125a868dedd9eb0d7f7f7d846c3ab57bdca2dc32",
+      "path": "0x01010101010101010101010101010101010101010101010101010101010101010202020202020202020202020202020202020202020202020202020202020202030303030303030303030303030303030303030303030303030303030303030305050505050505050505050505050505050505050505050505050505050505050606060606060606060606060606060606060606060606060606060606060606080808080808080808080808080808080808080808080808080808080808080809090909090909090909090909090909090909090909090909090909090909090b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f101010101010101010101010101010101010101010101010101010101010101011111111111111111111111111111111111111111111111111111111111111111212121212121212121212121212121212121212121212121212121212121212131313131313131313131313131313131313131313131313131313131313131315151515151515151515151515151515151515151515151515151515151515151616161616161616161616161616161616161616161616161616161616161616181818181818181818181818181818181818181818181818181818181818181819191919191919191919191919191919191919191919191919191919191919191b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f202020202020202020202020202020202020202020202020202020202020202021212121212121212121212121212121212121212121212121212121212121212222222222222222222222222222222222222222222222222222222222222222232323232323232323232323232323232323232323232323232323232323232325252525252525252525252525252525252525252525252525252525252525252626262626262626262626262626262626262626262626262626262626262626282828282828282828282828282828282828282828282828282828282828282829292929292929292929292929292929292929292929292929292929292929292b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f303030303030303030303030303030303030303030303030303030303030303031313131313131313131313131313131313131313131313131313131313131313232323232323232323232323232323232323232323232323232323232323232333333333333333333333333333333333333333333333333333333333333333335353535353535353535353535353535353535353535353535353535353535353636363636363636363636363636363636363636363636363636363636363636383838383838383838383838383838383838383838383838383838383838383839393939393939393939393939393939393939393939393939393939393939393b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f4040404040404040404040404040404040404040404040404040404040404040"
+    },
+    {
+      "id": "deposits-number-0",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "0",
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
+          },
+          {
+            "depositNumber": "2",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ],
+        "pathOf": {
+          "depositNumber": "0"
+        }
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "deposits-number-2-32",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "4294967296",
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
+          },
+          {
+            "depositNumber": "2",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ],
+        "pathOf": {
+          "depositNumber": "4294967296"
+        }
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "deposits-number-plus-2-32",
+      "label": "0x040a",
+      "input": {
+        "leaves": [
+          {
+            "depositNumber": "4294967297",
+            "noteLeaf": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+            "position": "4749728539"
+          },
+          {
+            "depositNumber": "2",
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ],
+        "pathOf": {
+          "depositNumber": "4294967297"
+        }
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "lines-root-empty",
+      "label": "0x0406",
+      "input": {
+        "leaves": []
+      },
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "lines-root-1",
+      "label": "0x0406",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          }
+        ]
+      },
+      "bytes": "0x040630da76199bf3f055dcf798af9c9af097ff7e526f80c55647d3f1d2841f631d20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x3dcfeb7cb5e8ba422387f9cb0023f784fc4577fc5f3ad5b5d2f033a4249ab38c"
+    },
+    {
+      "id": "lines-root-5",
+      "label": "0x0406",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "2"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "3"
+          },
+          {
+            "leaf": "0x0505050505050505050505050505050505050505050505050505050505050505",
+            "position": "4"
+          }
+        ]
+      },
+      "bytes": "0x040672720538e809525c08f67d97ff9e02c8f97e2cf90eecb73cb449d756e95141f6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x3a2db61b8b30dffb69ab1e6db3d1cab15c4c4e362cd01329fcb2485aeca764f6"
+    },
+    {
+      "id": "lines-path-last",
+      "label": "0x0406",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "0"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "4194302"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "4194303"
+          }
+        ],
+        "pathOf": {
+          "position": "4194303"
+        }
+      },
+      "bytes": "0x040630da76199bf3f055dcf798af9c9af097ff7e526f80c55647d3f1d2841f631d2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b3a2adf97f1ef3e7638b35e9b7c484c07e4b117817ecb161117d208d5d21af2d",
+      "result": "0x51a385201e9fa9a72af68b272237bb1bcd0fc23ec7ca7a58c3dafdfe5078fb74",
+      "path": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020202020202020202020202020202020202020202020202020202020202020200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030da76199bf3f055dcf798af9c9af097ff7e526f80c55647d3f1d2841f631d2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "lines-path-filled",
+      "label": "0x0406",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "1776408"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1776409"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "1776410"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "1776411"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "444100",
+            "level": "1",
+            "node": "0x0505050505050505050505050505050505050505050505050505050505050505"
+          },
+          {
+            "index": "444101",
+            "level": "1",
+            "node": "0x0606060606060606060606060606060606060606060606060606060606060606"
+          },
+          {
+            "index": "444103",
+            "level": "1",
+            "node": "0x0808080808080808080808080808080808080808080808080808080808080808"
+          },
+          {
+            "index": "111024",
+            "level": "2",
+            "node": "0x0909090909090909090909090909090909090909090909090909090909090909"
+          },
+          {
+            "index": "111026",
+            "level": "2",
+            "node": "0x0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          },
+          {
+            "index": "111027",
+            "level": "2",
+            "node": "0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          },
+          {
+            "index": "27757",
+            "level": "3",
+            "node": "0x0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+          },
+          {
+            "index": "27758",
+            "level": "3",
+            "node": "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+          },
+          {
+            "index": "27759",
+            "level": "3",
+            "node": "0x1010101010101010101010101010101010101010101010101010101010101010"
+          },
+          {
+            "index": "6936",
+            "level": "4",
+            "node": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "index": "6937",
+            "level": "4",
+            "node": "0x1212121212121212121212121212121212121212121212121212121212121212"
+          },
+          {
+            "index": "6938",
+            "level": "4",
+            "node": "0x1313131313131313131313131313131313131313131313131313131313131313"
+          },
+          {
+            "index": "1732",
+            "level": "5",
+            "node": "0x1515151515151515151515151515151515151515151515151515151515151515"
+          },
+          {
+            "index": "1733",
+            "level": "5",
+            "node": "0x1616161616161616161616161616161616161616161616161616161616161616"
+          },
+          {
+            "index": "1735",
+            "level": "5",
+            "node": "0x1818181818181818181818181818181818181818181818181818181818181818"
+          },
+          {
+            "index": "432",
+            "level": "6",
+            "node": "0x1919191919191919191919191919191919191919191919191919191919191919"
+          },
+          {
+            "index": "434",
+            "level": "6",
+            "node": "0x1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b"
+          },
+          {
+            "index": "435",
+            "level": "6",
+            "node": "0x1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c"
+          },
+          {
+            "index": "109",
+            "level": "7",
+            "node": "0x1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e"
+          },
+          {
+            "index": "110",
+            "level": "7",
+            "node": "0x1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"
+          },
+          {
+            "index": "111",
+            "level": "7",
+            "node": "0x2020202020202020202020202020202020202020202020202020202020202020"
+          },
+          {
+            "index": "24",
+            "level": "8",
+            "node": "0x2121212121212121212121212121212121212121212121212121212121212121"
+          },
+          {
+            "index": "25",
+            "level": "8",
+            "node": "0x2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "index": "26",
+            "level": "8",
+            "node": "0x2323232323232323232323232323232323232323232323232323232323232323"
+          },
+          {
+            "index": "4",
+            "level": "9",
+            "node": "0x2525252525252525252525252525252525252525252525252525252525252525"
+          },
+          {
+            "index": "5",
+            "level": "9",
+            "node": "0x2626262626262626262626262626262626262626262626262626262626262626"
+          },
+          {
+            "index": "7",
+            "level": "9",
+            "node": "0x2828282828282828282828282828282828282828282828282828282828282828"
+          },
+          {
+            "index": "0",
+            "level": "10",
+            "node": "0x2929292929292929292929292929292929292929292929292929292929292929"
+          },
+          {
+            "index": "2",
+            "level": "10",
+            "node": "0x2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b"
+          },
+          {
+            "index": "3",
+            "level": "10",
+            "node": "0x2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c"
+          }
+        ],
+        "pathOf": {
+          "position": "1776411"
+        }
+      },
+      "bytes": "0x04062929292929292929292929292929292929292929292929292929292929292929cf9045b0dd39bdf5e586ee78d4578767627a56b263cfc87e2f8c75f45fffc3f92b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c",
+      "result": "0x3a6f204bf6d1c5210beedc595a7d0ce5b135399de32d7cdd302fee80bacfbae4",
+      "path": "0x01010101010101010101010101010101010101010101010101010101010101010202020202020202020202020202020202020202020202020202020202020202030303030303030303030303030303030303030303030303030303030303030305050505050505050505050505050505050505050505050505050505050505050606060606060606060606060606060606060606060606060606060606060606080808080808080808080808080808080808080808080808080808080808080809090909090909090909090909090909090909090909090909090909090909090b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f101010101010101010101010101010101010101010101010101010101010101011111111111111111111111111111111111111111111111111111111111111111212121212121212121212121212121212121212121212121212121212121212131313131313131313131313131313131313131313131313131313131313131315151515151515151515151515151515151515151515151515151515151515151616161616161616161616161616161616161616161616161616161616161616181818181818181818181818181818181818181818181818181818181818181819191919191919191919191919191919191919191919191919191919191919191b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f202020202020202020202020202020202020202020202020202020202020202021212121212121212121212121212121212121212121212121212121212121212222222222222222222222222222222222222222222222222222222222222222232323232323232323232323232323232323232323232323232323232323232325252525252525252525252525252525252525252525252525252525252525252626262626262626262626262626262626262626262626262626262626262626282828282828282828282828282828282828282828282828282828282828282829292929292929292929292929292929292929292929292929292929292929292b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c"
+    },
+    {
+      "id": "answers-root-empty",
+      "label": "0x0408",
+      "input": {
+        "leaves": []
+      },
+      "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "answers-root-1",
+      "label": "0x0408",
+      "input": {
+        "leaves": [
+          {
+            "answer": "1",
+            "position": "0",
+            "queue": "1",
+            "requestNumber": "1"
+          }
+        ]
+      },
+      "bytes": "0x0408b81ff2764a1465f083532ed8223d28dc089ac77759163e019a9ee2c72a24b865000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xbdce54cdd707036444d2c437f0c45dc8a2357289a13fbbfa957ad9e56b82c9b9"
+    },
+    {
+      "id": "answers-root-2-reopened-3-normal",
+      "label": "0x0408",
+      "input": {
+        "leaves": [
+          {
+            "answer": "1",
+            "position": "0",
+            "queue": "2",
+            "requestNumber": "3"
+          },
+          {
+            "answer": "2",
+            "position": "1",
+            "queue": "2",
+            "requestNumber": "1"
+          },
+          {
+            "answer": "1",
+            "position": "2",
+            "queue": "1",
+            "requestNumber": "7"
+          },
+          {
+            "answer": "2",
+            "position": "3",
+            "queue": "1",
+            "requestNumber": "8"
+          },
+          {
+            "answer": "1",
+            "position": "4",
+            "queue": "1",
+            "requestNumber": "9"
+          }
+        ]
+      },
+      "bytes": "0x04084a934713e36af8f780f001ca53a705806323b5866c4153ec56970bf4f5c47fe5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x08b833da34b937362493d9fa9310b1b5b34accd0650ea4f512275b09eb8b388a"
+    },
+    {
+      "id": "answers-path-last",
+      "label": "0x0408",
+      "input": {
+        "leaves": [
+          {
+            "answer": "1",
+            "position": "0",
+            "queue": "1",
+            "requestNumber": "1"
+          },
+          {
+            "answer": "1",
+            "position": "4998",
+            "queue": "1",
+            "requestNumber": "4999"
+          },
+          {
+            "answer": "2",
+            "position": "4999",
+            "queue": "1",
+            "requestNumber": "5000"
+          }
+        ],
+        "pathOf": {
+          "position": "4999"
+        }
+      },
+      "bytes": "0x0408b81ff2764a1465f083532ed8223d28dc089ac77759163e019a9ee2c72a24b865341aaf51d8c8a24d7a5e7c36d7046ff1933e747d31aa7fb10ed70eae191843bd00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x58e13cefa1d25ab131f207dcea392e545f641a9f954f17656630a330ad76dbc6",
+      "path": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ee7ba2f403d70a0a17bbc47202c64c4e98b70174dc3ea2c4761142e6149e5847000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b81ff2764a1465f083532ed8223d28dc089ac77759163e019a9ee2c72a24b86500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "answers-path-filled",
+      "label": "0x0408",
+      "input": {
+        "leaves": [
+          {
+            "leaf": "0x0101010101010101010101010101010101010101010101010101010101010101",
+            "position": "1732"
+          },
+          {
+            "leaf": "0x0202020202020202020202020202020202020202020202020202020202020202",
+            "position": "1733"
+          },
+          {
+            "leaf": "0x0303030303030303030303030303030303030303030303030303030303030303",
+            "position": "1734"
+          },
+          {
+            "leaf": "0x0404040404040404040404040404040404040404040404040404040404040404",
+            "position": "1735"
+          }
+        ],
+        "nodes": [
+          {
+            "index": "432",
+            "level": "1",
+            "node": "0x0505050505050505050505050505050505050505050505050505050505050505"
+          },
+          {
+            "index": "434",
+            "level": "1",
+            "node": "0x0707070707070707070707070707070707070707070707070707070707070707"
+          },
+          {
+            "index": "435",
+            "level": "1",
+            "node": "0x0808080808080808080808080808080808080808080808080808080808080808"
+          },
+          {
+            "index": "109",
+            "level": "2",
+            "node": "0x0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+          },
+          {
+            "index": "110",
+            "level": "2",
+            "node": "0x0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          },
+          {
+            "index": "111",
+            "level": "2",
+            "node": "0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+          },
+          {
+            "index": "24",
+            "level": "3",
+            "node": "0x0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"
+          },
+          {
+            "index": "25",
+            "level": "3",
+            "node": "0x0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+          },
+          {
+            "index": "26",
+            "level": "3",
+            "node": "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+          },
+          {
+            "index": "4",
+            "level": "4",
+            "node": "0x1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "index": "5",
+            "level": "4",
+            "node": "0x1212121212121212121212121212121212121212121212121212121212121212"
+          },
+          {
+            "index": "7",
+            "level": "4",
+            "node": "0x1414141414141414141414141414141414141414141414141414141414141414"
+          },
+          {
+            "index": "0",
+            "level": "5",
+            "node": "0x1515151515151515151515151515151515151515151515151515151515151515"
+          },
+          {
+            "index": "2",
+            "level": "5",
+            "node": "0x1717171717171717171717171717171717171717171717171717171717171717"
+          },
+          {
+            "index": "3",
+            "level": "5",
+            "node": "0x1818181818181818181818181818181818181818181818181818181818181818"
+          },
+          {
+            "index": "1",
+            "level": "6",
+            "node": "0x1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+          }
+        ],
+        "pathOf": {
+          "position": "1734"
+        }
+      },
+      "bytes": "0x04082c64e155d6e437a3cb7fc2fcd1c33bf1a2389c07a2ac3d8a492edac3f0dd154b1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x5c1bd73509d47183336097655d0cfa8b76388e58c8c13572c835a278b7c2aabc",
+      "path": "0x0101010101010101010101010101010101010101010101010101010101010101020202020202020202020202020202020202020202020202020202020202020204040404040404040404040404040404040404040404040404040404040404040505050505050505050505050505050505050505050505050505050505050505070707070707070707070707070707070707070707070707070707070707070708080808080808080808080808080808080808080808080808080808080808080a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f1111111111111111111111111111111111111111111111111111111111111111121212121212121212121212121212121212121212121212121212121212121214141414141414141414141414141414141414141414141414141414141414141515151515151515151515151515151515151515151515151515151515151515171717171717171717171717171717171717171717171717171717171717171718181818181818181818181818181818181818181818181818181818181818181a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "one-time-key-32768-0-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32768",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f800000000000000000000000",
+      "result": "0xfa64cf3f550bdaae3d28d7fdf0dfa070230dadb0889199c33920612b437b4507"
+    },
+    {
+      "id": "one-time-key-32768-0-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32768",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80000000000000000000ffff",
+      "result": "0x4640cd692c2cb89762c9d47b4a8774ed634e62280224ea41f3abd0dee3459322"
+    },
+    {
+      "id": "seed-spend-secret-32768-0",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32768",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0902000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80000000000000000000",
+      "result": "0x1ed5e270649d387dff61591ced164dc1872495c25bef5c3712d4175a527d4f97"
+    },
+    {
+      "id": "one-time-key-32768-1-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "1",
+        "generation": "32768",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f800000000000000000010000",
+      "result": "0xf770aff2ab5a190fc79c0b598ff32d5b0ddc5d06500d91277f27e1cc75a8ba2a"
+    },
+    {
+      "id": "one-time-key-32768-1-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "1",
+        "generation": "32768",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80000000000000000001ffff",
+      "result": "0x471bade310be562d279707a6a86cb4fd5391515210d5378524ba4a8325392886"
+    },
+    {
+      "id": "seed-spend-secret-32768-1",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "1",
+        "generation": "32768",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0902000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80000000000000000001",
+      "result": "0x926c531ef8ce3bf189cc481f1ac7b75279156cdb3dd673e7528196c4ed7f3a2d"
+    },
+    {
+      "id": "one-time-key-32769-0-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32769",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f800100000000000000000000",
+      "result": "0x438dbdd88aa2d6d361af174c598dc3cbb27ce1deb93670c6a9ed07dcb7a95a3d"
+    },
+    {
+      "id": "one-time-key-32769-0-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32769",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80010000000000000000ffff",
+      "result": "0x6277bc61f500edc1f8f4d1786930ff4741deeb6f7819b9051ed6923c8c9d55f4"
+    },
+    {
+      "id": "seed-spend-secret-32769-0",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32769",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0902000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80010000000000000000",
+      "result": "0x8b765db365f2bea4cb11845cab8544db0c68bd28be4081fddbf6d567eed8513a"
+    },
+    {
+      "id": "one-time-key-32769-1-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "1",
+        "generation": "32769",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f800100000000000000010000",
+      "result": "0x9bfa1949e620b785aa5c9511e98340cf06e006ff97c2d16905552cbb558f4539"
+    },
+    {
+      "id": "one-time-key-32769-1-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "1",
+        "generation": "32769",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80010000000000000001ffff",
+      "result": "0x75067856c896d03c8dec20064c5858cdc77dbef21effecf7e4b9aece5396ee68"
+    },
+    {
+      "id": "seed-spend-secret-32769-1",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "1",
+        "generation": "32769",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0902000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80010000000000000001",
+      "result": "0xa69521ba4bb7ef868c51ac9e4cd4ee7a529d4b60306b175d5b0d534083a3fb63"
+    },
+    {
+      "id": "one-time-key-32768-2-63-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f800080000000000000000000",
+      "result": "0x1f16bbb0809c3fe2ca16d8b544c3789363694a7a0057df912e053360090ea418"
+    },
+    {
+      "id": "one-time-key-32768-2-63-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80008000000000000000ffff",
+      "result": "0x05bfcd274825021f80da02211b25db4d0a46f9deab08ea50e460f94b1011ff0a"
+    },
+    {
+      "id": "seed-spend-secret-32768-2-63",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0902000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80008000000000000000",
+      "result": "0x88a3e1833178e91d9a63b19490080600fd8c29efd382679b7e7ac9c75869d08b"
+    },
+    {
+      "id": "one-time-key-32769-2-63-0",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32769",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f800180000000000000000000",
+      "result": "0x5db284288624f48d4a9027a6d19d14af84394d1c3dad128d41d1227a5ef072b4"
+    },
+    {
+      "id": "one-time-key-32769-2-63-65535",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32769",
+        "keyIndex": "65535",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80018000000000000000ffff",
+      "result": "0x33e3cec94fb020d5e4f2c911213539a5eb39c0347bb7e6d6ca18228c9bf2c782"
+    },
+    {
+      "id": "seed-spend-secret-32769-2-63",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32769",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0902000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80018000000000000000",
+      "result": "0x68d92e3eeb06a14207a59abef95839ec421a4ec64040eb8faf717be96d9a2131"
+    },
+    {
+      "id": "one-time-key-32768-2-63-258",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "9223372036854775808",
+        "generation": "32768",
+        "keyIndex": "258",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0901000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f800080000000000000000102",
+      "result": "0x1b3ee33811fe6814540b578018aca0a0442d7a4fec21f79bfb5dda6fda271b5a"
+    },
+    {
+      "id": "one-time-key-short",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32768",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "one-time-key-long",
+      "label": "0x0901",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32768",
+        "keyIndex": "0",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "seed-spend-secret-short",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32768",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "seed-spend-secret-long",
+      "label": "0x0902",
+      "input": {
+        "addressNumber": "0",
+        "generation": "32768",
+        "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "payment-values-0001",
+      "label": "0x0903",
+      "input": {
+        "payerSecret": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "bytes": "0x0903000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "result": "0x4d38f0acf29a60ebd421fda66279ee618fba27d3ee8f3bbfb4541b13bd78659573b9",
+      "keyIndex": "19768"
+    },
+    {
+      "id": "payment-values-0002",
+      "label": "0x0903",
+      "input": {
+        "payerSecret": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+      },
+      "bytes": "0x0903202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "result": "0x285d2c19df967da7390d6718994ebc03516a38c39907930cf6f2644e84f3ab1e291f",
+      "keyIndex": "10333"
+    },
+    {
+      "id": "payment-values-short",
+      "label": "0x0903",
+      "input": {
+        "payerSecret": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "payment-values-long",
+      "label": "0x0903",
+      "input": {
+        "payerSecret": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff"
+      },
+      "refused": "length"
+    }
+  ]
+}

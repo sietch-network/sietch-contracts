@@ -116,7 +116,7 @@ state as safe to enter.
 ## Static analysis
 
 CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Aderyn is local only. When a step fails on GitHub, the annotation of the run names it.
-CI then runs `tools/test-ci-real.sh`, which makes four deliberate errors in a temporary copy of the repository and fails unless the real tools stop `tools/ci.sh` at the matching step. Run it locally with `bash tools/test-ci-real.sh`; it needs `forge`, `python3`, `cargo`, `slither` and the submodules.
+CI then runs `tools/test-ci-real.sh`, which makes five deliberate errors in a temporary copy of the repository and fails unless the real tools stop `tools/ci.sh` at the matching step. Run it locally with `bash tools/test-ci-real.sh`; it needs `forge`, `python3`, `cargo`, `slither`, the submodules, and `node` and `npm` for vector program B, in the Node version that `tools/vectors/b/package.json` names. `tools/ci.sh` needs the same, and `npm ci` downloads the program's package.
 
 The workflow log is public, so on GitHub the "Contract build" step shows only its name, and when it fails the annotation names it. Run `forge build --force` locally to read the linter's findings and any compiler error.
 

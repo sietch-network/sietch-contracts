@@ -27,8 +27,9 @@ if [[ "$name ${1:-}" == "forge build" ]]; then
     echo "$BUILD_STDOUT"
     echo "$BUILD_STDERR" >&2
 fi
-# FAIL_TOOL is a tool name, or a name and its first argument to fail that call only.
-if [[ "$name" == "$FAIL_TOOL" || "$name ${1:-}" == "$FAIL_TOOL" ]]; then
+# FAIL_TOOL is a tool name, a name and its first argument, or a whole command line, to
+# fail those calls only.
+if [[ "$name" == "$FAIL_TOOL" || "$name ${1:-}" == "$FAIL_TOOL" || "$name $*" == "$FAIL_TOOL" ]]; then
     exit "$FAIL_STATUS"
 fi
 if [[ "$name" == cargo ]]; then
@@ -42,7 +43,7 @@ if [[ "$name" == cargo ]]; then
 fi
 FAKE
 chmod +x "$work/bin/fake"
-for tool in forge python3 cargo slither; do
+for tool in forge python3 cargo slither node npm; do
     cp "$work/bin/fake" "$work/bin/$tool"
 done
 
@@ -54,8 +55,9 @@ fail() {
 new_case() {
     case_name=$1
     dir=$(mktemp -d "$work/case.XXXXXX")
-    mkdir "$dir/tools" "$dir/tmp"
+    mkdir -p "$dir/tools/vectors/b" "$dir/tmp"
     cp "$repo/tools/ci.sh" "$dir/tools/"
+    : >"$dir/tools/vectors/b/made-up.test.ts"
     cp -R "$repo/src" "$repo/abi" "$dir/"
 }
 
@@ -116,6 +118,10 @@ expect_build_ran() {
     grep -qxF "==> Contract build" "$dir/stdout" || fail "the line '==> Contract build'"
     [[ "$(cat "$dir/build.args" 2>/dev/null)" == "build --force" ]] ||
         fail "one call of 'forge build --force'"
+}
+
+expect_build_not_run() {
+    [[ ! -e "$dir/build.args" ]] || fail "no call of 'forge build' after the failed step"
 }
 
 expect_slither_output_shown() {
@@ -185,6 +191,30 @@ new_case "A later step fails with another status"
 run_ci true python3 3
 expect_status 3
 expect_annotation "Direct withdraw calls"
+
+new_case "The packages of vector program B cannot be installed"
+run_ci true "npm ci --ignore-scripts --prefix tools/vectors/b" 1
+expect_status 1
+expect_annotation "Packages of vector program B"
+expect_build_not_run
+
+new_case "A test of vector program B fails"
+run_ci true "node --test tools/vectors/b/made-up.test.ts" 1
+expect_status 1
+expect_annotation "Test vectors"
+expect_build_not_run
+
+new_case "Vector program B has no test file"
+rm "$dir/tools/vectors/b/made-up.test.ts"
+run_ci true none 0
+expect_status 1
+expect_annotation "Test vectors"
+
+new_case "The vector file differs from the programs"
+run_ci true "python3 -B tools/vectors/compare.py" 1
+expect_status 1
+expect_annotation "Vector file matches both programs"
+expect_build_not_run
 
 new_case "The explicit exit 1"
 rm "$dir/abi/SietchVerifier.abi.json"

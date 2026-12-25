@@ -1,6 +1,6 @@
 # sietch-contracts
 
-Solidity contracts for the Sietch bridge: `SietchBridge` (UUPS proxy), `SietchVerifier`, and deployment scripts.
+Solidity contracts for the Sietch bridge: `SietchBridge` (UUPS proxy), `SietchVerifier`, `SlhDsaVerifier`, and deployment scripts.
 
 ## Build pipeline
 

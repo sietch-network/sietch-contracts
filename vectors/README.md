@@ -6,6 +6,7 @@ Shared test vectors for the interface version `0x0100`.
 | --- | --- |
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
+| `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 

@@ -13,3 +13,8 @@ One line per fact that cost a run.
 - Without `via_ir`, a check of one SLH-DSA-SHA2-128s signature written as plain Solidity cost about 1,040 gas for each of its 2,100 hashes, of which the precompile takes 208; the same hash in an assembly loop costs about 310.
 - `forge test --debug --dump <path>` for a test with one such check wrote 22 GB.
 - A sandbox that refuses to create a `.git` stops `git init` and `git clone`, also under `$TMPDIR`; a bare repository with `core.bare=false` and `core.worktree` set to its own folder works there.
+- The compiler lists an error of an internal library in the ABI of a contract that can revert with it: the ABI of `SlhDsaVerifier` holds `verify` and `Sha256PrecompileFailed`.
+- The `id` in an artifact under `out/` is another number after `forge test --match-contract`, which compiles fewer files, than after `forge build --force`.
+- `openssl pkeyutl -sign` with an SLH-DSA key reads the message from a file only; from standard input OpenSSL 4.1.1 stops with "unable to determine size of file".
+- With `HOME` under `$TMPDIR`, `tools/ci.sh` stops at "sietch-abi tests" because rustup finds no toolchain; with `RUSTUP_HOME` set to the real `~/.rustup` it passes.
+- Forge 1.8.6-dev writes remappings with the absolute path of the checkout into a contract's metadata, so its code hash differs from one folder to the next; v1.10.0 writes relative ones and gives one hash.

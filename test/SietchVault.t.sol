@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity ^0.8.28;
+
+import {Test} from "forge-std/Test.sol";
+
+import {SietchVault} from "../src/SietchVault.sol";
+import {SlhDsaVerifier} from "../src/SlhDsaVerifier.sol";
+import {ISanctionsList} from "../src/interfaces/ISanctionsList.sol";
+import {PinnedCode} from "../src/lib/PinnedCode.sol";
+import {MockUSDT} from "../src/mocks/MockUSDT.sol";
+import {FeePotStandIn} from "./utils/FeePotStandIn.sol";
+import {RootContractStandIn} from "./utils/RootContractStandIn.sol";
+import {SanctionsListStandIn} from "./utils/SanctionsListStandIn.sol";
+import {SietchVaultHarness} from "./utils/SietchVaultHarness.sol";
+
+/// The frame of the vault (SIE-407): what is fixed at deployment and what its views show.
+/// The amounts of the token vault are those of a USDT vault with a cap of $1M.
+contract SietchVaultTest is Test {
+    // Test networks use generations from 0x8000 up (ADR-101 section 0).
+    uint16 internal constant GENERATION = 0x8001;
+
+    uint64 internal constant USDT_ASSET = 2;
+    uint96 internal constant USDT_CAP = 1_000_000_000_000;
+    uint96 internal constant USDT_LARGEST_QUICK_PAYMENT = 2_500_000_000;
+    uint96 internal constant USDT_LARGEST_SMALL_REQUEST = 1_000_000_000;
+    // SIE-407: a cap of 1,000,000,000,000 units gives a minimum of 10,000,000.
+    uint96 internal constant USDT_MINIMUM = 10_000_000;
+
+    uint64 internal constant ETH_ASSET = 1;
+    uint96 internal constant ETH_CAP = 400 ether;
+    uint96 internal constant ETH_LARGEST_QUICK_PAYMENT = 1 ether;
+    uint96 internal constant ETH_LARGEST_SMALL_REQUEST = 0.4 ether;
+
+    // Wei for one credit, inside the bounds of SIE-258 rule 12.
+    uint96 internal constant CREDIT_PRICE = 4_000_000_000_000;
+
+    // The selector of no function of the vault.
+    bytes internal constant UNKNOWN_CALL = hex"deadbeef";
+
+    SlhDsaVerifier internal verifier;
+    RootContractStandIn internal root;
+    SanctionsListStandIn internal list;
+    FeePotStandIn internal pot;
+    MockUSDT internal usdt;
+
+    function setUp() public {
+        verifier = new SlhDsaVerifier();
+        root = new RootContractStandIn();
+        list = new SanctionsListStandIn();
+        pot = new FeePotStandIn();
+        usdt = new MockUSDT();
+        root.setCreditPrice(CREDIT_PRICE);
+    }
+
+    function test_a_token_vault_shows_the_asset_list_contract_and_fee_pot_of_its_deployment()
+        public
+    {
+        SietchVault vault = new SietchVault(tokenVaultSetup());
+
+        assertEq(vault.asset(), USDT_ASSET);
+        assertEq(vault.listContract(), address(list));
+        assertEq(vault.feePot(), address(pot));
+    }
+
+    function test_an_eth_vault_shows_the_asset_list_contract_and_fee_pot_of_its_deployment()
+        public
+    {
+        SietchVault vault = new SietchVault(ethVaultSetup());
+
+        assertEq(vault.asset(), ETH_ASSET);
+        assertEq(vault.listContract(), address(list));
+        assertEq(vault.feePot(), address(pot));
+    }
+
+    function test_a_token_vault_keeps_its_generation_token_root_contract_and_verifier() public {
+        SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
+
+        assertEq(vault.generation(), GENERATION);
+        assertEq(vault.token(), address(usdt));
+        assertEq(vault.rootContract(), address(root));
+        assertEq(vault.slhDsaVerifier(), address(verifier));
+    }
+
+    function test_an_eth_vault_keeps_the_zero_address_as_its_token() public {
+        SietchVaultHarness vault = new SietchVaultHarness(ethVaultSetup());
+
+        assertEq(vault.token(), address(0));
+        assertEq(vault.generation(), GENERATION);
+        assertEq(vault.rootContract(), address(root));
+        assertEq(vault.slhDsaVerifier(), address(verifier));
+    }
+
+    function test_terms_shows_the_deployed_values_a_fee_of_0_and_the_root_contracts_price() public {
+        SietchVault vault = new SietchVault(tokenVaultSetup());
+
+        (
+            uint96 cap,
+            uint96 largestQuickPayment,
+            uint96 largestSmallRequest,
+            uint16 depositFee,
+            uint96 creditPrice,
+            uint96 minimumDeposit
+        ) = vault.terms();
+
+        assertEq(cap, USDT_CAP);
+        assertEq(largestQuickPayment, USDT_LARGEST_QUICK_PAYMENT);
+        assertEq(largestSmallRequest, USDT_LARGEST_SMALL_REQUEST);
+        assertEq(depositFee, 0);
+        assertEq(creditPrice, CREDIT_PRICE);
+        assertEq(minimumDeposit, USDT_MINIMUM);
+    }
+
+    function test_terms_of_an_eth_vault_shows_its_own_values() public {
+        SietchVault vault = new SietchVault(ethVaultSetup());
+
+        (
+            uint96 cap,
+            uint96 largestQuickPayment,
+            uint96 largestSmallRequest,
+            uint16 depositFee,
+            uint96 creditPrice,
+            uint96 minimumDeposit
+        ) = vault.terms();
+
+        assertEq(cap, ETH_CAP);
+        assertEq(largestQuickPayment, ETH_LARGEST_QUICK_PAYMENT);
+        assertEq(largestSmallRequest, ETH_LARGEST_SMALL_REQUEST);
+        assertEq(depositFee, 0);
+        assertEq(creditPrice, CREDIT_PRICE);
+        // 400 ether / 100,000.
+        assertEq(minimumDeposit, 0.004 ether);
+    }
+
+    function test_terms_shows_a_new_credit_price_as_soon_as_the_root_contract_has_it() public {
+        SietchVault vault = new SietchVault(tokenVaultSetup());
+        (,,,, uint96 before,) = vault.terms();
+        assertEq(before, CREDIT_PRICE);
+
+        root.setCreditPrice(5_000_000_000_000);
+
+        (
+            uint96 cap,
+            uint96 largestQuickPayment,
+            uint96 largestSmallRequest,
+            uint16 depositFee,
+            uint96 creditPrice,
+            uint96 minimumDeposit
+        ) = vault.terms();
+        assertEq(creditPrice, 5_000_000_000_000);
+        assertEq(cap, USDT_CAP);
+        assertEq(largestQuickPayment, USDT_LARGEST_QUICK_PAYMENT);
+        assertEq(largestSmallRequest, USDT_LARGEST_SMALL_REQUEST);
+        assertEq(depositFee, 0);
+        assertEq(minimumDeposit, USDT_MINIMUM);
+    }
+
+    function test_terms_shows_the_stored_deposit_fee() public {
+        SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
+
+        vault.setDepositFee(15);
+
+        (
+            uint96 cap,
+            uint96 largestQuickPayment,
+            uint96 largestSmallRequest,
+            uint16 depositFee,
+            uint96 creditPrice,
+            uint96 minimumDeposit
+        ) = vault.terms();
+        assertEq(depositFee, 15);
+        assertEq(cap, USDT_CAP);
+        assertEq(largestQuickPayment, USDT_LARGEST_QUICK_PAYMENT);
+        assertEq(largestSmallRequest, USDT_LARGEST_SMALL_REQUEST);
+        assertEq(creditPrice, CREDIT_PRICE);
+        assertEq(minimumDeposit, USDT_MINIMUM);
+    }
+
+    // The minimum is 1/100,000 of the cap, rounded up to a whole unit (SIE-258 rule 3).
+    // Each expected value is worked out by hand from that rule.
+
+    function test_the_minimum_of_the_two_caps_in_the_issue() public {
+        assertEq(minimumFor(1_000_000_000_000), 10_000_000);
+        assertEq(minimumFor(1_000_000_000_001), 10_000_001);
+    }
+
+    function test_the_minimum_of_a_cap_of_100000_units_is_1_and_of_one_unit_more_is_2() public {
+        assertEq(minimumFor(100_000), 1);
+        assertEq(minimumFor(100_001), 2);
+    }
+
+    function test_the_minimum_of_a_cap_of_1_unit_is_1() public {
+        assertEq(minimumFor(1), 1);
+    }
+
+    function test_the_minimum_of_the_largest_cap_that_12_bytes_hold() public {
+        // 2^96 - 1 = 100,000 x 792,281,625,142,643,375,935,439 + 50,335.
+        assertEq(type(uint96).max, 79_228_162_514_264_337_593_543_950_335);
+        assertEq(minimumFor(type(uint96).max), 792_281_625_142_643_375_935_440);
+    }
+
+    function minimumFor(uint96 cap) internal returns (uint96 minimumDeposit) {
+        SietchVault.Setup memory setup = tokenVaultSetup();
+        setup.cap = cap;
+        SietchVault vault = new SietchVault(setup);
+        uint96 shownCap;
+        (shownCap,,,,, minimumDeposit) = vault.terms();
+        assertEq(shownCap, cap);
+    }
+
+    // Where the verifier has no code or is a delegated account, the address's own code
+    // hash is the expected one: the comparison of hashes alone would accept it, so only
+    // the rule under test can refuse the deployment.
+
+    function test_deployment_fails_if_the_verifier_has_no_code() public {
+        SietchVault.Setup memory setup = tokenVaultSetup();
+        setup.slhDsaVerifier = makeAddr("no code");
+        setup.slhDsaVerifierCodeHash = setup.slhDsaVerifier.codehash;
+
+        vm.expectRevert(abi.encodeWithSelector(PinnedCode.NoCode.selector, setup.slhDsaVerifier));
+        new SietchVault(setup);
+    }
+
+    function test_deployment_fails_if_the_verifier_has_another_code_hash() public {
+        SietchVault.Setup memory setup = tokenVaultSetup();
+        // Code that is deployed, but not the verifier's.
+        setup.slhDsaVerifier = address(usdt);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                PinnedCode.WrongCodeHash.selector,
+                address(usdt),
+                address(usdt).codehash,
+                address(verifier).codehash
+            )
+        );
+        new SietchVault(setup);
+    }
+
+    function test_deployment_fails_if_the_verifier_is_a_normal_account_that_points_to_code()
+        public
+    {
+        // A normal account that signed a real EIP-7702 delegation to the verifier.
+        (address account, uint256 key) = makeAddrAndKey("delegated");
+        vm.signAndAttachDelegation(address(verifier), key);
+        assertEq(account.code, abi.encodePacked(hex"ef0100", address(verifier)));
+        SietchVault.Setup memory setup = tokenVaultSetup();
+        setup.slhDsaVerifier = account;
+        setup.slhDsaVerifierCodeHash = keccak256(account.code);
+
+        vm.expectRevert(abi.encodeWithSelector(PinnedCode.DelegatedAccount.selector, account));
+        new SietchVault(setup);
+    }
+
+    function test_deployment_works_before_the_root_contract_has_code() public {
+        // The root contract is deployed last, at an address that is known before.
+        address future = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
+        assertEq(future.code.length, 0);
+        SietchVault.Setup memory setup = tokenVaultSetup();
+        setup.rootContract = future;
+
+        SietchVaultHarness vault = new SietchVaultHarness(setup);
+
+        assertEq(vault.rootContract(), future);
+        assertEq(vault.asset(), USDT_ASSET);
+        // No price is made up while nobody can be asked for it.
+        vm.expectRevert();
+        vault.terms();
+
+        RootContractStandIn late = new RootContractStandIn();
+        assertEq(address(late), future);
+        late.setCreditPrice(7_000_000_000_000);
+
+        (uint96 cap,,,, uint96 creditPrice,) = vault.terms();
+        assertEq(cap, USDT_CAP);
+        assertEq(creditPrice, 7_000_000_000_000);
+    }
+
+    // ETH comes in only through calls that book it (SIE-258 rule 24), and the frame has
+    // none yet.
+
+    function test_a_token_vault_refuses_1_wei_with_empty_call_data() public {
+        assertRefusesOneWei(address(new SietchVault(tokenVaultSetup())), "");
+    }
+
+    function test_an_eth_vault_refuses_1_wei_with_empty_call_data() public {
+        assertRefusesOneWei(address(new SietchVault(ethVaultSetup())), "");
+    }
+
+    function test_a_token_vault_refuses_1_wei_with_unknown_call_data() public {
+        assertRefusesOneWei(address(new SietchVault(tokenVaultSetup())), UNKNOWN_CALL);
+    }
+
+    function test_an_eth_vault_refuses_1_wei_with_unknown_call_data() public {
+        assertRefusesOneWei(address(new SietchVault(ethVaultSetup())), UNKNOWN_CALL);
+    }
+
+    function test_each_view_of_both_vaults_refuses_1_wei() public {
+        address[2] memory vaults = [
+            address(new SietchVault(tokenVaultSetup())), address(new SietchVault(ethVaultSetup()))
+        ];
+        bytes4[4] memory views = [
+            SietchVault.asset.selector,
+            SietchVault.listContract.selector,
+            SietchVault.feePot.selector,
+            SietchVault.terms.selector
+        ];
+        for (uint256 vault = 0; vault < vaults.length; ++vault) {
+            for (uint256 number = 0; number < views.length; ++number) {
+                bytes memory call = abi.encodePacked(views[number]);
+                (bool answered,) = vaults[vault].call(call);
+                assertTrue(answered);
+
+                assertRefusesOneWei(vaults[vault], call);
+            }
+        }
+    }
+
+    // A list of what is allowed, so that anything added to the ABI fails here: an owner,
+    // an upgrade, a sweep, a call that runs several calls, a way to take ETH.
+    function test_the_abi_is_four_views_the_constructor_and_the_errors_of_the_pinned_code()
+        public
+        view
+    {
+        string memory artifact = vm.readFile("out/SietchVault.sol/SietchVault.json");
+        uint256 functions;
+        uint256 errors;
+        uint256 constructors;
+        uint256 entries;
+        for (; vm.keyExistsJson(artifact, abiPath(entries, "")); ++entries) {
+            string memory kind = vm.parseJsonString(artifact, abiPath(entries, ".type"));
+            if (same(kind, "constructor")) {
+                assertEq(mutability(artifact, entries), "nonpayable");
+                ++constructors;
+            } else if (same(kind, "function")) {
+                string memory name = vm.parseJsonString(artifact, abiPath(entries, ".name"));
+                assertEq(mutability(artifact, entries), "view", name);
+                assertFalse(vm.keyExistsJson(artifact, abiPath(entries, ".inputs[0]")), name);
+                assertEq(outputTypes(artifact, entries), allowedOutputTypes(name), name);
+                ++functions;
+            } else {
+                // Neither an event nor a receive nor a fallback.
+                assertEq(kind, "error");
+                string memory name = vm.parseJsonString(artifact, abiPath(entries, ".name"));
+                assertTrue(
+                    same(name, "NoCode") || same(name, "DelegatedAccount")
+                        || same(name, "WrongCodeHash"),
+                    name
+                );
+                ++errors;
+            }
+        }
+        assertEq(functions, 4);
+        assertEq(errors, 3);
+        assertEq(constructors, 1);
+        assertEq(entries, 8);
+    }
+
+    function test_the_storage_layout_holds_only_the_deposit_fee_in_place_0() public view {
+        string memory artifact = vm.readFile("out/SietchVault.sol/SietchVault.json");
+
+        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].label"), "_depositFee");
+        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].slot"), "0");
+        assertEq(vm.parseJsonUint(artifact, ".storageLayout.storage[0].offset"), 0);
+        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].type"), "t_uint16");
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[1]"));
+    }
+
+    function test_the_deposit_fee_is_read_from_storage_place_0() public {
+        SietchVaultHarness vault = new SietchVaultHarness(tokenVaultSetup());
+        assertEq(vm.load(address(vault), bytes32(0)), bytes32(0));
+
+        vault.setDepositFee(15);
+        assertEq(vm.load(address(vault), bytes32(0)), bytes32(uint256(15)));
+
+        // The largest value that 2 bytes hold fills the last 2 bytes of the place.
+        vault.setDepositFee(type(uint16).max);
+        assertEq(vm.load(address(vault), bytes32(0)), bytes32(uint256(0xffff)));
+    }
+
+    function test_the_selector_of_the_question_is_the_start_of_the_keccak_256_of_its_text()
+        public
+        pure
+    {
+        assertEq(ISanctionsList.isSanctioned.selector, bytes4(keccak256("isSanctioned(address)")));
+        assertEq(ISanctionsList.isSanctioned.selector, bytes4(0xdf592f7d));
+    }
+
+    function assertRefusesOneWei(address vault, bytes memory call) internal {
+        uint256 before = address(this).balance;
+        assertGe(before, 1);
+
+        (bool answered,) = vault.call{value: 1}(call);
+
+        assertFalse(answered);
+        assertEq(vault.balance, 0);
+        assertEq(address(this).balance, before);
+    }
+
+    /// The output types of a function in the ABI, each followed by a semicolon.
+    function outputTypes(string memory artifact, uint256 entry)
+        internal
+        view
+        returns (string memory types)
+    {
+        for (uint256 place = 0;; ++place) {
+            string memory output =
+                string.concat(abiPath(entry, ".outputs["), vm.toString(place), "]");
+            if (!vm.keyExistsJson(artifact, output)) return types;
+            types = string.concat(
+                types, vm.parseJsonString(artifact, string.concat(output, ".type")), ";"
+            );
+        }
+    }
+
+    /// The names and sizes of ADR-101, section 10, "Views". Any other name gives a text
+    /// that no function has.
+    function allowedOutputTypes(string memory name) internal pure returns (string memory) {
+        if (same(name, "asset")) return "uint64;";
+        if (same(name, "listContract")) return "address;";
+        if (same(name, "feePot")) return "address;";
+        if (same(name, "terms")) return "uint96;uint96;uint96;uint16;uint96;uint96;";
+        return "not allowed";
+    }
+
+    function mutability(string memory artifact, uint256 entry)
+        internal
+        pure
+        returns (string memory)
+    {
+        return vm.parseJsonString(artifact, abiPath(entry, ".stateMutability"));
+    }
+
+    function abiPath(uint256 entry, string memory field) internal pure returns (string memory) {
+        return string.concat(".abi[", vm.toString(entry), "]", field);
+    }
+
+    function same(string memory left, string memory right) internal pure returns (bool) {
+        return keccak256(bytes(left)) == keccak256(bytes(right));
+    }
+
+    function tokenVaultSetup() internal view returns (SietchVault.Setup memory) {
+        return SietchVault.Setup({
+            asset: USDT_ASSET,
+            token: address(usdt),
+            generation: GENERATION,
+            cap: USDT_CAP,
+            largestQuickPayment: USDT_LARGEST_QUICK_PAYMENT,
+            largestSmallRequest: USDT_LARGEST_SMALL_REQUEST,
+            rootContract: address(root),
+            feePot: address(pot),
+            listContract: address(list),
+            slhDsaVerifier: address(verifier),
+            slhDsaVerifierCodeHash: address(verifier).codehash
+        });
+    }
+
+    function ethVaultSetup() internal view returns (SietchVault.Setup memory setup) {
+        setup = tokenVaultSetup();
+        setup.asset = ETH_ASSET;
+        setup.token = address(0);
+        setup.cap = ETH_CAP;
+        setup.largestQuickPayment = ETH_LARGEST_QUICK_PAYMENT;
+        setup.largestSmallRequest = ETH_LARGEST_SMALL_REQUEST;
+    }
+}

@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity ^0.8.28;
+
+import {Test} from "forge-std/Test.sol";
+
+import {IRootContract} from "../src/interfaces/IRootContract.sol";
+import {ISanctionsList} from "../src/interfaces/ISanctionsList.sol";
+import {MockUSDT} from "../src/mocks/MockUSDT.sol";
+import {CallbackToken} from "./utils/CallbackToken.sol";
+import {FeeOnTransferToken} from "./utils/FeeOnTransferToken.sol";
+import {FeePotStandIn} from "./utils/FeePotStandIn.sol";
+import {RootContractStandIn} from "./utils/RootContractStandIn.sol";
+import {SanctionsListStandIn} from "./utils/SanctionsListStandIn.sol";
+import {ShrinkingToken} from "./utils/ShrinkingToken.sol";
+
+/// Called by the token that calls back. It counts the calls and can refuse.
+contract CallbackTarget {
+    error NotNow();
+
+    uint256 public calls;
+
+    function ping(uint256 number) external returns (uint256) {
+        ++calls;
+        return number + 1;
+    }
+
+    function refuse() external pure {
+        revert NotNow();
+    }
+}
+
+/// Each stand-in does what its name says, because the tests of the vault rely on it.
+contract StandInsTest is Test {
+    address internal alice = makeAddr("alice");
+    address internal bob = makeAddr("bob");
+
+    function test_the_root_contract_gives_the_answers_a_test_sets() public {
+        RootContractStandIn standIn = new RootContractStandIn();
+        IRootContract root = standIn;
+
+        assertFalse(root.depositsOpen());
+        assertEq(root.creditPrice(), 0);
+        assertEq(root.recordFinishedRoots(), 0);
+        assertEq(root.takeDepositNumber(), 1);
+        assertEq(root.takeDepositNumber(), 2);
+
+        standIn.setDepositsOpen(true);
+        standIn.setCreditPrice(4_000_000_000_000);
+        standIn.setHighestDepositCovered(41);
+        standIn.setNextDepositNumber(4_294_967_295);
+
+        assertTrue(root.depositsOpen());
+        assertEq(root.creditPrice(), 4_000_000_000_000);
+        assertEq(root.recordFinishedRoots(), 41);
+        assertEq(root.takeDepositNumber(), 4_294_967_295);
+    }
+
+    function test_the_root_contract_keeps_the_lock_for_the_one_that_set_it() public {
+        RootContractStandIn root = new RootContractStandIn();
+        assertFalse(root.paymentLocked());
+
+        vm.expectRevert(RootContractStandIn.NotLocked.selector);
+        root.unlockPayments();
+
+        vm.prank(alice);
+        root.lockPayments();
+        assertTrue(root.paymentLocked());
+
+        vm.expectRevert(RootContractStandIn.AlreadyLocked.selector);
+        vm.prank(bob);
+        root.lockPayments();
+
+        vm.expectRevert(RootContractStandIn.NotTheLockHolder.selector);
+        vm.prank(bob);
+        root.unlockPayments();
+
+        vm.prank(alice);
+        root.unlockPayments();
+        assertFalse(root.paymentLocked());
+    }
+
+    function test_the_root_contract_refuses_every_call_when_told_to() public {
+        RootContractStandIn root = new RootContractStandIn();
+        root.setRefuses(true);
+
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.takeDepositNumber();
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.depositsOpen();
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.creditPrice();
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.recordFinishedRoots();
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.paymentLocked();
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.lockPayments();
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.unlockPayments();
+
+        root.setRefuses(false);
+        assertEq(root.takeDepositNumber(), 1);
+    }
+
+    function test_the_list_contract_answers_with_the_number_set_for_an_address() public {
+        SanctionsListStandIn standIn = new SanctionsListStandIn();
+        ISanctionsList list = standIn;
+        assertEq(list.isSanctioned(alice), 0);
+
+        standIn.setAnswer(alice, 1);
+        assertEq(list.isSanctioned(alice), 1);
+        assertEq(list.isSanctioned(bob), 0);
+
+        // An interface that declared a bool would revert here instead of reading 2.
+        standIn.setAnswer(alice, 2);
+        assertEq(list.isSanctioned(alice), 2);
+    }
+
+    function test_the_fee_pot_accepts_ether_until_it_is_told_to_refuse() public {
+        FeePotStandIn pot = new FeePotStandIn();
+
+        (bool accepted,) = address(pot).call{value: 3}("");
+        assertTrue(accepted);
+        assertEq(address(pot).balance, 3);
+
+        pot.setRefuses(true);
+        (accepted,) = address(pot).call{value: 1}("");
+        assertFalse(accepted);
+        assertEq(address(pot).balance, 3);
+
+        pot.setRefuses(false);
+        (accepted,) = address(pot).call{value: 1}("");
+        assertTrue(accepted);
+        assertEq(address(pot).balance, 4);
+    }
+
+    function test_the_normal_token_moves_exactly_the_amount_sent() public {
+        MockUSDT token = new MockUSDT();
+        token.mint(alice, 100);
+
+        vm.prank(alice);
+        token.transfer(bob, 60);
+        assertEq(token.balanceOf(alice), 40);
+        assertEq(token.balanceOf(bob), 60);
+
+        vm.prank(alice);
+        token.approve(address(this), 40);
+        token.transferFrom(alice, bob, 40);
+        assertEq(token.balanceOf(alice), 0);
+        assertEq(token.balanceOf(bob), 100);
+    }
+
+    function test_the_token_with_a_transfer_fee_keeps_one_percent() public {
+        FeeOnTransferToken token = new FeeOnTransferToken();
+        token.mint(alice, 300);
+        assertEq(token.balanceOf(alice), 300);
+
+        vm.prank(alice);
+        token.transfer(bob, 100);
+        assertEq(token.balanceOf(alice), 200);
+        assertEq(token.balanceOf(bob), 99);
+
+        vm.prank(alice);
+        token.approve(address(this), 200);
+        token.transferFrom(alice, bob, 200);
+        assertEq(token.balanceOf(alice), 0);
+        assertEq(token.balanceOf(bob), 99 + 198);
+
+        // The fee is rounded down: of 99 units nothing is kept.
+        vm.prank(bob);
+        token.transfer(alice, 99);
+        assertEq(token.balanceOf(alice), 99);
+    }
+
+    function test_the_shrinking_token_lowers_a_balance_without_a_transfer() public {
+        ShrinkingToken token = new ShrinkingToken();
+        token.mint(alice, 100);
+
+        vm.prank(alice);
+        token.transfer(bob, 100);
+        assertEq(token.balanceOf(bob), 100);
+
+        token.shrink(bob, 30);
+        assertEq(token.balanceOf(bob), 70);
+        assertEq(token.balanceOf(alice), 0);
+    }
+
+    function test_the_calling_token_calls_back_once_during_a_transfer() public {
+        CallbackToken token = new CallbackToken();
+        CallbackTarget target = new CallbackTarget();
+        token.mint(alice, 100);
+        token.setCallback(address(target), abi.encodeCall(CallbackTarget.ping, (7)));
+        assertFalse(token.calledBack());
+
+        vm.prank(alice);
+        token.transfer(bob, 60);
+
+        assertEq(target.calls(), 1);
+        assertTrue(token.calledBack());
+        assertTrue(token.callbackSucceeded());
+        assertEq(abi.decode(token.callbackAnswer(), (uint256)), 8);
+        assertEq(token.balanceOf(bob), 60);
+
+        vm.prank(alice);
+        token.transfer(bob, 40);
+        assertEq(target.calls(), 1);
+        assertEq(token.balanceOf(bob), 100);
+    }
+
+    function test_the_calling_token_keeps_the_refusal_of_its_call_and_still_transfers() public {
+        CallbackToken token = new CallbackToken();
+        CallbackTarget target = new CallbackTarget();
+        token.mint(alice, 100);
+        token.setCallback(address(target), abi.encodeCall(CallbackTarget.refuse, ()));
+
+        vm.prank(alice);
+        token.approve(address(this), 100);
+        token.transferFrom(alice, bob, 100);
+
+        assertTrue(token.calledBack());
+        assertFalse(token.callbackSucceeded());
+        assertEq(token.callbackAnswer(), abi.encodeWithSelector(CallbackTarget.NotNow.selector));
+        assertEq(token.balanceOf(bob), 100);
+    }
+}

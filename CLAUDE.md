@@ -30,11 +30,12 @@ Quality and correctness come first, before speed and before cost. Late is accept
 ## Rules
 
 - Code is what runs. Report a disagreement with an ADR; do not change code to match a document unasked.
-- Do not change a circuit, hash, curve, commitment, nullifier or verifier without an accepted ADR.
-- Do not push, deploy, apply to a cluster, broadcast a transaction, or read a key, `.env` or legal file.
-- Work only on issues in this lane's Linear project.
+- Do not change a circuit, hash, curve, commitment, nullifier or verifier without an accepted ADR. They are in `adr/` of `docs-internal`; when one is missing, stop and say which decision is needed.
+- Do not push or deploy: main is pushed once a change has landed on it. Do not broadcast a transaction, or read a key, `.env` or legal file.
+- Leave nothing uncommitted for somebody to read. Submit the change, or say what stopped you.
+- Work only on issues that carry this lane's label in Linear.
 - Read `LESSONS.md` first. Add one line when a fact cost a run. Facts only, never a rule.
-- A change to this file waits for the operator.
+- A change to this file, or to a critical path, is read by a reviewer before it lands. A test removed or loosened without the issue asking for it is refused.
 - No commit message or file says which tool or model produced it.
 - Say in the change when a storage layout moves.
 - Do not run `make`: the Makefile writes into `../sietch-core`.

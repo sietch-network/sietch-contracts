@@ -1,9 +1,24 @@
 #!/usr/bin/env python3
-"""Works out every known answer and stops with an error if one is wrong."""
+"""Program A of the shared test vectors.
 
+    main.py                     checks the known answers
+    main.py OUTPUT              also works out the cases of vectors/
+    main.py OUTPUT FOLDER       the same, with labels.json and inputs.json of
+                                FOLDER
+
+A wrong known answer or anything it cannot work out stops the run with an
+error, and OUTPUT is not written.
+"""
+
+import json
 import sys
+from pathlib import Path
 
+from cases import Stop, check_labels, work_out
 from keccak import keccak256, shake256
+
+
+VECTORS = Path(__file__).resolve().parents[3] / "vectors"
 
 
 # Expected values, under their list names, from commit
@@ -82,12 +97,48 @@ def known_answers():
         yield f"shakeLongRamps ({length}, {output_length})", actual, expected
 
 
-def main() -> int:
+def _unique(pairs: list) -> dict:
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        names = [name for name, _ in pairs]
+        raise ValueError(f"a key stands twice: {max(names, key=names.count)}")
+    return found
+
+
+def _load(path: Path):
+    try:
+        return json.loads(path.read_bytes(), object_pairs_hook=_unique)
+    except (OSError, ValueError) as error:
+        raise Stop(f"{path.name}: {error}") from None
+
+
+def main(arguments: list[str]) -> int:
     wrong = [name for name, actual, expected in known_answers() if actual != expected]
     for name in wrong:
         print(f"wrong known answer: {name}", file=sys.stderr)
-    return 1 if wrong else 0
+    if wrong:
+        return 1
+    if not arguments:
+        return 0
+    if len(arguments) > 2:
+        print("usage: main.py [OUTPUT [FOLDER]]", file=sys.stderr)
+        return 2
+    folder = Path(arguments[1]) if len(arguments) == 2 else VECTORS
+
+    try:
+        check_labels(_load(folder / "labels.json"))
+        output = work_out(_load(folder / "inputs.json"))
+    except Stop as stop:
+        print(f"stopped: {stop}", file=sys.stderr)
+        return 1
+
+    # Written once, after the last case: a stop leaves no file behind.
+    Path(arguments[0]).write_text(json.dumps(output, indent=2) + "\n")
+    refused = sum("refused" in case for case in output["cases"])
+    total = len(output["cases"])
+    print(f"{total} cases: {total - refused} good, {refused} refused")
+    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

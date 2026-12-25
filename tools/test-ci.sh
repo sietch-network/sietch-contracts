@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Test of the failure annotation, the cleanup and the hiding of Slither's output in
-# tools/ci.sh. It runs a copy of the script against fake tools, so no real tool is
-# started.
+# Test of the failure annotation, the cleanup, the hiding of Slither's output and
+# the arguments Slither gets in tools/ci.sh, and of the Makefile passing the same
+# ones. It runs a copy of the script against fake tools, so no real tool is started.
 # The captured output is never printed: GitHub would read its ::error lines as real.
 set -euo pipefail
 
@@ -16,6 +16,7 @@ cat >"$work/bin/fake" <<'FAKE'
 #!/usr/bin/env bash
 name=$(basename "$0")
 if [[ "$name" == slither ]]; then
+    printf '%s\n' "$@" >>"$SLITHER_ARGS_LOG"
     echo "$SLITHER_STDOUT"
     echo "$SLITHER_STDERR" >&2
 fi
@@ -60,7 +61,7 @@ run_ci() {
             unset GITHUB_ACTIONS
         fi
         export FAIL_TOOL="$2" FAIL_STATUS="$3" EXPORT_LOG="$dir/export.log"
-        export PATH="$work/bin:$PATH" TMPDIR="$dir/tmp"
+        export PATH="$work/bin:$PATH" TMPDIR="$dir/tmp" SLITHER_ARGS_LOG="$dir/slither.args"
         export GITHUB_STEP_SUMMARY="$dir/step-summary"
         bash "$dir/tools/ci.sh"
     ) >"$dir/stdout" 2>"$dir/stderr" || status=$?
@@ -101,6 +102,55 @@ expect_slither_exit_line() {
     grep -qxF "Slither exit code: $1" "$dir/stdout" || fail "the line with Slither's exit code $1"
 }
 
+# Leaves the filter the script passed to Slither in $slither_filter.
+expect_slither_arguments() {
+    local arg args=()
+    [[ -s "$dir/slither.args" ]] || fail "the script to have started Slither"
+    while IFS= read -r arg; do
+        args+=("$arg")
+    done <"$dir/slither.args"
+    [[ ${#args[@]} -eq 4 && ${args[0]} == . && ${args[1]} == --filter-paths && ${args[3]} == --fail-high ]] ||
+        fail "Slither called with '. --filter-paths <filter> --fail-high'"
+    slither_filter=${args[2]}
+}
+
+# Slither searches the filter anywhere in a path, so a bare 'lib' also hid src/lib/.
+# Paths are relative to the root: the folder the checkout sits in must not decide.
+expect_own_sources_checked() {
+    local path sources
+    sources=$(cd "$repo" && find src -name '*.sol')
+    [[ -n "$sources" ]] || fail "Solidity files under src/"
+    while IFS= read -r path; do
+        [[ ! "$path" =~ $slither_filter ]] || fail "the filter not to hide $path"
+    done <<<"$sources"
+}
+
+# The paths come from .gitmodules because a worktree can have the folders empty.
+expect_dependencies_hidden() {
+    local path submodules
+    submodules=$(sed -n 's/^[[:space:]]*path[[:space:]]*=[[:space:]]*//p' "$repo/.gitmodules")
+    [[ -n "$submodules" ]] || fail "submodule paths in .gitmodules"
+    while IFS= read -r path; do
+        [[ "$path/Example.sol" =~ $slither_filter ]] || fail "the filter to hide $path"
+    done <<<"$submodules"
+}
+
+# Reads the Makefile's text: running make would write into ../sietch-core.
+expect_makefile_runs_the_same() {
+    local recipe want
+    want=$(printf '\tslither . --filter-paths "%s" --fail-high' "$slither_filter")
+    recipe=$(awk '/^slither:/ { inside = 1; next } !/^\t/ { inside = 0 } inside' "$repo/Makefile")
+    [[ "$(grep -E $'^\t[@+-]*slither ' <<<"$recipe" || true)" == "$want" ]] ||
+        fail "the Makefile's slither target to run exactly '${want#?}'"
+}
+
+expect_slither_call() {
+    expect_slither_arguments
+    expect_own_sources_checked
+    expect_dependencies_hidden
+    expect_makefile_runs_the_same
+}
+
 new_case "First step fails"
 run_ci true forge 1
 expect_status 1
@@ -135,6 +185,7 @@ run_ci "" slither 255
 expect_status 255
 expect_slither_output_shown
 expect_no_annotation
+expect_slither_call
 
 new_case "Not on GitHub"
 run_ci "" forge 1
@@ -148,5 +199,6 @@ expect_slither_output_hidden
 expect_slither_exit_line 0
 expect_no_annotation
 expect_temp_folder_removed
+expect_slither_call
 
 echo "tools/test-ci.sh: all cases passed"

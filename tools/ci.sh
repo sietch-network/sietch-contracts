@@ -60,8 +60,7 @@ cargo run --quiet --release --locked --manifest-path tools/sietch-abi-cli/Cargo.
 diff -r "$fresh_abi" abi
 
 step "Slither"
-# This pattern also hides src/lib/.
-slither_args=(. --filter-paths "lib|out|cache" --fail-high)
+slither_args=(. --filter-paths "lib/(forge-std|openzeppelin-contracts-upgradeable)" --fail-high)
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     # The log is public, so GitHub gets the exit code and none of the findings.
     status=0

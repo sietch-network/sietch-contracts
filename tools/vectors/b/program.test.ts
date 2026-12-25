@@ -1,0 +1,716 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { after, test, type TestContext } from "node:test";
+import { keccak256, shake256 } from "./hashes.ts";
+import { differenceFrom, labels } from "./labels.ts";
+
+// No assertion here may print bytes or a result that the program worked out: the log of a
+// run is public. Such values are compared with assert.ok and a message that names the case.
+
+type Fields = Record<string, any>;
+type Case = { id: string; label: string; input: Fields; refused?: string; madeFrom?: string };
+type Worked = Case & { bytes?: string; result?: string; keyIndex?: string; path?: string };
+
+const here = import.meta.dirname;
+const vectors = join(here, "../../../vectors");
+const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
+const given: { interfaceVersion: string; cases: Case[] } = JSON.parse(readFileSync(join(vectors, "inputs.json"), "utf8"));
+
+const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
+const fromHex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.slice(2), "hex"));
+const zero = new Uint8Array(32);
+const isZero = (bytes: Uint8Array): boolean => bytes.every((byte) => byte === 0);
+
+// ---- What the test expects, typed from sections 1, 2 and 12 of the interface ADR.
+
+// Bytes with the label, for the labels of this round.
+const lengthOf: Record<string, number> = {
+  "0x0101": 129,
+  "0x0102": 34,
+  "0x0103": 66,
+  "0x0104": 130,
+  "0x0105": 66,
+  "0x0106": 36,
+  "0x0107": 66,
+  "0x0108": 20,
+  "0x0201": 36,
+  "0x0202": 130,
+  "0x0401": 76,
+  "0x0402": 130,
+  "0x0403": 52,
+  "0x0404": 130,
+  "0x0405": 34,
+  "0x0406": 130,
+  "0x0407": 14,
+  "0x0408": 130,
+  "0x0409": 50,
+  "0x040a": 130,
+  "0x0901": 46,
+  "0x0902": 44,
+  "0x0903": 34,
+};
+
+// Field, offset, bytes.
+type Layout = [name: string, offset: number, bytes: number][];
+const node: Layout = [["child0", 2, 32], ["child1", 34, 32], ["child2", 66, 32], ["child3", 98, 32]];
+const layoutOf: Record<string, Layout> = {
+  "0x0101": [
+    ["keyRoot", 2, 32],
+    ["spendSecretHash", 34, 32],
+    ["randomness", 66, 32],
+    ["keyIndex", 98, 2],
+    ["amount", 100, 12],
+    ["asset", 112, 8],
+    ["feeCredits", 120, 8],
+    ["version", 128, 1],
+  ],
+  "0x0102": [["spendSecret", 2, 32]],
+  "0x0103": [["noteHash", 2, 32], ["number", 34, 32]],
+  "0x0104": node,
+  "0x0105": [["oneTimeKey", 2, 32], ["number", 34, 32]],
+  "0x0106": [["marker", 2, 32], ["outputIndex", 34, 2]],
+  "0x0107": [["lowerMarker", 2, 32], ["higherMarker", 34, 32]],
+  "0x0108": [["generation", 2, 2], ["asset", 4, 8], ["depositNumber", 12, 8]],
+  "0x0201": [["generation", 2, 2], ["oneTimeKey", 4, 32]],
+  "0x0202": node,
+  "0x0401": [["marker", 2, 32], ["kind", 34, 2], ["reference", 36, 8], ["lineId", 44, 32]],
+  "0x0402": node,
+  "0x0403": [["lineId", 2, 32], ["restartNumber", 34, 8], ["batchNumber", 42, 8], ["lineIndex", 50, 2]],
+  "0x0404": node,
+  "0x0405": [["lineId", 2, 32]],
+  "0x0406": node,
+  "0x0407": [["requestNumber", 2, 8], ["queue", 10, 2], ["answer", 12, 2]],
+  "0x0408": node,
+  "0x0409": [["depositNumber", 2, 8], ["noteLeaf", 10, 32], ["position", 42, 8]],
+  "0x040a": node,
+  "0x0901": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8], ["keyIndex", 44, 2]],
+  "0x0902": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8]],
+  "0x0903": [["payerSecret", 2, 32]],
+};
+
+// Bytes read from SHAKE256. Every other label of this round is Keccak-256.
+const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
+
+// Number fields with a refusal reason of their own. Any other number must fit its field.
+const numbersWithReason = ["amount", "depositNumber", "position"];
+
+type Tree = { levels: number; place: string; pathBytes?: number; leafLabel?: string };
+const treeOf: Record<string, Tree> = {
+  "0x0104": { levels: 17, place: "position", pathBytes: 1632 },
+  "0x0202": { levels: 8, place: "position", pathBytes: 768 },
+  "0x0402": { levels: 128, place: "key" },
+  "0x0404": { levels: 128, place: "key" },
+  "0x0406": { levels: 11, place: "position", pathBytes: 1056 },
+  "0x0408": { levels: 7, place: "position", pathBytes: 672, leafLabel: "0x0407" },
+  "0x040a": { levels: 16, place: "depositNumber", pathBytes: 1536, leafLabel: "0x0409" },
+};
+
+function expectedBytes(label: string, input: Fields): Uint8Array {
+  const bytes = new Uint8Array(lengthOf[label]);
+  bytes.set(fromHex(label), 0);
+  let values = input;
+  if (label === "0x0107") {
+    const [lowerMarker, higherMarker] = [input.firstMarker, input.secondMarker].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
+    values = { lowerMarker, higherMarker };
+  }
+  for (const [name, offset, width] of layoutOf[label]) {
+    const value: string = values[name];
+    bytes.set(fromHex(value.startsWith("0x") ? value : "0x" + BigInt(value).toString(16).padStart(2 * width, "0")), offset);
+  }
+  return bytes;
+}
+
+const expectedResult = (label: string, bytes: Uint8Array): Uint8Array =>
+  label in shakeOutput ? shake256(bytes, shakeOutput[label]) : keccak256(bytes);
+
+// The tree from the leaves up, one level at a time.
+function expectedTree(label: string, input: Fields): { bytes?: Uint8Array; result: Uint8Array; path?: Uint8Array } {
+  const tree = treeOf[label];
+  let level = new Map<bigint, Uint8Array>();
+  for (const leaf of input.leaves) {
+    const value = leaf.leaf === undefined ? keccak256(expectedBytes(tree.leafLabel!, leaf)) : fromHex(leaf.leaf);
+    level.set(BigInt(leaf[tree.place]), value);
+  }
+  const levels = [level];
+  let bytes: Uint8Array | undefined;
+  for (let l = 1; l <= tree.levels; l++) {
+    const above = new Map<bigint, Uint8Array>();
+    bytes = undefined;
+    for (const parent of new Set([...level.keys()].map((index) => index / 4n))) {
+      const four = [0n, 1n, 2n, 3n].map((child) => level.get(4n * parent + child) ?? zero);
+      if (four.every(isZero)) continue;
+      bytes = Uint8Array.from(Buffer.concat([fromHex(label), ...four]));
+      above.set(parent, keccak256(bytes));
+    }
+    for (const listed of input.nodes ?? []) {
+      if (Number(listed.level) === l) above.set(BigInt(listed.index), fromHex(listed.node));
+    }
+    levels.push(above);
+    level = above;
+  }
+  const result = level.get(0n) ?? zero;
+  if (input.pathOf === undefined) return { bytes, result };
+  const siblings: Uint8Array[] = [];
+  for (let l = 0; l < tree.levels; l++) {
+    const own = BigInt(input.pathOf[tree.place]) / 4n ** BigInt(l);
+    for (const child of [0n, 1n, 2n, 3n]) {
+      const index = own - (own % 4n) + child;
+      if (index !== own) siblings.push(levels[l].get(index) ?? zero);
+    }
+  }
+  return { bytes, result, path: Uint8Array.from(Buffer.concat(siblings)) };
+}
+
+function checkHashed(c: Worked): void {
+  const bytes = expectedBytes(c.label, c.input);
+  const result = expectedResult(c.label, bytes);
+  assert.ok(c.bytes === hex(bytes), `${c.id}: bytes`);
+  assert.ok(c.result === hex(result), `${c.id}: result`);
+  if (c.label === "0x0903") assert.ok(c.keyIndex === String(result[0] * 256 + result[1]), `${c.id}: keyIndex`);
+  assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "result", ...(c.label === "0x0903" ? ["keyIndex"] : [])], c.id);
+}
+
+function checkTree(c: Worked): void {
+  const expected = expectedTree(c.label, c.input);
+  if (expected.path) assert.equal(expected.path.length, treeOf[c.label].pathBytes, `${c.id}: length of the path`);
+  assert.ok(c.bytes === (expected.bytes && hex(expected.bytes)), `${c.id}: bytes`);
+  assert.ok(c.result === hex(expected.result), `${c.id}: result`);
+  assert.ok(c.path === (expected.path && hex(expected.path)), `${c.id}: path`);
+  assert.deepEqual(
+    Object.keys(c),
+    ["id", "label", "input", ...(expected.bytes ? ["bytes"] : []), "result", ...(expected.path ? ["path"] : [])],
+    c.id,
+  );
+}
+
+const check = (c: Worked): void => (c.input.leaves === undefined ? checkHashed(c) : checkTree(c));
+
+function checkRefused(c: Worked, reason: string): void {
+  assert.equal(c.refused, reason, c.id);
+  assert.deepEqual(Object.keys(c), ["id", "label", "input", "refused"], c.id);
+}
+
+// ---- Running the program.
+
+type Ran = { status: number | null; stdout: string; stderr: string; written: string[]; text: string };
+
+function runIn(folder: string, args: string[], program = here): Ran {
+  mkdirSync(join(folder, "written"));
+  const output = join(folder, "written", "output.json");
+  const ran = spawnSync(process.execPath, [join(program, "main.ts"), output, ...args], { encoding: "utf8" });
+  const written = readdirSync(join(folder, "written"));
+  const text = written.length > 0 ? readFileSync(output, "utf8") : "";
+  return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, written, text };
+}
+
+function temporaryFolder(t: TestContext): string {
+  const folder = mkdtempSync(join(tmpdir(), "vectors-b-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
+
+// A run on a folder that holds these two files. A file given as undefined is left out.
+function runWith(t: TestContext, files: { labels?: string; inputs?: string }): Ran {
+  const folder = temporaryFolder(t);
+  if (files.labels !== undefined) writeFileSync(join(folder, "labels.json"), files.labels);
+  if (files.inputs !== undefined) writeFileSync(join(folder, "inputs.json"), files.inputs);
+  return runIn(folder, [folder]);
+}
+
+const runOn = (t: TestContext, cases: unknown, labelsFile = labelsText): Ran =>
+  runWith(t, { labels: labelsFile, inputs: JSON.stringify({ interfaceVersion: "0x0100", cases }) });
+
+const stops = (ran: Ran, message: string): void =>
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [1, `${message}\n`, []]);
+
+function workedOut(t: TestContext, cases: Case[]): Worked[] {
+  const ran = runOn(t, cases);
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [0, "", ["output.json"]]);
+  return JSON.parse(ran.text).cases;
+}
+
+// A case of inputs.json with nothing but its id, label and input.
+function plain(id: string): Case {
+  const found = given.cases.find((c) => c.id === id);
+  assert.ok(found, `${id} is in inputs.json`);
+  return { id, label: found.label, input: structuredClone(found.input) };
+}
+
+function changed(id: string, what: string, change: (c: Case) => void): Case {
+  const c = plain(id);
+  c.id = `${id}, ${what}`;
+  change(c);
+  return c;
+}
+
+const otherLastDigit = (text: string): string => text.slice(0, -1) + (parseInt(text.slice(-1), 16) ^ 1).toString(16);
+const oneMore = (text: string): string => String(BigInt(text) + 1n);
+const bytes32 = (byte: string): string => "0x" + byte.repeat(32);
+const colour = (fields: Fields): void => {
+  fields.colour = "1";
+};
+
+const good = given.cases.filter((c) => c.refused === undefined);
+const firstGood = (label: string, tree: boolean): Case => {
+  const found = good.find((c) => c.label === label && (c.input.leaves !== undefined) === tree && (!tree || c.input.leaves.length > 0));
+  assert.ok(found, `inputs.json has a good ${tree ? "tree" : "case"} of ${label}`);
+  return plain(found.id);
+};
+
+// The run on the repository's own files, with the output path as the only argument.
+const ownFolder = mkdtempSync(join(tmpdir(), "vectors-b-"));
+after(() => rmSync(ownFolder, { recursive: true, force: true }));
+const own = runIn(ownFolder, []);
+const ownCases: Worked[] = own.text === "" ? [] : JSON.parse(own.text).cases;
+
+// ---- The tables.
+
+test("the test's own layouts fill each length of this round and cover every label in inputs.json", () => {
+  assert.deepEqual(Object.keys(layoutOf), Object.keys(lengthOf));
+  for (const [label, layout] of Object.entries(layoutOf)) {
+    let offset = 2;
+    for (const [name, at, width] of layout) {
+      assert.equal(at, offset, `${label}: ${name}`);
+      offset += width;
+    }
+    assert.equal(offset, lengthOf[label], label);
+  }
+  assert.deepEqual([...new Set(given.cases.map((c) => c.label))].sort(), Object.keys(lengthOf).sort());
+  for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
+});
+
+test("the program's table has 72 labels, each once, with the lengths and hash functions typed here", () => {
+  assert.equal(labels.length, 72);
+  assert.equal(new Set(labels.map((label) => label.number)).size, 72);
+  for (const label of labels) {
+    assert.match(label.number, /^0x[0-9a-f]{4}$/);
+    assert.equal(label.hash, /^0x09(0[1-9a-f]|1[0-3])$/.test(label.number) ? "shake256" : "keccak256", label.number);
+    assert.ok(label.length === null || (Number.isInteger(label.length) && label.length > 2), label.number);
+  }
+  for (const [number, length] of Object.entries(lengthOf)) {
+    assert.equal(labels.find((label) => label.number === number)?.length, length, number);
+  }
+});
+
+test("the program's table is the same as labels.json", () => {
+  assert.equal(differenceFrom(JSON.parse(labelsText)), undefined);
+});
+
+for (const [what, change, message] of [
+  ["number", (entry: Fields) => (entry.number = "0xabcd"), (_: string) => "label 0xabcd: not in the program's table"],
+  ["hash function", (entry: Fields) => (entry.hash = entry.hash === "keccak256" ? "shake256" : "keccak256"), (number: string) => `label ${number}: the hash function differs from labels.json`],
+  ["length", (entry: Fields) => (entry.length = entry.length === null ? "66" : oneMore(entry.length)), (number: string) => `label ${number}: the length differs from labels.json`],
+  ["length that is missing", (entry: Fields) => (entry.length = entry.length === null ? "" : null), (number: string) => `label ${number}: the length differs from labels.json`],
+] as [string, (entry: Fields) => void, (number: string) => string][]) {
+  test(`the table is compared with every label of the file: a changed ${what}`, () => {
+    for (let i = 0; i < labels.length; i++) {
+      const file = JSON.parse(labelsText);
+      const number: string = file[i].number;
+      change(file[i]);
+      assert.equal(differenceFrom(file), message(number));
+    }
+  });
+}
+
+test("the table is compared with every label of the file: one removed, one twice", () => {
+  for (let i = 0; i < labels.length; i++) {
+    const file = JSON.parse(labelsText);
+    const [removed] = file.splice(i, 1);
+    assert.equal(differenceFrom(file), `label ${removed.number}: not in labels.json`);
+    assert.equal(differenceFrom([...file, removed, removed]), `label ${removed.number}: twice in labels.json`);
+  }
+});
+
+// ---- The repository's own cases.
+
+test("every case of inputs.json has a result or a refusal, and the program counts them", () => {
+  assert.deepEqual([own.status, own.stderr, own.written], [0, "", ["output.json"]]);
+  assert.equal(ownCases.length, given.cases.length);
+  for (const c of ownCases) assert.ok((c.result === undefined) !== (c.refused === undefined), c.id);
+  const refused = ownCases.filter((c) => c.refused !== undefined).length;
+  assert.equal(own.stdout, `${ownCases.length} cases: ${ownCases.length - refused} good, ${refused} refused\n`);
+});
+
+test("the output has the interface version, the cases in the order of inputs.json, an indent of 2 and a final newline", () => {
+  const output = JSON.parse(own.text);
+  assert.ok(own.text === JSON.stringify(output, null, 2) + "\n", "indent and final newline");
+  assert.deepEqual(Object.keys(output), ["interfaceVersion", "cases"]);
+  assert.equal(output.interfaceVersion, "0x0100");
+  assert.deepEqual(
+    ownCases.map(({ id, label, input }) => ({ id, label, input })),
+    given.cases.map(({ id, label, input }) => ({ id, label, input })),
+  );
+  for (const [i, c] of ownCases.entries()) {
+    assert.deepEqual(Object.keys(c.input), Object.keys(given.cases[i].input), c.id);
+  }
+});
+
+test("the reason found is the one inputs.json expects, and no good case is refused", () => {
+  assert.equal(ownCases.length, given.cases.length);
+  for (const [i, c] of ownCases.entries()) {
+    assert.equal(c.refused, given.cases[i].refused, c.id);
+    if (c.refused !== undefined) checkRefused(c, c.refused);
+  }
+});
+
+test("every good case has the bytes of its layout, the length of its label and the hash of those bytes", () => {
+  const cases = ownCases.filter((c) => c.refused === undefined && c.input.leaves === undefined);
+  assert.equal(cases.length, good.filter((c) => c.input.leaves === undefined).length);
+  for (const c of cases) {
+    checkHashed(c);
+    assert.equal((c.bytes!.length - 2) / 2, lengthOf[c.label], `${c.id}: length`);
+    assert.equal((c.result!.length - 2) / 2, shakeOutput[c.label] ?? 32, `${c.id}: length of the result`);
+  }
+});
+
+test("every good tree has the root of its leaves and nodes, and the path that was asked", () => {
+  const cases = ownCases.filter((c) => c.refused === undefined && c.input.leaves !== undefined);
+  assert.equal(cases.length, good.filter((c) => c.input.leaves !== undefined).length);
+  for (const c of cases) {
+    checkTree(c);
+    if (c.bytes !== undefined) assert.equal((c.bytes.length - 2) / 2, lengthOf[c.label], `${c.id}: length`);
+    assert.equal(c.path !== undefined, c.input.pathOf !== undefined, `${c.id}: path`);
+  }
+});
+
+test("an empty tree of each kind has a root of 32 zero bytes and no bytes that were hashed", (t) => {
+  const empty = Object.keys(treeOf).map((label) => ({ id: `empty ${label}`, label, input: { leaves: [] } }));
+  for (const c of workedOut(t, empty)) {
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "result"], c.id);
+    assert.ok(c.result === bytes32("00"), `${c.id}: result`);
+  }
+});
+
+test("without refused and madeFrom and with other ids the output is the same apart from the ids", (t) => {
+  const neutral = given.cases.map(({ label, input }, i) => ({ id: `case-${i}`, label, input }));
+  const ran = runOn(t, neutral);
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [0, "", ["output.json"]]);
+  const expected = JSON.parse(own.text);
+  for (const [i, c] of expected.cases.entries()) c.id = `case-${i}`;
+  assert.ok(ran.text === JSON.stringify(expected, null, 2) + "\n", "the output differs only in the ids");
+});
+
+test("a refused and a madeFrom that are wrong change nothing in the output", (t) => {
+  const misleading = given.cases.map(({ id, label, input }) => ({ id, label, input, refused: "seats", madeFrom: "note-0001" }));
+  const ran = runOn(t, misleading);
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [0, "", ["output.json"]]);
+  assert.ok(ran.text === own.text, "the output is the same");
+});
+
+// ---- Changed inputs that stay good.
+
+test("one changed byte or number in any field gives other bytes and another result", (t) => {
+  const cases: Case[] = [];
+  for (const label of Object.keys(lengthOf)) {
+    const base = firstGood(label, false);
+    cases.push(base);
+    for (const [name, value] of Object.entries(base.input)) {
+      cases.push(
+        changed(base.id, `${name} changed`, (c) => {
+          c.input[name] = value.startsWith("0x") ? otherLastDigit(value) : oneMore(value);
+        }),
+      );
+    }
+  }
+  const worked = workedOut(t, cases);
+  let base = worked[0];
+  for (const c of worked) {
+    checkHashed(c);
+    if (!c.id.includes(", ")) base = c;
+    else {
+      assert.ok(c.id.startsWith(`${base.id}, `), c.id);
+      assert.ok(c.bytes !== base.bytes && c.result !== base.result, `${c.id}: bytes and result differ`);
+    }
+  }
+});
+
+test("the largest number that fits a field is packed whole", (t) => {
+  const cases: Case[] = [];
+  for (const [label, layout] of Object.entries(layoutOf)) {
+    const base = firstGood(label, false);
+    for (const [name, , width] of layout) {
+      if (base.input[name]?.startsWith("0x") !== false || numbersWithReason.includes(name)) continue;
+      cases.push(changed(base.id, `largest ${name}`, (c) => (c.input[name] = String(2n ** BigInt(8 * width) - 1n))));
+    }
+  }
+  assert.equal(cases.length, 21);
+  for (const c of workedOut(t, cases)) checkHashed(c);
+});
+
+test("one changed leaf or node gives another root, in a tree of each kind", (t) => {
+  const cases: Case[] = [];
+  for (const label of Object.keys(treeOf)) {
+    const base = firstGood(label, true);
+    cases.push(base);
+    cases.push(
+      changed(base.id, "first leaf changed", (c) => {
+        const leaf = c.input.leaves[0];
+        if (leaf.leaf === undefined) leaf.requestNumber = oneMore(leaf.requestNumber);
+        else leaf.leaf = otherLastDigit(leaf.leaf);
+      }),
+    );
+  }
+  for (const id of ["deposits-path-1", "answers-path-last", "notes-path-0"]) {
+    cases.push(plain(id));
+    cases.push(
+      changed(id, "changed", (c) => {
+        if (id === "deposits-path-1") c.input.leaves[0].noteLeaf = otherLastDigit(c.input.leaves[0].noteLeaf);
+        if (id === "answers-path-last") c.input.leaves[2].answer = "1";
+        if (id === "notes-path-0") c.input.nodes[2].node = otherLastDigit(c.input.nodes[2].node);
+      }),
+    );
+  }
+  const worked = workedOut(t, cases);
+  for (let i = 0; i < worked.length; i += 2) {
+    const [base, other] = [worked[i], worked[i + 1]];
+    checkTree(base);
+    checkTree(other);
+    assert.ok(other.bytes !== base.bytes && other.result !== base.result, `${other.id}: bytes and result differ`);
+  }
+});
+
+test("a path that is shown as it is, for its own place, stays good", (t) => {
+  const base = plain("notes-3-leaves-path-0");
+  const [, second, third] = base.input.leaves;
+  const cases = [
+    base,
+    changed(base.id, "shown for its own place", (c) => (c.input.shownFor = { position: "0" })),
+    changed(base.id, "first sibling as it is", (c) => (c.input.changedSibling = { sibling: "0", value: second.leaf })),
+    changed(base.id, "second sibling as it is", (c) => (c.input.changedSibling = { sibling: "1", value: third.leaf })),
+    changed(base.id, "last sibling as it is", (c) => (c.input.changedSibling = { sibling: "50", value: bytes32("00") })),
+  ];
+  const worked = workedOut(t, cases);
+  for (const c of worked) {
+    checkTree(c);
+    assert.ok(c.bytes === worked[0].bytes && c.result === worked[0].result && c.path === worked[0].path, `${c.id}: as without`);
+  }
+});
+
+test("where nothing is hashed the result stands without bytes", (t) => {
+  const listed = bytes32("a5");
+  const [emptyPath, root, oneNode] = workedOut(t, [
+    changed("notes-root-empty", "path of an empty place shown for another", (c) => {
+      c.input.pathOf = { position: "0" };
+      c.input.shownFor = { position: "1" };
+    }),
+    changed("notes-root-empty", "the root is listed", (c) => (c.input.nodes = [{ level: "17", index: "0", node: listed }])),
+    changed("note-node-0001", "four zero children", (c) => {
+      for (const name of Object.keys(c.input)) c.input[name] = bytes32("00");
+    }),
+  ]);
+  assert.deepEqual(Object.keys(emptyPath), ["id", "label", "input", "result", "path"]);
+  assert.ok(emptyPath.result === bytes32("00") && emptyPath.path === "0x" + "00".repeat(1632), emptyPath.id);
+  assert.deepEqual(Object.keys(root), ["id", "label", "input", "result"]);
+  assert.ok(root.result === listed, root.id);
+  assert.deepEqual(Object.keys(oneNode), ["id", "label", "input", "result"]);
+  assert.ok(oneNode.result === bytes32("00"), oneNode.id);
+});
+
+// ---- Refusals that inputs.json has no case for. One changed field each.
+
+const withSibling = (c: Case, sibling: string, value: string): void => {
+  c.input.changedSibling = { sibling, value };
+};
+
+const refusing: [reason: string, c: Case][] = [
+  ["deposit-number", changed("number-deposit-0001", "deposit number 0", (c) => (c.input.depositNumber = "0"))],
+  ["deposit-number", changed("number-deposit-0001", "deposit number 2^32", (c) => (c.input.depositNumber = String(2n ** 32n)))],
+  ["deposit-number", changed("number-deposit-0001", "deposit number 2^64", (c) => (c.input.depositNumber = String(2n ** 64n)))],
+  ["deposit-number", changed("deposit-leaf-0001", "deposit number 2^64", (c) => (c.input.depositNumber = String(2n ** 64n)))],
+  ["position", changed("deposit-leaf-0001", "position 2^64", (c) => (c.input.position = String(2n ** 64n)))],
+  ["amount", changed("note-0001", "amount 2^96 + 1", (c) => (c.input.amount = String(2n ** 96n + 1n)))],
+  ["position", changed("notes-root-1", "leaf at 2^34", (c) => (c.input.leaves[0].position = String(2n ** 34n)))],
+  ["position", changed("keys-root", "leaf at 4^8", (c) => (c.input.leaves[0].position = "65536"))],
+  ["position", changed("keys-path-0", "path of 4^8", (c) => (c.input.pathOf.position = "65536"))],
+  ["position", changed("keys-path-0", "shown for 4^8", (c) => (c.input.shownFor = { position: "65536" }))],
+  ["position", changed("lines-path-last", "path of 4^11", (c) => (c.input.pathOf.position = "4194304"))],
+  ["position", changed("answers-path-last", "path of 4^7", (c) => (c.input.pathOf.position = "16384"))],
+  ["position", changed("deposits-path-1", "note position 2^34 in a leaf", (c) => (c.input.leaves[0].position = String(2n ** 34n)))],
+  ["deposit-number", changed("deposits-root-1", "leaf at 0", (c) => (c.input.leaves[0].depositNumber = "0"))],
+  ["deposit-number", changed("deposits-root-1", "leaf at 2^32", (c) => (c.input.leaves[0].depositNumber = String(2n ** 32n)))],
+  ["deposit-number", changed("deposits-path-1", "shown for 0", (c) => (c.input.shownFor = { depositNumber: "0" }))],
+  ["deposit-number", changed("deposits-path-1", "shown for 2^32", (c) => (c.input.shownFor = { depositNumber: String(2n ** 32n) }))],
+  ["length", changed("notes-root-1", "short leaf", (c) => (c.input.leaves[0].leaf = c.input.leaves[0].leaf.slice(0, -2)))],
+  ["length", changed("notes-root-1", "long leaf", (c) => (c.input.leaves[0].leaf += "00"))],
+  ["length", changed("notes-path-0", "short node", (c) => (c.input.nodes[1].node = c.input.nodes[1].node.slice(0, -2)))],
+  ["length", changed("notes-path-0", "long node", (c) => (c.input.nodes[1].node += "00"))],
+  ["length", changed("spend-labels-root-2", "short key", (c) => (c.input.leaves[1].key = c.input.leaves[1].key.slice(0, -2)))],
+  ["length", changed("disputed-root-2", "long key", (c) => (c.input.leaves[1].key += "00"))],
+  ["length", changed("spend-labels-root-2", "no key bytes", (c) => (c.input.leaves[1].key = "0x"))],
+  ["length", changed("deposits-path-1", "short note leaf in a leaf", (c) => (c.input.leaves[0].noteLeaf = c.input.leaves[0].noteLeaf.slice(0, -2)))],
+  ["length", changed("notes-3-leaves-path-0", "short changed sibling", (c) => withSibling(c, "0", c.input.leaves[1].leaf.slice(0, -2)))],
+  ["length", changed("notes-3-leaves-path-0", "long changed sibling", (c) => withSibling(c, "0", c.input.leaves[1].leaf + "00"))],
+  ["path", changed("notes-3-leaves-path-0", "an empty sibling filled", (c) => withSibling(c, "50", bytes32("ee")))],
+  ["path", changed("notes-3-leaves-path-0", "a filled sibling emptied", (c) => withSibling(c, "1", bytes32("00")))],
+  ["path", changed("notes-3-leaves-path-0", "shown for a place in another branch", (c) => (c.input.shownFor = { position: "4" }))],
+  ...["keys-path-0", "lines-path-last", "answers-path-last", "deposits-path-1"].flatMap((id): [string, Case][] => [
+    ["path", changed(id, "a changed sibling", (c) => withSibling(c, "0", bytes32("ee")))],
+    ["path", changed(id, "shown for another place", (c) => (c.input.shownFor = { [treeOf[c.label].place]: "2" }))],
+  ]),
+];
+
+test("a refusal is found in every field that has one", (t) => {
+  const bases = [...new Set(refusing.map(([, c]) => c.id.split(", ")[0]))].map(plain);
+  const worked = workedOut(t, [...bases, ...refusing.map(([, c]) => c)]);
+  for (const c of worked.slice(0, bases.length)) check(c);
+  for (const [i, [reason]] of refusing.entries()) checkRefused(worked[bases.length + i], reason);
+});
+
+// ---- Stops. The unchanged case goes first, so the stop is at the changed one.
+
+const stopping: [message: string, c: Case][] = [
+  ["unknown label 0xabcd", changed("note-0001", "unknown label", (c) => (c.label = "0xabcd"))],
+  ["unknown label 0X0101", changed("note-0001", "label in capitals", (c) => (c.label = "0X0101"))],
+  ["label 0x0911 is not worked out in this round", changed("seed-spend-secret-32768-0", "label of a later round", (c) => (c.label = "0x0911"))],
+  ["unknown field colour in input", changed("note-0001", "unknown field", (c) => colour(c.input))],
+  ["unknown field colour in input", changed("note-short", "unknown field in a case that would be refused", (c) => colour(c.input))],
+  ["unknown field leaf in input", changed("note-node-0001", "a field of a tree in one node", (c) => (c.input.leaf = bytes32("01")))],
+  ["field keyIndex is missing in input", changed("note-0001", "missing field", (c) => delete c.input.keyIndex)],
+  ["input is not an object", changed("note-0001", "input is a list", (c) => (c.input = []))],
+  ["unknown field colour in input", changed("notes-path-0", "unknown field beside leaves", (c) => colour(c.input))],
+  ["unknown field child0 in input", changed("notes-path-0", "a child beside leaves", (c) => (c.input.child0 = bytes32("01")))],
+  ["unknown field colour in leaves", changed("notes-path-0", "unknown field in leaves", (c) => colour(c.input.leaves[1]))],
+  ["unknown field colour in leaves", changed("notes-position-2-34", "unknown field in leaves of a case that would be refused", (c) => colour(c.input.leaves[1]))],
+  ["unknown field colour in leaves", changed("deposits-path-1", "unknown field in the fields of a leaf", (c) => colour(c.input.leaves[0]))],
+  ["unknown field colour in leaves", changed("answers-path-last", "unknown field in the fields of a leaf", (c) => colour(c.input.leaves[0]))],
+  ["unknown field noteLeaf in leaves", changed("notes-path-0", "fields of a leaf in a tree that has none", (c) => (c.input.leaves[1] = { position: "1", noteLeaf: bytes32("01") }))],
+  ["field leaf is missing in leaves", changed("notes-path-0", "a leaf without leaf", (c) => delete c.input.leaves[1].leaf)],
+  ["field position is missing in leaves", changed("notes-path-0", "a leaf without place", (c) => delete c.input.leaves[1].position)],
+  ["field position is missing in leaves", changed("answers-path-last", "a leaf of fields without place", (c) => delete c.input.leaves[1].position)],
+  ["field queue is missing in leaves", changed("answers-path-last", "a leaf of fields without one of them", (c) => delete c.input.leaves[1].queue)],
+  ["field depositNumber is missing in leaves", changed("deposits-path-1", "a leaf of fields without place", (c) => delete c.input.leaves[0].depositNumber)],
+  ["unknown field colour in nodes", changed("notes-path-0", "unknown field in nodes", (c) => colour(c.input.nodes[1]))],
+  ["unknown field colour in pathOf", changed("notes-path-0", "unknown field in pathOf", (c) => colour(c.input.pathOf))],
+  ["unknown field depositNumber in pathOf", changed("notes-path-0", "the place of another tree in pathOf", (c) => (c.input.pathOf = { depositNumber: "1" }))],
+  ["unknown field colour in shownFor", changed("notes-path-0", "unknown field in shownFor", (c) => (c.input.shownFor = { position: "0", colour: "1" }))],
+  ["unknown field colour in changedSibling", changed("notes-path-0", "unknown field in changedSibling", (c) => (c.input.changedSibling = { sibling: "0", value: bytes32("00"), colour: "1" }))],
+  ["leaves is not a list", changed("notes-root-1", "leaves is an object", (c) => (c.input.leaves = {}))],
+  ["nodes is not a list", changed("notes-path-0", "nodes is an object", (c) => (c.input.nodes = {}))],
+  ["leaves is not an object", changed("notes-root-1", "a leaf is text", (c) => (c.input.leaves[0] = "1"))],
+  ["pathOf is not an object", changed("notes-path-0", "pathOf is text", (c) => (c.input.pathOf = "0"))],
+  ["a place is twice in leaves", changed("notes-root-4", "one place twice", (c) => (c.input.leaves[3].position = c.input.leaves[0].position))],
+  ["a node in nodes is outside the tree", changed("notes-path-0", "node at level 0", (c) => (c.input.nodes[0].level = "0"))],
+  ["a node in nodes is outside the tree", changed("notes-path-0", "node at level 18", (c) => (c.input.nodes[2] = { level: "18", index: "0", node: bytes32("a3") }))],
+  ["a node in nodes is outside the tree", changed("notes-path-0", "node at index 4 of level 16", (c) => (c.input.nodes[2].index = "4"))],
+  ["a node in nodes covers a leaf or another node", changed("notes-path-0", "node above a leaf", (c) => (c.input.nodes[0].index = "0"))],
+  ["a node in nodes covers a leaf or another node", changed("notes-path-0", "node above a node", (c) => (c.input.nodes[0].index = "32768"))],
+  ["a node in nodes covers a leaf or another node", changed("notes-path-0", "one node twice", (c) => c.input.nodes.push(c.input.nodes[0]))],
+  ["pathOf is under a node in nodes", changed("notes-path-0", "path of a place under a node", (c) => (c.input.pathOf.position = "4"))],
+  ["shownFor has no pathOf", changed("notes-root-1", "shownFor without pathOf", (c) => (c.input.shownFor = { position: "0" }))],
+  ["changedSibling has no pathOf", changed("notes-root-1", "changedSibling without pathOf", (c) => withSibling(c, "0", bytes32("00")))],
+  ["sibling in changedSibling is outside the path", changed("notes-3-leaves-path-0", "sibling 51 of 51", (c) => withSibling(c, "51", bytes32("00")))],
+  ["a path by key is not worked out in this round", changed("spend-labels-root-2", "path by key", (c) => (c.input.pathOf = { key: c.input.leaves[0].key }))],
+  ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "number with a leading zero", (c) => (c.input.keyIndex = "01"))],
+  ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "JSON number", (c) => (c.input.keyIndex = 1))],
+  ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "number below zero", (c) => (c.input.keyIndex = "-1"))],
+  ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "number in hex", (c) => (c.input.keyIndex = "0x01"))],
+  ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "number with a line end", (c) => (c.input.keyIndex = "1\n"))],
+  ["amount in input is not a whole number in decimal text", changed("note-0001", "amount with a leading zero", (c) => (c.input.amount = "01000000"))],
+  ["keyRoot in input is not lower-case hex", changed("note-0001", "hex in capitals", (c) => (c.input.keyRoot = c.input.keyRoot.replace("0a", "0A")))],
+  ["keyRoot in input is not lower-case hex", changed("note-0001", "hex with half a byte", (c) => (c.input.keyRoot = c.input.keyRoot.slice(0, -1)))],
+  ["keyRoot in input is not lower-case hex", changed("note-0001", "hex without 0x", (c) => (c.input.keyRoot = c.input.keyRoot.slice(2)))],
+  ["keyRoot in input is not lower-case hex", changed("note-0001", "null for hex", (c) => (c.input.keyRoot = null))],
+  ["position in leaves is not a whole number in decimal text", changed("notes-root-1", "place with a leading zero", (c) => (c.input.leaves[0].position = "00"))],
+  ["key in leaves is not lower-case hex", changed("spend-labels-root-2", "key in capitals", (c) => (c.input.leaves[0].key = c.input.leaves[0].key.replace("0a", "0A")))],
+  ["leaf in leaves is not lower-case hex", changed("notes-root-1", "leaf with half a byte", (c) => (c.input.leaves[0].leaf = c.input.leaves[0].leaf.slice(0, -1)))],
+  ["level in nodes is not a whole number in decimal text", changed("notes-path-0", "level with a leading zero", (c) => (c.input.nodes[0].level = "01"))],
+  ["index in nodes is not a whole number in decimal text", changed("notes-path-0", "index as a JSON number", (c) => (c.input.nodes[0].index = 1))],
+  ["node in nodes is not lower-case hex", changed("notes-path-0", "node without 0x", (c) => (c.input.nodes[0].node = c.input.nodes[0].node.slice(2)))],
+  ["position in pathOf is not a whole number in decimal text", changed("notes-path-0", "path of a JSON number", (c) => (c.input.pathOf.position = 0))],
+  ["position in shownFor is not a whole number in decimal text", changed("notes-path-0", "shown for a JSON number", (c) => (c.input.shownFor = { position: 0 }))],
+  ["sibling in changedSibling is not a whole number in decimal text", changed("notes-3-leaves-path-0", "sibling with a leading zero", (c) => withSibling(c, "00", bytes32("00")))],
+  ["value in changedSibling is not lower-case hex", changed("notes-3-leaves-path-0", "sibling value in capitals", (c) => withSibling(c, "0", bytes32("EE")))],
+];
+
+for (const [label, layout] of Object.entries(layoutOf)) {
+  const base = firstGood(label, false);
+  for (const [name, , width] of layout) {
+    if (base.input[name]?.startsWith("0x") !== false || numbersWithReason.includes(name)) continue;
+    stopping.push([
+      `${name} in input does not fit ${width} bytes`,
+      changed(base.id, `${name} one above the largest`, (c) => (c.input[name] = String(2n ** BigInt(8 * width)))),
+    ]);
+  }
+}
+stopping.push([
+  "requestNumber in leaves does not fit 8 bytes",
+  changed("answers-path-last", "request number of a leaf one above the largest", (c) => (c.input.leaves[1].requestNumber = String(2n ** 64n))),
+]);
+
+for (const [message, c] of stopping) {
+  test(`the program stops, names the case and writes nothing: ${c.id}`, (t) => {
+    stops(runOn(t, [plain(c.id.split(", ")[0]), c]), `case ${c.id}: ${message}`);
+  });
+}
+
+test("the program stops at a case without an id, at another interface version and at inputs without cases", (t) => {
+  const { id, ...nameless } = plain("note-0001");
+  stops(runOn(t, [plain(id), nameless]), "the case at index 1 has no id");
+  stops(runOn(t, [plain(id), "note-0001"]), "the case at index 1 has no id");
+  for (const inputs of [{ interfaceVersion: "0x0101", cases: [] }, { cases: [] }, null]) {
+    stops(runWith(t, { labels: labelsText, inputs: JSON.stringify(inputs) }), "inputs.json: the interface version is not 0x0100");
+  }
+  stops(runWith(t, { labels: labelsText, inputs: JSON.stringify({ interfaceVersion: "0x0100", cases: {} }) }), "inputs.json: no list of cases");
+});
+
+test("the program stops at a file that is missing or is not JSON", (t) => {
+  const inputs = JSON.stringify({ interfaceVersion: "0x0100", cases: [] });
+  stops(runWith(t, { inputs }), "labels.json: cannot be read as JSON");
+  stops(runWith(t, { labels: labelsText }), "inputs.json: cannot be read as JSON");
+  stops(runWith(t, { labels: labelsText.slice(1), inputs }), "labels.json: cannot be read as JSON");
+  stops(runWith(t, { labels: labelsText, inputs: inputs.slice(1) }), "inputs.json: cannot be read as JSON");
+});
+
+test("the program stops at a third argument", (t) => {
+  const folder = temporaryFolder(t);
+  stops(runIn(folder, [vectors, "more"]), "usage: main.ts [output file [folder with labels.json and inputs.json]]");
+});
+
+// ---- A changed labels.json. The first case would stop the program too, so the stop is before it.
+
+for (const [what, change, message] of [
+  ["number", (file: Fields[]) => (file[4].number = "0x0115"), "label 0x0115: not in the program's table"],
+  ["hash function", (file: Fields[]) => (file[4].hash = "shake256"), "label 0x0105: the hash function differs from labels.json"],
+  ["length", (file: Fields[]) => (file[4].length = "67"), "label 0x0105: the length differs from labels.json"],
+  ["number, of a label of a later round", (file: Fields[]) => (file[71].number = "0xff04"), "label 0xff04: not in the program's table"],
+  ["hash function, of a label of a later round", (file: Fields[]) => (file[40].hash = "shake256"), "label 0x0602: the hash function differs from labels.json"],
+  ["length, of a label of a later round", (file: Fields[]) => (file[40].length = "226"), "label 0x0602: the length differs from labels.json"],
+  ["label removed", (file: Fields[]) => file.splice(4, 1), "label 0x0105: not in labels.json"],
+  ["label added", (file: Fields[]) => file.push({ number: "0xff04", name: "One more", hash: "keccak256", length: "66" }), "label 0xff04: not in the program's table"],
+  ["label added twice", (file: Fields[]) => file.push(file[4]), "label 0x0105: twice in labels.json"],
+] as [string, (file: Fields[]) => void, string][]) {
+  test(`the program stops before the first case and writes nothing: ${what} changed in labels.json`, (t) => {
+    const file = JSON.parse(labelsText);
+    assert.deepEqual([file[4].number, file[40].number, file[71].number], ["0x0105", "0x0602", "0xff03"]);
+    change(file);
+    const first = changed("note-0001", "unknown label", (c) => (c.label = "0xabcd"));
+    stops(runOn(t, [first], JSON.stringify(file)), message);
+  });
+}
+
+test("the program stops at a labels.json that is not a list", (t) => {
+  stops(runOn(t, [], "{}"), "labels.json: not a list of labels");
+});
+
+// ---- A changed known answer.
+
+test("the program stops on a changed known answer before anything is written", (t) => {
+  const copy = temporaryFolder(t);
+  cpSync(here, copy, { recursive: true, filter: (source) => basename(source) !== "node_modules" });
+  symlinkSync(join(here, "node_modules"), join(copy, "node_modules"));
+  // The unchanged copy writes its output, so the failure below is not a missing package or file.
+  const clean = temporaryFolder(t);
+  assert.deepEqual(runIn(clean, [vectors], copy).written, ["output.json"]);
+
+  const file = join(copy, "known-answers.ts");
+  const text = readFileSync(file, "utf8");
+  const head = "7ce759f1ab7f9ce4";
+  assert.equal(text.split(head).length, 2, "the answer's first digits are in the file once");
+  writeFileSync(file, text.replace(head, "8" + head.slice(1)));
+
+  const ran = runIn(temporaryFolder(t), [vectors], copy);
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [1, "known answer wrong: keccak256 ramp 136\n", []]);
+});

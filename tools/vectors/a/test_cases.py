@@ -1,0 +1,938 @@
+"""Tests of the run that works out the cases.
+
+The layouts here are typed from the interface, a second time and on their own.
+A failure names the case or label and prints no worked-out bytes: CI logs are
+public.
+"""
+
+import contextlib
+import copy
+import functools
+import hashlib
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import main
+from keccak import keccak256
+from test_a import FOLDER, copy_folder
+
+
+VECTORS = FOLDER.parents[2] / "vectors"
+ZERO = bytes(32)
+
+NODE_LABELS = (
+    "0x0104", "0x0202", "0x0402", "0x0404", "0x0406", "0x0408", "0x040a",
+)
+ROUND_LABELS = NODE_LABELS + (
+    "0x0101", "0x0102", "0x0103", "0x0105", "0x0106", "0x0107", "0x0108",
+    "0x0201", "0x0401", "0x0403", "0x0405", "0x0407", "0x0409",
+    "0x0901", "0x0902", "0x0903", "0x0911",
+)
+LEVELS = {
+    "0x0104": 17,
+    "0x0202": 8,
+    "0x0402": 128,
+    "0x0404": 128,
+    "0x0406": 11,
+    "0x0408": 7,
+    "0x040a": 16,
+}
+
+
+def h(byte: int) -> str:
+    """32 bytes of one value, in the form of the inputs."""
+    return "0x" + f"{byte:02x}" * 32
+
+
+def raw(text: str) -> bytes:
+    return bytes.fromhex(text[2:])
+
+
+def number(value, width: int) -> bytes:
+    return int(value).to_bytes(width, "big")
+
+
+def read(name: str):
+    return json.loads((VECTORS / name).read_text())
+
+
+def real_cases() -> list[dict]:
+    return read("inputs.json")["cases"]
+
+
+def real_case(case_id: str) -> dict:
+    (found,) = [case for case in real_cases() if case["id"] == case_id]
+    return found
+
+
+def make_case(label: str, fields: dict, case_id: str = "probe") -> dict:
+    return {"id": case_id, "label": label, "input": fields}
+
+
+def run(arguments: list) -> tuple[int, str, str]:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        code = main.main([str(argument) for argument in arguments])
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
+def run_texts(labels: str, inputs: str) -> tuple[int, str, str, str | None]:
+    """Run on a folder with these two files. The last item is the output."""
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = Path(temporary)
+        (folder / "labels.json").write_text(labels)
+        (folder / "inputs.json").write_text(inputs)
+        output = folder / "output.json"
+        code, stdout, stderr = run([output, folder])
+        written = output.read_text() if output.exists() else None
+        left = sorted(path.name for path in folder.iterdir())
+    expected = ["inputs.json", "labels.json"]
+    if written is not None:
+        expected.append("output.json")
+    assert left == expected, left
+    return code, stdout, stderr, written
+
+
+def run_cases(cases: list, labels: list | None = None, version: str = "0x0100"):
+    return run_texts(
+        json.dumps(read("labels.json") if labels is None else labels),
+        json.dumps({"interfaceVersion": version, "cases": cases}),
+    )
+
+
+def work_out(cases: list) -> list[dict]:
+    code, _, stderr, written = run_cases(cases)
+    assert (code, stderr) == (0, ""), stderr
+    return json.loads(written)["cases"]
+
+
+@functools.cache
+def real_run() -> tuple[str, str]:
+    """Standard output and output file of one run on the repository's vectors."""
+    with tempfile.TemporaryDirectory() as temporary:
+        output = Path(temporary) / "output.json"
+        code, stdout, stderr = run([output, VECTORS])
+        assert (code, stderr) == (0, ""), stderr
+        return stdout, output.read_text()
+
+
+def real_output() -> list[dict]:
+    return json.loads(real_run()[1])["cases"]
+
+
+# Layouts, label by label: the fields, and the bytes after the label.
+ONE = h(0x11)
+TWO = h(0x22)
+THREE = h(0x33)
+WIDE = "72623859790382856"  # 0x0102030405060708
+
+LAYOUTS = {
+    "0x0101": (
+        {
+            "keyRoot": ONE,
+            "spendSecretHash": TWO,
+            "randomness": THREE,
+            "keyIndex": "258",
+            "amount": "311917102708983781990730508",
+            "asset": WIDE,
+            "feeCredits": "1230066625199609624",
+            "version": "1",
+        },
+        lambda: (
+            raw(ONE) + raw(TWO) + raw(THREE) + number(258, 2)
+            + number("311917102708983781990730508", 12) + number(WIDE, 8)
+            + number("1230066625199609624", 8) + b"\x01"
+        ),
+    ),
+    "0x0102": ({"spendSecret": ONE}, lambda: raw(ONE)),
+    "0x0103": ({"noteHash": ONE, "number": TWO}, lambda: raw(ONE) + raw(TWO)),
+    "0x0105": ({"oneTimeKey": ONE, "number": TWO}, lambda: raw(ONE) + raw(TWO)),
+    "0x0106": (
+        {"marker": ONE, "outputIndex": "1"},
+        lambda: raw(ONE) + number(1, 2),
+    ),
+    "0x0107": (
+        {"firstMarker": TWO, "secondMarker": ONE},
+        lambda: raw(ONE) + raw(TWO),
+    ),
+    "0x0108": (
+        {"generation": "32769", "asset": WIDE, "depositNumber": "16909060"},
+        lambda: number(32769, 2) + number(WIDE, 8) + number(16909060, 8),
+    ),
+    "0x0201": (
+        {"generation": "32769", "oneTimeKey": ONE},
+        lambda: number(32769, 2) + raw(ONE),
+    ),
+    "0x0401": (
+        {"marker": ONE, "kind": "3", "reference": WIDE, "lineId": TWO},
+        lambda: raw(ONE) + number(3, 2) + number(WIDE, 8) + raw(TWO),
+    ),
+    "0x0403": (
+        {
+            "lineId": ONE,
+            "restartNumber": WIDE,
+            "batchNumber": "1230066625199609624",
+            "lineIndex": "31",
+        },
+        lambda: (
+            raw(ONE) + number(WIDE, 8) + number("1230066625199609624", 8)
+            + number(31, 2)
+        ),
+    ),
+    "0x0405": ({"lineId": ONE}, lambda: raw(ONE)),
+    "0x0407": (
+        {"requestNumber": WIDE, "queue": "2", "answer": "1"},
+        lambda: number(WIDE, 8) + number(2, 2) + number(1, 2),
+    ),
+    "0x0409": (
+        {"depositNumber": "16909060", "noteLeaf": ONE, "position": "4749728539"},
+        lambda: number(16909060, 8) + raw(ONE) + number(4749728539, 8),
+    ),
+    "0x0901": (
+        {"seed": ONE, "generation": "32769", "addressNumber": WIDE,
+         "keyIndex": "258"},
+        lambda: raw(ONE) + number(32769, 2) + number(WIDE, 8) + number(258, 2),
+    ),
+    "0x0902": (
+        {"seed": ONE, "generation": "32769", "addressNumber": WIDE},
+        lambda: raw(ONE) + number(32769, 2) + number(WIDE, 8),
+    ),
+    "0x0903": ({"payerSecret": ONE}, lambda: raw(ONE)),
+    "0x0911": (
+        {"seed": ONE, "generation": "32769", "number": WIDE},
+        lambda: raw(ONE) + number(32769, 2) + number(WIDE, 8),
+    ),
+}
+for node_label in NODE_LABELS:
+    LAYOUTS[node_label] = (
+        {"child0": h(1), "child1": h(2), "child2": h(3), "child3": h(4)},
+        lambda: raw(h(1)) + raw(h(2)) + raw(h(3)) + raw(h(4)),
+    )
+
+SHAKE_OUTPUT = {"0x0901": 32, "0x0902": 32, "0x0903": 34, "0x0911": 32}
+
+
+class Layouts(unittest.TestCase):
+    def test_every_label_of_the_round_has_its_layout_and_hash(self):
+        self.assertEqual(sorted(LAYOUTS), sorted(ROUND_LABELS))
+        cases = [
+            make_case(label, fields, label)
+            for label, (fields, _) in LAYOUTS.items()
+        ]
+
+        for case in work_out(cases):
+            label = case["id"]
+            with self.subTest(label):
+                data = raw(label) + LAYOUTS[label][1]()
+                if label in SHAKE_OUTPUT:
+                    digest = hashlib.shake_256(data).digest(SHAKE_OUTPUT[label])
+                else:
+                    digest = keccak256(data)
+                self.assertTrue(raw(case["bytes"]) == data, f"bytes of {label}")
+                self.assertTrue(raw(case["result"]) == digest, f"hash of {label}")
+
+    def test_the_key_index_of_a_payment_is_the_first_two_bytes(self):
+        (case,) = work_out([make_case("0x0903", {"payerSecret": ONE})])
+
+        expected = str(int.from_bytes(raw(case["result"])[:2], "big"))
+        self.assertTrue(case["keyIndex"] == expected, "0x0903")
+
+    def test_every_fixed_length_is_the_length_of_the_bytes(self):
+        lengths = {
+            entry["number"]: entry["length"] for entry in read("labels.json")
+        }
+        synthetic = work_out([make_case("0x0911", LAYOUTS["0x0911"][0])])
+        covered = set()
+        for case in real_output() + synthetic:
+            if "bytes" not in case:
+                continue
+            covered.add(case["label"])
+            with self.subTest(case["id"]):
+                self.assertEqual(
+                    str(len(raw(case["bytes"]))), lengths[case["label"]]
+                )
+
+        self.assertEqual(sorted(covered), sorted(ROUND_LABELS))
+
+
+def flip(text: str) -> str:
+    """The same hex text with its last byte changed."""
+    return text[:-2] + f"{int(text[-2:], 16) ^ 1:02x}"
+
+
+class OneByteChanged(unittest.TestCase):
+    def assert_changes(self, pairs: dict):
+        cases = []
+        for name, (before, after) in pairs.items():
+            cases.append({**before, "id": f"{name} before"})
+            cases.append({**after, "id": f"{name} after"})
+        output = {case["id"]: case for case in work_out(cases)}
+
+        for name in pairs:
+            with self.subTest(name):
+                before = output[f"{name} before"]
+                after = output[f"{name} after"]
+                self.assertTrue(before["bytes"] != after["bytes"], name)
+                self.assertTrue(before["result"] != after["result"], name)
+
+    def test_in_a_good_case_of_each_label(self):
+        only_numbers = {"0x0108": "depositNumber", "0x0407": "requestNumber"}
+        good = [c for c in real_cases() if "refused" not in c]
+        good.append(make_case("0x0911", LAYOUTS["0x0911"][0]))
+        pairs = {}
+        for case in good:
+            label = case["label"]
+            if label in pairs or "leaves" in case["input"]:
+                continue
+            changed = copy.deepcopy(case)
+            fields = changed["input"]
+            if label in only_numbers:
+                name = only_numbers[label]
+                fields[name] = str(int(fields[name]) + 1)
+            else:
+                name = sorted(k for k in fields if fields[k].startswith("0x"))[0]
+                fields[name] = flip(fields[name])
+            pairs[label] = (case, changed)
+
+        self.assertEqual(sorted(pairs), sorted(ROUND_LABELS))
+        self.assert_changes(pairs)
+
+    def test_in_one_leaf_of_a_tree_of_each_kind(self):
+        pairs = {}
+        for case in real_cases():
+            label = case["label"]
+            leaves = case["input"].get("leaves")
+            if "refused" in case or label in pairs or not leaves:
+                continue
+            changed = copy.deepcopy(case)
+            leaf = changed["input"]["leaves"][0]
+            if "leaf" in leaf:
+                leaf["leaf"] = flip(leaf["leaf"])
+            elif "noteLeaf" in leaf:
+                leaf["noteLeaf"] = flip(leaf["noteLeaf"])
+            else:
+                leaf["requestNumber"] = str(int(leaf["requestNumber"]) + 1)
+            pairs[label] = (case, changed)
+
+        self.assertEqual(sorted(pairs), sorted(NODE_LABELS))
+        self.assert_changes(pairs)
+
+
+def leaf_value(label: str, leaf: dict) -> bytes:
+    if "leaf" in leaf:
+        return raw(leaf["leaf"])
+    if label == "0x040a":
+        fields = (
+            number(leaf["depositNumber"], 8) + raw(leaf["noteLeaf"])
+            + number(leaf["position"], 8)
+        )
+        return keccak256(raw("0x0409") + fields)
+    assert label == "0x0408", label
+    fields = (
+        number(leaf["requestNumber"], 8) + number(leaf["queue"], 2)
+        + number(leaf["answer"], 2)
+    )
+    return keccak256(raw("0x0407") + fields)
+
+
+def place(item: dict) -> int:
+    if "key" in item:
+        return int(item["key"], 16)
+    return int(item.get("depositNumber", item.get("position")))
+
+
+class Reference:
+    """A tree worked out from the top, as the rules describe it."""
+
+    def __init__(self, label: str, fields: dict):
+        self.label = label
+        self.leaves = {
+            place(leaf): leaf_value(label, leaf) for leaf in fields["leaves"]
+        }
+        self.nodes = {
+            (int(n["level"]), int(n["index"])): raw(n["node"])
+            for n in fields.get("nodes", [])
+        }
+
+    def children(self, level: int, index: int) -> list[bytes]:
+        return [self.node(level - 1, 4 * index + child) for child in range(4)]
+
+    def node(self, level: int, index: int) -> bytes:
+        if (level, index) in self.nodes:
+            return self.nodes[level, index]
+        if level == 0:
+            return self.leaves.get(index, ZERO)
+        low, high = index << 2 * level, (index + 1) << 2 * level
+        if not any(low <= p < high for p in self.leaves) and not any(
+            below < level and low <= i << 2 * below < high
+            for below, i in self.nodes
+        ):
+            return ZERO
+        children = self.children(level, index)
+        if all(child == ZERO for child in children):
+            return ZERO
+        return keccak256(raw(self.label) + b"".join(children))
+
+    def path(self, position: int) -> bytes:
+        siblings = []
+        for level in range(LEVELS[self.label]):
+            own = position >> 2 * level
+            first = own - own % 4
+            siblings += [
+                self.node(level, index)
+                for index in range(first, first + 4)
+                if index != own
+            ]
+        return b"".join(siblings)
+
+
+class Trees(unittest.TestCase):
+    def assert_tree(self, case: dict):
+        name, label, fields = case["id"], case["label"], case["input"]
+        tree = Reference(label, fields)
+        root = tree.node(LEVELS[label], 0)
+        self.assertTrue(raw(case["result"]) == root, f"root of {name}")
+        if root == ZERO:
+            self.assertTrue("bytes" not in case, name)
+        else:
+            data = raw(label) + b"".join(tree.children(LEVELS[label], 0))
+            self.assertTrue(raw(case["bytes"]) == data, f"bytes of {name}")
+        if "pathOf" in fields:
+            path = tree.path(place(fields["pathOf"]))
+            self.assertTrue(raw(case["path"]) == path, f"path of {name}")
+        else:
+            self.assertTrue("path" not in case, name)
+
+    def test_every_good_tree_follows_the_rules(self):
+        trees = [
+            case
+            for case in real_output()
+            if "leaves" in case["input"] and "refused" not in case
+        ]
+        self.assertEqual({case["label"] for case in trees}, set(NODE_LABELS))
+        for case in trees:
+            with self.subTest(case["id"]):
+                self.assert_tree(case)
+
+    def test_a_path_has_three_siblings_on_every_level(self):
+        sizes = {
+            "0x0104": 1632,
+            "0x0202": 768,
+            "0x0406": 1056,
+            "0x0408": 672,
+            "0x040a": 1536,
+        }
+        seen = set()
+        for case in real_output():
+            if "path" in case:
+                seen.add(case["label"])
+                with self.subTest(case["id"]):
+                    self.assertEqual(len(raw(case["path"])), sizes[case["label"]])
+
+        self.assertEqual(seen, set(sizes))
+
+    def test_a_tree_of_empty_leaves_hashes_nothing(self):
+        leaf = {"leaf": h(0), "position": "5"}
+        (case,) = work_out([make_case("0x0104", {"leaves": [leaf]})])
+
+        self.assertTrue("bytes" not in case, "0x0104")
+        self.assertTrue(raw(case["result"]) == ZERO, "root")
+
+    def test_leaves_given_by_their_fields(self):
+        note = {"noteHash": ONE, "number": TWO, "position": "1"}
+        key = {"generation": "32768", "oneTimeKey": ONE, "position": "1"}
+        line = {"lineId": ONE, "position": "1"}
+        spend = {
+            "key": ONE, "marker": ONE, "kind": "1", "reference": "0",
+            "lineId": TWO,
+        }
+        disputed = {
+            "key": ONE, "lineId": ONE, "restartNumber": "1",
+            "batchNumber": "2", "lineIndex": "3",
+        }
+        for label, leaf, data in (
+            ("0x0104", note, raw("0x0103") + raw(ONE) + raw(TWO)),
+            ("0x0202", key, raw("0x0201") + number(32768, 2) + raw(ONE)),
+            ("0x0406", line, raw("0x0405") + raw(ONE)),
+            (
+                "0x0402",
+                spend,
+                raw("0x0401") + raw(ONE) + number(1, 2) + number(0, 8) + raw(TWO),
+            ),
+            (
+                "0x0404",
+                disputed,
+                raw("0x0403") + raw(ONE) + number(1, 8) + number(2, 8)
+                + number(3, 2),
+            ),
+        ):
+            with self.subTest(label):
+                name = "key" if "key" in leaf else "position"
+                hashed = {name: leaf[name], "leaf": "0x" + keccak256(data).hex()}
+                by_fields, by_hash = work_out(
+                    [
+                        make_case(label, {"leaves": [leaf]}, "fields"),
+                        make_case(label, {"leaves": [hashed]}, "hash"),
+                    ]
+                )
+                self.assertTrue(by_fields["result"] == by_hash["result"], label)
+
+    def test_a_path_that_still_leads_to_the_root_is_not_refused(self):
+        base = real_case("notes-3-leaves-path-0")["input"]
+        second_leaf = base["leaves"][1]["leaf"]
+        for name, extra in (
+            ("same sibling", {"changedSibling": {"sibling": "0",
+                                                 "value": second_leaf}}),
+            ("same place", {"shownFor": {"position": "0"}}),
+        ):
+            with self.subTest(name):
+                (case,) = work_out([make_case("0x0104", {**base, **extra})])
+                self.assertTrue("refused" not in case, name)
+                self.assert_tree(case)
+
+
+class Refusals(unittest.TestCase):
+    def test_the_reason_found_is_the_one_the_inputs_name(self):
+        expected = {c["id"]: c.get("refused") for c in real_cases()}
+        found = {c["id"]: c.get("refused") for c in real_output()}
+
+        self.assertEqual(found, expected)
+
+    def test_every_case_has_a_result_or_a_refusal_and_all_are_counted(self):
+        output = real_output()
+        for case in output:
+            with self.subTest(case["id"]):
+                self.assertNotEqual("result" in case, "refused" in case)
+        refused = sum("refused" in case for case in real_cases())
+        total = len(real_cases())
+
+        self.assertEqual(len(output), total)
+        self.assertEqual(
+            real_run()[0],
+            f"{total} cases: {total - refused} good, {refused} refused\n",
+        )
+
+    def test_refused_made_from_and_id_are_not_used(self):
+        cases = real_cases()
+        for index, case in enumerate(cases):
+            case.pop("refused", None)
+            case.pop("madeFrom", None)
+            case["id"] = f"case-{index}"
+        expected = real_output()
+        for index, case in enumerate(expected):
+            case["id"] = f"case-{index}"
+
+        self.assertTrue(work_out(cases) == expected, "output differs")
+
+    def assert_refused(self, reason: str, label: str, fields: dict):
+        (case,) = work_out([make_case(label, fields)])
+
+        self.assertEqual(list(case), ["id", "label", "input", "refused"])
+        self.assertEqual(case["refused"], reason)
+
+    def changed(self, label: str, **changes) -> dict:
+        return {**LAYOUTS[label][0], **changes}
+
+    def test_a_note_of_another_version(self):
+        for version in ("0", "2", "256"):
+            with self.subTest(version):
+                fields = self.changed("0x0101", version=version)
+                self.assert_refused("version", "0x0101", fields)
+
+    def test_unknown_codes(self):
+        for label, name, value in (
+            ("0x0401", "kind", "0"),
+            ("0x0401", "kind", "4"),
+            ("0x0401", "kind", "65537"),
+            ("0x0407", "queue", "0"),
+            ("0x0407", "queue", "3"),
+            ("0x0407", "answer", "0"),
+            ("0x0407", "answer", "3"),
+        ):
+            with self.subTest(f"{name} {value}"):
+                fields = self.changed(label, **{name: value})
+                self.assert_refused("unknown-code", label, fields)
+
+    def test_a_position_the_tree_does_not_have(self):
+        for label, levels in LEVELS.items():
+            if label in ("0x0402", "0x0404", "0x040a"):
+                continue
+            with self.subTest(label):
+                leaf = {"leaf": ONE, "position": str(4**levels)}
+                self.assert_refused("position", label, {"leaves": [leaf]})
+                leaf["position"] = str(4**levels - 1)
+                (case,) = work_out([make_case(label, {"leaves": [leaf]})])
+                self.assertTrue("refused" not in case, label)
+
+    def test_a_value_of_the_wrong_length_in_a_tree(self):
+        leaf = {"leaf": ONE, "position": "0"}
+        node = {"level": "1", "index": "1", "node": ONE}
+        short = ONE[:-2]
+        sibling = {"sibling": "0", "value": short}
+        for name, label, fields in (
+            ("leaf", "0x0104", {"leaves": [{**leaf, "leaf": short}]}),
+            ("key", "0x0402", {"leaves": [{"key": short, "leaf": ONE}]}),
+            (
+                "node",
+                "0x0104",
+                {"leaves": [leaf], "nodes": [{**node, "node": short}]},
+            ),
+            (
+                "sibling value",
+                "0x0104",
+                {"leaves": [leaf], "pathOf": {"position": "0"},
+                 "changedSibling": sibling},
+            ),
+        ):
+            with self.subTest(name):
+                self.assert_refused("length", label, fields)
+
+    def test_a_changed_last_sibling(self):
+        fields = dict(real_case("notes-3-leaves-path-0")["input"])
+        fields["changedSibling"] = {"sibling": "50", "value": ONE}
+
+        self.assert_refused("path", "0x0104", fields)
+
+
+class Output(unittest.TestCase):
+    def test_has_the_order_keys_indent_and_final_newline(self):
+        text = real_run()[1]
+        written = json.loads(text)
+        given = real_cases()
+
+        self.assertTrue(text == json.dumps(written, indent=2) + "\n", "layout")
+        self.assertEqual(list(written), ["interfaceVersion", "cases"])
+        self.assertEqual(written["interfaceVersion"], "0x0100")
+        self.assertEqual(
+            [case["id"] for case in written["cases"]],
+            [case["id"] for case in given],
+        )
+        for case, source in zip(written["cases"], given):
+            with self.subTest(case["id"]):
+                if "refused" in source:
+                    rest = ["refused"]
+                elif "leaves" in source["input"]:
+                    rest = ["bytes"] if "bytes" in case else []
+                    rest += ["result"]
+                    rest += ["path"] if "pathOf" in source["input"] else []
+                elif source["label"] == "0x0903":
+                    rest = ["bytes", "result", "keyIndex"]
+                else:
+                    rest = ["bytes", "result"]
+                self.assertEqual(list(case), ["id", "label", "input"] + rest)
+                self.assertEqual(case["label"], source["label"])
+                # Compared as text, so that the order of the keys counts.
+                self.assertEqual(
+                    json.dumps(case["input"]), json.dumps(source["input"])
+                )
+
+
+class Stops(unittest.TestCase):
+    def assert_stops(self, result, named: str):
+        code, stdout, stderr, written = result
+
+        self.assertEqual((code, stdout), (1, ""), stderr)
+        self.assertTrue(written is None, f"written: {named}")
+        self.assertTrue(stderr.startswith(f"stopped: {named}: "), stderr)
+
+    def assert_case_stops(self, label: str, fields):
+        # The good case before it shows that nothing is written early.
+        good = make_case("0x0102", {"spendSecret": ONE}, "good")
+        self.assert_stops(
+            run_cases([good, make_case(label, fields)]), "case probe"
+        )
+
+    def changed(self, label: str, **changes) -> dict:
+        return {**LAYOUTS[label][0], **changes}
+
+    def test_at_a_label_it_does_not_know(self):
+        for label in ("0x9999", "0x040A", "0x0501"):
+            with self.subTest(label):
+                self.assert_case_stops(label, {"spendSecret": ONE})
+
+    def test_at_a_field_name_it_does_not_know(self):
+        extra = self.changed("0x0102", surprise="1")
+        missing = {"noteHash": ONE}
+        for name, label, fields in (
+            ("extra", "0x0102", extra),
+            ("missing", "0x0103", missing),
+            ("leaves of a leaf label", "0x0102", {"leaves": []}),
+            ("no object", "0x0102", []),
+        ):
+            with self.subTest(name):
+                self.assert_case_stops(label, fields)
+
+    def test_at_a_field_name_it_does_not_know_inside_a_tree(self):
+        leaf = {"leaf": ONE, "position": "0"}
+        node = {"level": "1", "index": "1", "node": ONE}
+        at = {"position": "0"}
+        sibling = {"sibling": "0", "value": ONE}
+        good = {
+            "leaves": [leaf],
+            "nodes": [node],
+            "pathOf": at,
+            "shownFor": at,
+            "changedSibling": {"sibling": "0", "value": h(0)},
+        }
+        more = {"surprise": "1"}
+        for name, fields in (
+            ("tree", {**good, **more}),
+            ("leaf", {**good, "leaves": [{**leaf, **more}]}),
+            ("leaf and fields", {**good, "leaves": [{**leaf, "number": ONE}]}),
+            ("node", {**good, "nodes": [{**node, **more}]}),
+            ("pathOf", {**good, "pathOf": {**at, **more}}),
+            ("shownFor", {**good, "shownFor": {**at, **more}}),
+            ("changedSibling", {**good, "changedSibling": {**sibling, **more}}),
+            ("leaves", {**good, "leaves": {}}),
+            ("nodes", {**good, "nodes": {}}),
+        ):
+            with self.subTest(name):
+                self.assert_case_stops("0x0104", fields)
+
+    def test_at_an_unknown_name_before_a_refused_value(self):
+        leaves = [
+            {"leaf": ONE, "position": str(4**17)},
+            {"leaf": ONE, "position": "0", "surprise": "1"},
+        ]
+
+        self.assert_case_stops("0x0104", {"leaves": leaves})
+
+    def test_at_a_number_without_a_reason_to_refuse_it(self):
+        for label, name, value in (
+            ("0x0201", "generation", str(2**16)),
+            ("0x0108", "asset", str(2**64)),
+            ("0x0101", "keyIndex", str(2**16)),
+            ("0x0101", "feeCredits", str(2**64)),
+            ("0x0403", "lineIndex", str(2**16)),
+            ("0x0901", "addressNumber", str(2**64)),
+            ("0x0106", "outputIndex", "2"),
+        ):
+            with self.subTest(f"{label} {name}"):
+                fields = self.changed(label, **{name: value})
+                self.assert_case_stops(label, fields)
+
+    def test_at_text_that_is_not_in_the_form_of_the_inputs(self):
+        for label, name, value in (
+            ("0x0201", "generation", "032768"),
+            ("0x0201", "generation", "-1"),
+            ("0x0201", "generation", " 1"),
+            ("0x0201", "generation", "1_000"),
+            ("0x0201", "generation", "1\n"),
+            ("0x0201", "generation", 32768),
+            ("0x0102", "spendSecret", "11" * 32),
+            ("0x0102", "spendSecret", "0x" + "AA" * 32),
+            ("0x0102", "spendSecret", ONE[:-1]),
+            ("0x0102", "spendSecret", ONE + "\n"),
+            ("0x0102", "spendSecret", None),
+        ):
+            with self.subTest(repr(value)):
+                fields = self.changed(label, **{name: value})
+                self.assert_case_stops(label, fields)
+
+    def test_at_a_tree_that_contradicts_itself(self):
+        leaf = {"leaf": ONE, "position": "0"}
+        node = {"level": "1", "index": "1", "node": ONE}
+        at = {"position": "0"}
+        sibling = {"sibling": "0", "value": ONE}
+        by_fields = {
+            "key": TWO, "marker": ONE, "kind": "1", "reference": "0",
+            "lineId": TWO,
+        }
+        for name, label, fields in (
+            ("two leaves", "0x0104", {"leaves": [leaf, leaf]}),
+            (
+                "node over a leaf",
+                "0x0104",
+                {"leaves": [leaf], "nodes": [{**node, "index": "0"}]},
+            ),
+            (
+                "node over a node",
+                "0x0104",
+                {"leaves": [], "nodes": [node, {**node, "level": "2",
+                                                "index": "0"}]},
+            ),
+            ("two nodes", "0x0104", {"leaves": [], "nodes": [node, node]}),
+            (
+                "node at level 0",
+                "0x0104",
+                {"leaves": [], "nodes": [{**node, "level": "0"}]},
+            ),
+            (
+                "node at the root",
+                "0x0104",
+                {"leaves": [], "nodes": [{**node, "level": "17",
+                                          "index": "0"}]},
+            ),
+            (
+                "node outside the tree",
+                "0x0104",
+                {"leaves": [], "nodes": [{**node, "index": str(4**16)}]},
+            ),
+            (
+                "path under a node",
+                "0x0104",
+                {"leaves": [leaf], "nodes": [node],
+                 "pathOf": {"position": "4"}},
+            ),
+            ("shownFor alone", "0x0104", {"leaves": [leaf], "shownFor": at}),
+            (
+                "changedSibling alone",
+                "0x0104",
+                {"leaves": [leaf], "changedSibling": sibling},
+            ),
+            (
+                "no such sibling",
+                "0x0104",
+                {"leaves": [leaf], "pathOf": at,
+                 "changedSibling": {**sibling, "sibling": "51"}},
+            ),
+            (
+                "path by key",
+                "0x0402",
+                {"leaves": [{"key": ONE, "leaf": ONE}], "pathOf": {"key": ONE}},
+            ),
+            ("key is not the marker", "0x0402", {"leaves": [by_fields]}),
+        ):
+            with self.subTest(name):
+                self.assert_case_stops(label, fields)
+
+    def test_at_a_case_without_a_label(self):
+        self.assert_stops(run_cases([{"id": "probe", "input": {}}]), "case probe")
+
+    def test_at_a_label_that_is_no_text(self):
+        for label in (["0x0104"], 260):
+            with self.subTest(repr(label)):
+                self.assert_case_stops(label, {"leaves": []})
+
+    def test_at_a_key_of_a_case_that_it_does_not_know(self):
+        case = make_case("0x0102", {"spendSecret": ONE})
+
+        self.assert_stops(run_cases([{**case, "surprise": "1"}]), "case probe")
+
+    def test_the_other_keys_of_a_case_change_nothing(self):
+        # A reason that is not the right one, on a good and on a refused case.
+        more = {"refused": "order", "madeFrom": "x", "forbidden": {}}
+        for name, secret in (("good", ONE), ("refused", ONE[:-2])):
+            with self.subTest(name):
+                case = make_case("0x0102", {"spendSecret": secret})
+
+                self.assertTrue(
+                    work_out([{**case, **more}]) == work_out([case]), name
+                )
+
+    def test_at_another_interface_version(self):
+        self.assert_stops(run_cases([], version="0x0101"), "inputs.json")
+
+    def test_at_a_key_that_stands_twice(self):
+        inputs = '{"interfaceVersion": "0x0100", "cases": [], "cases": []}'
+
+        self.assert_stops(
+            run_texts(json.dumps(read("labels.json")), inputs), "inputs.json"
+        )
+
+    def test_at_a_file_that_is_no_json(self):
+        self.assert_stops(run_texts("[", "{}"), "labels.json")
+
+    def assert_labels_stop(self, label: str, change):
+        labels = read("labels.json")
+        change(labels)
+        # A case that would stop too, so that the order of the checks shows.
+        bad = make_case("0x9999", {}, "bad")
+
+        self.assert_stops(run_cases([bad], labels=labels), f"label {label}")
+
+    def entry(self, labels: list, number_: str) -> dict:
+        (found,) = [e for e in labels if e["number"] == number_]
+        return found
+
+    def test_at_a_changed_label_number(self):
+        def change(labels):
+            self.entry(labels, "0x0806")["number"] = "0x0808"
+
+        self.assert_labels_stop("0x0806", change)
+
+    def test_at_a_changed_hash_function(self):
+        def change(labels):
+            self.entry(labels, "0x0901")["hash"] = "keccak256"
+
+        self.assert_labels_stop("0x0901", change)
+
+    def test_at_a_changed_length(self):
+        def change(labels):
+            self.entry(labels, "0x0501")["length"] = "565"
+
+        self.assert_labels_stop("0x0501", change)
+
+    def test_at_a_label_that_was_removed(self):
+        def change(labels):
+            labels.remove(self.entry(labels, "0x0303"))
+
+        self.assert_labels_stop("0x0303", change)
+
+    def test_at_a_label_that_was_added(self):
+        def change(labels):
+            labels.append({**labels[0], "number": "0x0109"})
+
+        self.assert_labels_stop("0x0109", change)
+
+    def test_at_a_label_that_stands_twice(self):
+        self.assert_labels_stop("0x0101", lambda labels: labels.append(labels[0]))
+
+
+class CommandLine(unittest.TestCase):
+    def test_one_argument_reads_the_vectors_of_the_repository(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "output.json"
+            result = subprocess.run(
+                [sys.executable, "-B", str(FOLDER / "main.py"), str(output)],
+                cwd=temporary,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            self.assertTrue(output.read_text() == real_run()[1], "output differs")
+
+    def test_three_arguments_are_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "output.json"
+            code, _, stderr = run([output, VECTORS, "more"])
+
+            self.assertEqual(code, 2)
+            self.assertIn("usage", stderr)
+            self.assertFalse(output.exists())
+
+    def test_a_changed_known_answer_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = copy_folder(temporary)
+            source = (folder / "main.py").read_text()
+            digits = "cbdfd9dee5faad38"
+            self.assertEqual(source.count(digits), 1)
+            (folder / "main.py").write_text(
+                source.replace(digits, "0" + digits[1:])
+            )
+            vectors = shutil.copytree(VECTORS, Path(temporary) / "vectors")
+            output = Path(temporary) / "output.json"
+
+            result = subprocess.run(
+                [sys.executable, "-B", str(folder / "main.py"), str(output),
+                 str(vectors)],
+                cwd=temporary,
+                capture_output=True,
+                text=True,
+            )
+
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(
+                result.stderr, "wrong known answer: keccakRamps length 135\n"
+            )
+            self.assertFalse(output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

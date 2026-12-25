@@ -42,16 +42,16 @@ REASONS = frozenset(
 # Every field of an input by its form, so a misspelled name cannot pass unchecked.
 HEX_FIELDS = frozenset(
     """
-    child0 child1 child2 child3 key keyRoot leaf lineId lowerMarker higherMarker marker
-    node noteHash noteLeaf number oneTimeKey payerSecret randomness seed spendSecret
+    child0 child1 child2 child3 firstMarker key keyRoot leaf lineId marker node noteHash
+    noteLeaf number oneTimeKey payerSecret randomness secondMarker seed spendSecret
     spendSecretHash value
     """.split()
 )
 NUMBER_FIELDS = frozenset(
     """
     addressNumber amount answer asset batchNumber chainId depositNumber feeCredits
-    generation index keyIndex kind level lineIndex omittedSibling outputIndex position
-    queue reference requestNumber restartNumber sibling version
+    generation index keyIndex kind level lineIndex outputIndex position queue reference
+    requestNumber restartNumber sibling version
     """.split()
 )
 GROUP_FIELDS = frozenset({"changedSibling", "leaves", "nodes", "pathOf", "shownFor"})

@@ -37,7 +37,10 @@ enum Commands {
         abi_dir: PathBuf,
 
         /// Contract names to export (may be repeated)
-        #[arg(long = "contract", default_values = ["SietchBridge", "SietchVerifier"])]
+        #[arg(
+            long = "contract",
+            default_values = ["SietchBridge", "SietchValidatorSet", "SietchVerifier"]
+        )]
         contracts: Vec<String>,
     },
 
@@ -113,5 +116,23 @@ fn main() -> anyhow::Result<()> {
             name,
             namespace,
         } => cmd_gen_configmap::run(&abi_dir, &sig_dir, &name, &namespace),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_abi_defaults_to_every_production_contract() {
+        let cli = Cli::try_parse_from(["sietch-abi", "export-abi"]).unwrap();
+
+        let Commands::ExportAbi { contracts, .. } = cli.command else {
+            panic!("export-abi parsed as another subcommand");
+        };
+        assert_eq!(
+            contracts,
+            ["SietchBridge", "SietchValidatorSet", "SietchVerifier"]
+        );
     }
 }

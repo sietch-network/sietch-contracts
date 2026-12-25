@@ -4,10 +4,10 @@ pragma solidity ^0.8.28;
 import {Script, console2} from "forge-std/Script.sol";
 
 /// @title  SnapshotStorage
-/// @notice Regenerates `test/snapshots/storage-layout.json` from the current
+/// @notice Writes `test/snapshots/storage-layout.json` from the current
 ///         `SietchBridge` build by shelling out to `forge inspect SietchBridge
-///         storage-layout --json`. Pair with `test/SietchBridgeStorageLayout.t.sol`
-///         which asserts the live layout matches the committed snapshot.
+///         storage-layout --json`. No snapshot is committed and no test compares
+///         the live layout with one.
 /// @dev    The script uses `vm.ffi`, which is opt-in. Run with the `--ffi`
 ///         flag and a fresh build:
 ///

@@ -20,7 +20,7 @@ Solidity contracts for the Sietch bridge: `SietchBridge` (UUPS proxy), `SietchVe
 | `make sync-abi` | Copy `abi/*.abi.json` to `../sietch-core/bindings/abi/` |
 | `make sync-k8s` | Regenerate `../sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml` |
 | `make rust-check` | `cargo check -p sietch-bindings` + workspace `cargo check` in `sietch-core` |
-| `make slither` | Run Slither with `--fail-high` and `--filter-paths "lib\|out\|cache"` |
+| `make slither` | Run Slither with `--fail-high` and `--filter-paths "lib/(forge-std\|openzeppelin-contracts-upgradeable)"` |
 | `make aderyn` | Run Aderyn if installed; otherwise print install hint and exit 0 |
 | `make security` | `make slither` + `make aderyn` |
 | `make clean` | `forge clean` + delete `abi/*.abi.json` and `signatures/` |
@@ -62,7 +62,7 @@ forge fmt
 ## Prerequisites
 
 - Foundry (`forge`, `cast`) in `$PATH` -- see https://book.getfoundry.sh/
-- Rust toolchain + `cargo` in `$PATH` (for `make rust-check`)
+- Rust toolchain + `cargo` in `$PATH` (for `make abi` and `make rust-check`)
 - `sietch-core` checked out at `../sietch-core` relative to this directory
 
 ```bash
@@ -95,9 +95,8 @@ with the proxy's named slot map. The OZ 5.6.1 `contracts-upgradeable`
 package no longer ships a `ReentrancyGuardUpgradeable.sol`; both proxy and
 non-proxy contracts share the same implementation.
 
-This is verified by the storage-layout snapshot
-(`test/snapshots/storage-layout.json`) which has no entry for the guard's
-state — it lives in the namespaced slot, not the linear named-storage
+`forge inspect SietchBridge storage-layout` has no entry for the guard's
+state - it lives in the namespaced slot, not the linear named-storage
 range. A migration to a hypothetical `*Upgradeable` variant is therefore
 deferred indefinitely: it would be a no-op at the storage level and would
 churn imports without any safety gain.
@@ -110,13 +109,13 @@ state as safe to enter.
 
 ## Static analysis
 
-Two analyzers gate the contracts. Both are local-only; CI runs them off this Makefile.
+CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Aderyn is local only.
 
 - **Slither** (`make slither`) is required. Install with `pip install slither-analyzer`.
-  The target uses `--fail-high`, so it stays green on the existing informational
-  and medium findings (USDT mock interface, default-initialized loop locals)
-  but fails the build on any new high-severity finding. Filter paths match the
-  validation command: `lib|out|cache`.
+  The target uses `--fail-high`, so only a high-severity finding fails it.
+  Its filter is the one in `tools/ci.sh`,
+  `lib/(forge-std|openzeppelin-contracts-upgradeable)`: the two dependencies are
+  filtered and `src/lib/` is not.
 - **Aderyn** (`make aderyn`) is optional but recommended. Install with
   `cargo install aderyn` (see https://github.com/Cyfrin/aderyn). When the binary
   is missing the target prints the install hint and exits 0 — it does not

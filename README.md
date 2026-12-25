@@ -20,7 +20,7 @@ Solidity contracts for the Sietch bridge: `SietchBridge` (UUPS proxy), `SietchVe
 | `make sync-abi` | Copy `abi/*.abi.json` to `../sietch-core/bindings/abi/` |
 | `make sync-k8s` | Regenerate `../sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml` |
 | `make rust-check` | `cargo check -p sietch-bindings` + workspace `cargo check` in `sietch-core` |
-| `make slither` | Run Slither with `--fail-high` and `--filter-paths "lib\|out\|cache"` |
+| `make slither` | Run Slither with `--fail-high` and `--filter-paths "lib/(forge-std\|openzeppelin-contracts-upgradeable)"` |
 | `make aderyn` | Run Aderyn if installed; otherwise print install hint and exit 0 |
 | `make security` | `make slither` + `make aderyn` |
 | `make clean` | `forge clean` + delete `abi/*.abi.json` and `signatures/` |
@@ -113,8 +113,9 @@ CI runs `tools/ci.sh` on every push and pull request, which includes Slither. Ad
 
 - **Slither** (`make slither`) is required. Install with `pip install slither-analyzer`.
   The target uses `--fail-high`, so only a high-severity finding fails it.
-  Its filter is `lib|out|cache`, the same one as in `tools/ci.sh`. It also hides
-  findings in `src/lib/`, so a green run says nothing about that folder.
+  Its filter is `lib/(forge-std|openzeppelin-contracts-upgradeable)`, the same one
+  as in `tools/ci.sh`. It hides the two dependencies in `lib/` and nothing in
+  `src/`. A finding that touches both our code and a dependency is still hidden.
   The workflow log is public, so GitHub shows only Slither's exit code; `make slither`
   shows the findings. A non-zero code can be a finding or an error of Slither itself,
   so somebody has to run it locally to know which.

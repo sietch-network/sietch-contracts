@@ -1,4 +1,5 @@
 import { keccak256 } from "./hashes.ts";
+import { labels } from "./labels.ts";
 
 // A Stop ends the program: the input is not something this program can work out.
 export class Stop extends Error {}
@@ -58,8 +59,9 @@ export const bigEndian = (value: bigint, bytes: number): Uint8Array =>
 
 type Range = { min: bigint; max: bigint; reason: string };
 // A value that is not one text of the input: the fields of the input it is made of, and how they
-// are read. Every stop happens in `read`, and the function that comes back refuses or gives the bytes.
-type Made = { of: string[]; read: (fields: Fields, where: string) => () => Uint8Array };
+// are read. A field in `optional` need not be there. Every stop happens in `read`, and the
+// function that comes back refuses or gives the bytes.
+type Made = { of: string[]; optional?: string[]; read: (fields: Fields, where: string) => () => Uint8Array };
 // `only` holds the values that a hex field may have. `most` is the largest number that the ADR
 // allows where it names no refusal: a larger one stops the program. So does a value that has the
 // bytes of its field and of which `ruledOut` says that the ADR rules it out without a refusal.
@@ -146,7 +148,9 @@ const hashOfLines: Made = {
   },
 };
 
-// Section 9: for seats 0 to 19 the leanSPHINCS key, then the SLH-DSA key.
+// Section 9: for seats 0 to 19 the leanSPHINCS key, then the SLH-DSA key. ADR-114: a seat is
+// filled if neither key is zero and empty if both are, and a set with any other seat is invalid
+// as a whole. A key is zero only if all its bytes are zero.
 const seat = [hex("leanSphincsKey", 40), hex("slhDsaKey", 32)];
 const seats: Made = {
   of: ["seats"],
@@ -154,7 +158,11 @@ const seats: Made = {
     const list = listOf(fields.seats, "seats");
     if (list.length !== 20) throw new Stop("seats does not have 20 entries");
     const keys = list.map((entry) => partsOf(seat, entry, "seats").read);
-    return () => concat(keys.flatMap((read) => read()));
+    return () => {
+      const read = keys.map((ofSeat) => ofSeat());
+      if (read.some(([leanSphincs, slhDsa]) => (toNumber(leanSphincs) === 0n) !== (toNumber(slhDsa) === 0n))) throw new Refused("seat-keys");
+      return concat(read.flat());
+    };
   },
 };
 
@@ -191,15 +199,86 @@ const addresses = (name: string): Made => ({
   },
 });
 
-// Section 9: a list update counts its additions and its removals in 2 bytes each.
-const countOf = (name: string): Made => ({
+// Section 9: a list update counts its additions and its removals in 2 bytes each. Point 3 of
+// ADR-113: a new-keys message counts its keys in 1 byte.
+const countOf = (name: string, bytes = 2): Made => ({
   of: [name],
   read: (fields) => {
     const count = listOf(fields[name], name).length;
-    if (count >= 2 ** 16) throw new Stop(`the number of ${name} does not fit 2 bytes`);
-    return () => bigEndian(BigInt(count), 2);
+    if (count >= 2 ** (8 * bytes)) throw new Stop(`the number of ${name} does not fit ${bytes} bytes`);
+    return () => bigEndian(BigInt(count), bytes);
   },
 });
+
+// Point 3 of ADR-113: the three messages of a SIETCH reserve.
+export const reserveLabels = ["0x050f", "0x0510", "0x0511"];
+
+// Point 3 of ADR-113: the hash of the message before it is Keccak-256 of that whole message, from
+// its label to its last own value. The README: a case gives it in exactly one of two fields, as
+// the hash or as the message, which is read as a case of its label is and may hold a message
+// before it again. SIE-556: a message there that would be refused, that is of another reserve or
+// whose number is not one less stops the program.
+const hashBefore: Made = {
+  of: [],
+  optional: ["previousMessageHash", "messageBefore"],
+  read: (fields, where) => {
+    const asHash = Object.hasOwn(fields, "previousMessageHash");
+    if (asHash === Object.hasOwn(fields, "messageBefore")) throw new Stop(`not exactly one of previousMessageHash and messageBefore in ${where}`);
+    if (asHash) return part(hex("previousMessageHash"), fields.previousMessageHash, where);
+    const { messageLabel, ...message } = objectOf(fields.messageBefore, "messageBefore");
+    if (typeof messageLabel !== "string" || !reserveLabels.includes(messageLabel)) throw new Stop("messageLabel in messageBefore is none of the three labels");
+    const read = reader(messageLabel, message, "messageBefore");
+    // The reader has taken both numbers of the message before as decimal text.
+    const follows = (name: string, by: bigint): boolean => BigInt(message[name] as string) + by === numberOf(fields[name], name, where);
+    if (!follows("reserve", 0n)) throw new Stop(`messageBefore in ${where} names another reserve`);
+    if (!follows("sequenceNumber", 1n)) throw new Stop(`sequenceNumber in messageBefore is not one less than in ${where}`);
+    let hash: Uint8Array;
+    try {
+      hash = keccak256(read());
+    } catch (error) {
+      if (error instanceof Refused) throw new Stop(`the message in messageBefore would be refused: ${error.message}`);
+      throw error;
+    }
+    return () => hash;
+  },
+};
+
+// Point 3 of ADR-113: the common head of the three messages, behind the label. The network hash
+// stands where other signed messages have the chain ID. A reserve number is below 2^15, and only
+// reserve 0 may send a fee rate. The sequence number is 1 for the first message, and 2^32 is
+// refused. readReserve judges the version and the hash, behind the length.
+const reserveHead = (highestReserve: bigint): Field[] => [
+  hex("interfaceVersion", 2),
+  hex("networkHash"),
+  generation,
+  { name: "reserve", bytes: 2, most: highestReserve },
+  { ...neverZero(number("sequenceNumber", 8)), most: 2n ** 32n - 1n },
+  { name: "previousMessageHash", bytes: 32, made: hashBefore },
+  number("endTime", 8),
+];
+const anyReserve = 2n ** 15n - 1n;
+
+// Point 3 of ADR-113: the number of keys in 1 byte, then the keys, 32 bytes each, in the order of
+// the new list. The README: the program counts the keys, and where a case gives numberOfKeys,
+// that number stands in the message instead. readReserve finds what is wrong with it. A number
+// that is the count names no fault and stops the program.
+const numberOfKeys: Made = {
+  of: ["newKeys"],
+  optional: ["numberOfKeys"],
+  read: (fields, where) => {
+    if (!Object.hasOwn(fields, "numberOfKeys")) return countOf("newKeys", 1).read(fields, where);
+    const given = numberOf(fields.numberOfKeys, "numberOfKeys", where);
+    if (given === BigInt(listOf(fields.newKeys, "newKeys").length)) throw new Stop(`numberOfKeys in ${where} is the number of newKeys`);
+    return part(number("numberOfKeys", 1), fields.numberOfKeys, where);
+  },
+};
+const newKeys: Made = {
+  of: ["newKeys"],
+  read: (fields) => {
+    const keys = listOf(fields.newKeys, "newKeys").map((entry) => partsOf([hex("key")], entry, "newKeys").read);
+    return () => concat(keys.flatMap((read) => read()));
+  },
+};
 
 // Section 9: the network name is ASCII and has 1 to 255 bytes. Its length stands before it.
 function nameOf(fields: Fields, where: string): () => Uint8Array {
@@ -277,11 +356,12 @@ const extraBytes: Field = {
   },
 };
 
-// Typed from sections 2 to 7, 9 and 12 of the interface ADR, and from SIE-311 rule 16 for
-// 0xff01: the fields after the label, in the order they are packed, each with its bytes. Numbers
-// are big-endian. The markers of 0x0107 are put in order in reader. The bytes of the lines in
-// 0x0303 are those of one line, the bytes of a list of addresses those of one address, and the
-// bytes of the network name those of its shortest. 0x0508 has the fields that all actions share.
+// Typed from sections 2 to 7, 9 and 12 of the interface ADR, from point 3 of ADR-113 for 0x050f
+// to 0x0511 and from SIE-311 rule 16 for 0xff01: the fields after the label, in the order they
+// are packed, each with its bytes. Numbers are big-endian. The markers of 0x0107 are put in
+// order in reader. The bytes of the lines in 0x0303 are those of one line, the bytes of a list
+// of addresses those of one address, the bytes of the new keys those of one key, and the bytes
+// of the network name those of its shortest. 0x0508 has the fields that all actions share.
 export const layouts: Record<string, Field[]> = {
   "0x0101": [
     hex("keyRoot"),
@@ -420,6 +500,10 @@ export const layouts: Record<string, Field[]> = {
     { name: "additions", bytes: 20, made: addresses("additions") },
     { name: "removals", bytes: 20, made: addresses("removals") },
   ],
+  // The amount of a payment is at least 1.
+  "0x050f": [...reserveHead(anyReserve), neverZero(number("amount", 12)), hex("keyRoot"), hex("spendSecretHash"), hex("randomness"), number("keyIndex", 2)],
+  "0x0510": [...reserveHead(anyReserve), { name: "numberOfKeys", bytes: 1, made: numberOfKeys }, { name: "newKeys", bytes: 32, made: newKeys }],
+  "0x0511": [...reserveHead(0n), number("unitsPerCredit", 12)],
   "0x0601": [
     generation,
     depositNumber,
@@ -506,7 +590,8 @@ function part(field: Field, value: unknown, where: string): () => Uint8Array {
 // Reads an object by a layout. Every stop happens here, before any refusal. The function that
 // comes back refuses, or gives the bytes of each field.
 export function partsOf(layout: Field[], input: unknown, where: string): { fields: Fields; read: () => Uint8Array[] } {
-  const fields = fieldsOf(input, where, [...new Set(layout.flatMap((field) => field.made?.of ?? [field.name]))]);
+  const required = [...new Set(layout.flatMap((field) => field.made?.of ?? [field.name]))];
+  const fields = fieldsOf(input, where, required, layout.flatMap((field) => field.made?.optional ?? []));
   const parts = layout.map((field) => (field.made ? field.made.read(fields, where) : part(field, fields[field.name], where)));
   return { fields, read: () => parts.map((read) => read()) };
 }
@@ -547,6 +632,21 @@ function oneZero({ actionCode, newOracleContract, codeHash }: Fields): boolean {
   return whole && (newOracleContract === zeroAddress) !== (codeHash === zeroHash);
 }
 
+// Reads the bytes of a message of a reserve strictly. It knows the label and nothing else of the
+// case. "Where an entry ends" in point 3 of ADR-113: the label, and for 0x0510 the number of
+// keys at offset 88, say how many bytes a message has, and only bytes that run out, or here are
+// left over, make it one that cannot be decoded. Every other mistake leaves it decoded and
+// invalid: another interface version than 0x0100 at offset 2, and at offset 48 a hash that
+// cannot be right for the sequence number at offset 40. Number 1 names 32 zero bytes, and no
+// later number does.
+export function readReserve(label: string, bytes: Uint8Array): void {
+  const length = labels.find((own) => own.number === label)!.length ?? 89 + 32 * (bytes[88] ?? 0);
+  if (bytes.length !== length) throw new Refused("length");
+  if (toHex(bytes.subarray(2, 4)) !== "0x0100") throw new Refused("version");
+  const first = toNumber(bytes.subarray(40, 48)) === 1n;
+  if (first !== (toNumber(bytes.subarray(48, 80)) === 0n)) throw new Refused("previous-hash");
+}
+
 // Reads the fields of a label. Every stop happens here, before any refusal. The function that
 // comes back refuses, or gives the bytes that are hashed, label included.
 export function reader(label: string, input: unknown, where: string): () => Uint8Array {
@@ -560,6 +660,8 @@ export function reader(label: string, input: unknown, where: string): () => Uint
       if (first > second) read.reverse();
     }
     if (label === "0x0301" || label === "0x0302") lineRules(parts.fields);
-    return concat([labelBytes(label), ...read]);
+    const bytes = concat([labelBytes(label), ...read]);
+    if (reserveLabels.includes(label)) readReserve(label, bytes);
+    return bytes;
   };
 }

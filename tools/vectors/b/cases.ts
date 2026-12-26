@@ -1,18 +1,22 @@
 import { keccak256, shake256 } from "./hashes.ts";
 import { labels } from "./labels.ts";
-import { concat, labelBytes, layouts, reader, Refused, Stop, toHex, toNumber } from "./layouts.ts";
+import { concat, labelBytes, layouts, reader, Refused, reserveLabels, Stop, toHex, toNumber } from "./layouts.ts";
 import { names, workOutName, type WorkedName } from "./names.ts";
 import { isZero, treeReader, trees, zero } from "./trees.ts";
 
-export type Worked = { bytes?: string; result: string; keyIndex?: string; signed?: string; path?: string } | { refused: string } | WorkedName;
+export type Worked =
+  | { bytes?: string; result: string; keyIndex?: string; signed?: string; path?: string }
+  | { refused: string; failure?: string }
+  | WorkedName;
 
 // Bytes read from SHAKE256, typed from section 12 of the interface ADR.
 const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
 
-// The messages that are signed, typed from sections 3, 4 and 9 of the interface ADR, and from the
-// README for 0xff01. Both schemes sign 40 bytes: ASCII SIETCH, the label of the message and the
-// Keccak-256 of the full message. Nobody signs a first list 0x050d or the name and keys 0xff03.
-const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508", "0x0509", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02"];
+// The messages that are signed, typed from sections 3, 4 and 9 of the interface ADR, from point 3
+// of ADR-113 for the three messages of a reserve, and from the README for 0xff01. Both schemes
+// sign 40 bytes: ASCII SIETCH, the label of the message and the Keccak-256 of the full message.
+// Nobody signs a first list 0x050d or the name and keys 0xff03.
+const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508", "0x0509", "0x050b", "0x050c", "0x050e", ...reserveLabels, "0xff01", "0xff02"];
 const signedBytes = (label: string, hash: Uint8Array): Uint8Array => concat([Buffer.from("SIETCH", "ascii"), labelBytes(label), hash]);
 
 // Works out one case from its label and input alone. A refusal is a result. A case that cannot
@@ -44,7 +48,10 @@ export function workOut(label: unknown, input: unknown): Worked {
   try {
     return work();
   } catch (error) {
-    if (error instanceof Refused) return { refused: error.message };
-    throw error;
+    if (!(error instanceof Refused)) throw error;
+    // Point 3 of ADR-113, for a message of a reserve: only bytes that run out make it one that
+    // cannot be decoded, which is a wrong length here. Every other mistake makes it invalid.
+    if (reserveLabels.includes(number)) return { refused: error.message, failure: error.message === "length" ? "undecodable" : "invalid" };
+    return { refused: error.message };
   }
 }

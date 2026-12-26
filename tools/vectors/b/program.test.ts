@@ -7,7 +7,7 @@ import { after, test, type TestContext } from "node:test";
 import { workOut } from "./cases.ts";
 import { keccak256, shake256 } from "./hashes.ts";
 import { differenceFrom, labels } from "./labels.ts";
-import { actions, layouts, Refused, Stop } from "./layouts.ts";
+import { actions, layouts, readReserve, Refused, Stop } from "./layouts.ts";
 import { names, readName } from "./names.ts";
 import { readPath } from "./trees.ts";
 
@@ -15,7 +15,7 @@ import { readPath } from "./trees.ts";
 // run is public. Such values are compared with assert.ok and a message that names the case.
 
 type Fields = Record<string, any>;
-type Case = { id: string; label: string; input: Fields; refused?: string; madeFrom?: string };
+type Case = { id: string; label: string; input: Fields; refused?: string; failure?: string; madeFrom?: string };
 type Worked = Case & { bytes?: string; result?: string; keyIndex?: string; signed?: string; path?: string; topic?: string };
 
 const here = import.meta.dirname;
@@ -23,8 +23,9 @@ const vectors = join(here, "../../../vectors");
 const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
 // The cases of inputs.json and, behind them, those that wait in inputs-next.json, in
-// inputs-round-2b.json and in inputs-events-calls.json while these files are there.
-const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// inputs-round-2b.json, in inputs-events-calls.json and in inputs-reserves.json while these
+// files are there.
+const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -33,7 +34,7 @@ const zero = new Uint8Array(32);
 const isZero = (bytes: Uint8Array): boolean => bytes.every((byte) => byte === 0);
 
 // ---- What the test expects, typed from sections 1 to 7, 9 and 12 of the interface ADR, from
-// point 4 of ADR-113 and from SIE-311 rules 3 and 16.
+// points 2 to 4 of ADR-113, from ADR-114 and from SIE-311 rules 3 and 16.
 
 // Bytes with the label, for the labels that are worked out, and null where section 1 gives no
 // single number.
@@ -75,6 +76,9 @@ const lengthOf: Record<string, number | null> = {
   "0x050c": 118,
   "0x050d": null,
   "0x050e": null,
+  "0x050f": 198,
+  "0x0510": null,
+  "0x0511": 100,
   "0x0601": 203,
   "0x0602": 225,
   "0x0901": 46,
@@ -87,8 +91,8 @@ const lengthOf: Record<string, number | null> = {
 
 // Section 1, for the labels without a single length: the bytes that every message of the label
 // has. 0x0303 adds 162 for each line, 0x0508 the own values of its code, 0x050d and 0x050e 20 for
-// each address and 0xff03 the network name.
-const fixedBytes: Record<string, number> = { "0x0303": 2, "0x0508": 76, "0x050d": 2, "0x050e": 116, "0xff03": 5343 };
+// each address, 0x0510 32 for each key and 0xff03 the network name.
+const fixedBytes: Record<string, number> = { "0x0303": 2, "0x0508": 76, "0x050d": 2, "0x050e": 116, "0x0510": 89, "0xff03": 5343 };
 
 // Field, offset, bytes.
 type Layout = [name: string, offset: number, bytes: number][];
@@ -106,6 +110,18 @@ const lineOrTag = (firstHash: string): Layout => [
 ];
 // Section 9: each signed message starts with the interface version and the chain ID.
 const signedHead: Layout = [["interfaceVersion", 2, 2], ["chainId", 4, 32]];
+// Point 3 of ADR-113: the common head of the three messages of a SIETCH reserve. The network
+// hash stands where the other signed messages have the chain ID.
+const reserveLabels = ["0x050f", "0x0510", "0x0511"];
+const reserveHead: Layout = [
+  ["interfaceVersion", 2, 2],
+  ["networkHash", 4, 32],
+  ["generation", 36, 2],
+  ["reserve", 38, 2],
+  ["sequenceNumber", 40, 8],
+  ["previousMessageHash", 48, 32],
+  ["endTime", 80, 8],
+];
 // Section 9: a network name of n bytes, and every field behind it n bytes further.
 const nameAndKeys = (n: number): Layout => [
   ["nameLength", 2, 1],
@@ -243,6 +259,12 @@ const layoutOf: Record<string, Layout> = {
     ["numberOfAdditions", 112, 2],
     ["numberOfRemovals", 114, 2],
   ],
+  // Point 3 of ADR-113. Where an input gives the message before it, the test works out its
+  // hash below. numberOfKeys is not in a good input: the test counts the keys below, and they
+  // follow at offset 89.
+  "0x050f": [...reserveHead, ["amount", 88, 12], ["keyRoot", 100, 32], ["spendSecretHash", 132, 32], ["randomness", 164, 32], ["keyIndex", 196, 2]],
+  "0x0510": [...reserveHead, ["numberOfKeys", 88, 1]],
+  "0x0511": [...reserveHead, ["unitsPerCredit", 88, 12]],
   // noteHash is not in the inputs: the test works it out below.
   "0x0601": [
     ["generation", 2, 2],
@@ -333,9 +355,10 @@ const codesThatWait = ["0x0005", "0x0007", "0x000a", "0x000b", "0x000c", "0x000d
 // Bytes read from SHAKE256. Every other label of this round is Keccak-256.
 const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
 
-// The labels whose 40 signed bytes stand in the output, from sections 3, 4 and 9 and from the
-// README for 0xff01. Nobody signs a first list 0x050d or the name and keys 0xff03.
-const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508", "0x0509", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02"];
+// The labels whose 40 signed bytes stand in the output, from sections 3, 4 and 9, from point 3
+// of ADR-113 for the three messages of a reserve and from the README for 0xff01. Nobody signs a
+// first list 0x050d or the name and keys 0xff03.
+const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508", "0x0509", "0x050b", "0x050c", "0x050e", ...reserveLabels, "0xff01", "0xff02"];
 
 // Number fields with a refusal reason of their own: the amounts, a deposit number and a position
 // in the note tree. Any other number must fit its field. Section 0 point 4: an amount has 12
@@ -362,14 +385,19 @@ const numbersWithReason = [...amounts, "depositNumber", "position"];
 // label: the landing part of section 4, the notes in the tree of section 3, and from section 9
 // the seat of a key record, the place of action 0x0019 and the two days of a list update, which
 // 86,400 divides. Another seat and another updateNumber have no such limit. One above stops the
-// program.
+// program. Point 3 of ADR-113: a reserve number is below 2^15, the sequence number 2^32 is
+// refused, and only reserve 0 may send a fee rate.
 const lastDay = ((2n ** 64n - 1n) / 86400n) * 86400n;
+const ofAReserve = { reserve: 2n ** 15n - 1n, sequenceNumber: 2n ** 32n - 1n };
 const highestOf: Record<string, Record<string, bigint>> = {
   "0x0501": { notesInTree: 2n ** 34n },
   "0x0502": { landingPart: 10000n },
   "0x0508": { place: 4n },
   "0x050b": { seat: 19n },
   "0x050e": { fileDate: lastDay, dayMade: lastDay },
+  "0x050f": ofAReserve,
+  "0x0510": ofAReserve,
+  "0x0511": { ...ofAReserve, reserve: 0n },
 };
 
 // The codes and the note version that sections 2, 3, 6, 7 and 9 of the interface ADR name, and
@@ -445,6 +473,17 @@ function valuesOf(label: string, input: Fields): Fields {
     return { ...input, ...numbers, ...namedAddresses("addition", input.additions), ...namedAddresses("removal", input.removals) };
   }
   if (label === "0xff03") return { ...input, nameLength: String(bytesOf(input.networkName)) };
+  // Point 3 of ADR-113: the hash of the message before it is Keccak-256 of that whole message,
+  // from its label to its last own value. The number of keys stands before the keys.
+  if (reserveLabels.includes(label)) {
+    const { messageBefore, newKeys, ...values } = input;
+    if (messageBefore !== undefined) {
+      const { messageLabel, ...message } = messageBefore;
+      values.previousMessageHash = hex(keccak256(expectedBytes(messageLabel, message)));
+    }
+    if (label === "0x0510") Object.assign(values, { numberOfKeys: String(newKeys.length) }, namedKeys(newKeys));
+    return values;
+  }
   return input;
 }
 
@@ -452,6 +491,7 @@ const bytesOf = (text: string): number => (text.length - 2) / 2;
 const namedAddresses = (what: string, list: Fields[]): Fields => Object.fromEntries(list.map((entry, i) => [`${what} ${i}`, entry.address]));
 const addressesAt = (what: string, offset: number, count: number): Layout =>
   Array.from({ length: count }, (_, i): Layout[number] => [`${what} ${i}`, offset + 20 * i, 20]);
+const namedKeys = (list: Fields[]): Fields => Object.fromEntries(list.map((entry, i) => [`key ${i}`, entry.key]));
 
 // The layout of one input. An action has the shared fields and the own values of its code, a list
 // has its addresses behind the fixed fields, and the name of 0xff03 moves what stands behind it.
@@ -462,17 +502,19 @@ function layoutFor(label: string, input: Fields): Layout {
     const additions = input.additions.length;
     return [...layoutOf[label], ...addressesAt("addition", 116, additions), ...addressesAt("removal", 116 + 20 * additions, input.removals.length)];
   }
+  if (label === "0x0510") return [...layoutOf[label], ...input.newKeys.map((_: Fields, i: number): Layout[number] => [`key ${i}`, 89 + 32 * i, 32])];
   if (label === "0xff03") return nameAndKeys(bytesOf(input.networkName));
   return layoutOf[label];
 }
 
 // Bytes with the label of one input. Section 1: 2 + 162 per line, 76 + own values, 2 + 20 per
-// address, 116 + 20 per address and 5,343 + network name.
+// address, 116 + 20 per address and 5,343 + network name. Point 2 of ADR-113: 89 + 32 per key.
 function lengthFor(label: string, input: Fields): number {
   if (label === "0x0303") return 2 + 162 * input.lines.length;
   if (label === "0x0508") return actionOf[input.actionCode].total;
   if (label === "0x050d") return 2 + 20 * input.addresses.length;
   if (label === "0x050e") return 116 + 20 * (input.additions.length + input.removals.length);
+  if (label === "0x0510") return 89 + 32 * input.newKeys.length;
   if (label === "0xff03") return 5343 + bytesOf(input.networkName);
   return lengthOf[label]!;
 }
@@ -596,9 +638,22 @@ function checkEmptyNode(c: Worked): void {
 
 const check = (c: Worked): void => (c.input.leaves === undefined ? checkHashed(c) : checkTree(c));
 
+// The README, "Messages of a SIETCH reserve", and SIE-556: which of the two kinds of ADR-113
+// each reason of a reserve message is. A message whose bytes run out or are left over cannot be
+// decoded. Any other mistake leaves it decoded and invalid.
+const failureOf: Record<string, string> = { length: "undecodable", version: "invalid", "previous-hash": "invalid" };
+
+// A refused case has its reason and nothing else behind the input. A refused message of a
+// reserve also says, behind the reason, which of the two kinds it is.
 function checkRefused(c: Worked, reason: string): void {
   assert.equal(c.refused, reason, c.id);
-  assert.deepEqual(Object.keys(c), ["id", "label", "input", "refused"], c.id);
+  if (!reserveLabels.includes(c.label)) {
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "refused"], c.id);
+    return;
+  }
+  assert.ok(Object.hasOwn(failureOf, reason), `${c.id}: ${reason} is a reason of a reserve message`);
+  assert.equal(c.failure, failureOf[reason], c.id);
+  assert.deepEqual(Object.keys(c), ["id", "label", "input", "refused", "failure"], c.id);
 }
 
 // ---- Events, the sanctions question and three calls: what the test expects, typed from
@@ -842,11 +897,11 @@ test("the test's own layouts fill each length of this round and cover every labe
       assert.equal(at, offset, `${label}: ${name}`);
       offset += width;
     }
-    // Five labels have no single length: what follows their fixed bytes is not in this table.
+    // Six labels have no single length: what follows their fixed bytes is not in this table.
     assert.equal(offset, lengthOf[label] ?? fixedBytes[label], label);
   }
-  assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303", "0x0508", "0x050d", "0x050e", "0xff03"]);
-  assert.deepEqual(Object.keys(fixedBytes), ["0x0303", "0x0508", "0x050d", "0x050e", "0xff03"]);
+  assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0xff03"]);
+  assert.deepEqual(Object.keys(fixedBytes), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0xff03"]);
   const inInputs = [...new Set(given.cases.map((c) => c.label))].sort();
   assert.deepEqual(inInputs.filter((label) => !isName(label)), Object.keys(lengthOf).sort());
   assert.deepEqual(inInputs.filter(isName), [...tenNames].sort());
@@ -872,11 +927,11 @@ test("the test's own rows are those of the 27 action codes, and each fills its t
   assert.deepEqual([...atOnce, ...codesThatWait].sort(), actionCodes);
 });
 
-test("the widths in the program's layouts add up to the length of each label, or to its fixed bytes and one line, address or byte of name", () => {
+test("the widths in the program's layouts add up to the length of each label, or to its fixed bytes and one line, address, key or byte of name", () => {
   assert.deepEqual(Object.keys(layouts), Object.keys(lengthOf));
-  // One line in 0x0303, one address in 0x050d, one addition and one removal in 0x050e, and one
-  // byte of name in 0xff03. An action has its own values in the rows of the codes.
-  const withOne: Record<string, number> = { "0x0303": 2 + 162, "0x0508": 76, "0x050d": 2 + 20, "0x050e": 116 + 20 + 20, "0xff03": 5343 + 1 };
+  // One line in 0x0303, one address in 0x050d, one addition and one removal in 0x050e, one key
+  // in 0x0510 and one byte of name in 0xff03. An action has its own values in the rows of the codes.
+  const withOne: Record<string, number> = { "0x0303": 2 + 162, "0x0508": 76, "0x050d": 2 + 20, "0x050e": 116 + 20 + 20, "0x0510": 89 + 32, "0xff03": 5343 + 1 };
   for (const [label, layout] of Object.entries(layouts)) {
     const bytes = layout.reduce((sum, field) => sum + field.bytes, 2);
     assert.equal(bytes, lengthOf[label] ?? withOne[label], label);
@@ -977,10 +1032,11 @@ test("the output has the interface version, the cases in the order of the inputs
   }
 });
 
-test("the reason found is the one that the inputs name, and no good case is refused", () => {
+test("the reason found is the one that the inputs name, with the failure that they name for a message of a reserve, and no good case is refused", () => {
   assert.equal(ownCases.length, given.cases.length);
   for (const [i, c] of ownCases.entries()) {
     assert.equal(c.refused, given.cases[i].refused, c.id);
+    assert.equal(c.failure, given.cases[i].failure, c.id);
     if (c.refused === undefined) continue;
     // A refused case of a name shows its faulty bytes in front of the reason.
     if (isName(c.label)) assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
@@ -1072,6 +1128,8 @@ test("one changed byte or number in any field gives other bytes and another resu
         // Another action code is another layout and no changed value. The two pairs of codes
         // with the same bytes have their own test below.
         if (name === "actionCode") continue;
+        // Only reserve 0 may send a fee rate, so its reserve has no other value.
+        if (highestOf[of]?.[name] === 0n) continue;
         // One more leaves a fee or a tip with three digits or more, so each also gets ten times as much.
         const others = value.startsWith("0x") ? [otherLastDigit(value)] : [otherNumber(of, name, value)];
         if (reasonOf(of, name, others[0]) === "digits") others.push(value + "0");
@@ -1085,7 +1143,7 @@ test("one changed byte or number in any field gives other bytes and another resu
     each(base.label, base.input, (c) => c.input, "");
   }
   // By hand from the ADR. One more than version 1 is no note version. Another last digit of
-  // 0x0100 is no interface version, in each of the twelve signed messages that are not an action
+  // 0x0100 is no interface version, in each of the fifteen signed messages that are not an action
   // and in an action of each of the 27 codes. One more than the fee or the tip of the first good
   // tag and line, and of the one line of the first good 0x0303 and 0x0502, has more than two
   // significant digits.
@@ -1110,10 +1168,16 @@ test("one changed byte or number in any field gives other bytes and another resu
     "0x050b interfaceVersion: version",
     "0x050c interfaceVersion: version",
     "0x050e interfaceVersion: version",
+    "0x050f interfaceVersion: version",
+    "0x0510 interfaceVersion: version",
+    "0x0511 interfaceVersion: version",
     "0x0601 version: version",
     "0xff01 interfaceVersion: version",
     "0xff02 interfaceVersion: version",
   ]);
+  // The five keys of the first good new-keys message, and every field of a fee rate but its reserve.
+  assert.equal(cases.filter((c) => c.id.includes("newKeys ")).length, 5);
+  assert.deepEqual(cases.filter((c) => c.label === "0x0511" && c.id.includes(", ")).map((c) => c.id.split(", ")[1].split(" ")[0]).sort(), ["endTime", "generation", "interfaceVersion", "networkHash", "previousMessageHash", "sequenceNumber", "unitsPerCredit"]);
   // 2 keys in each of 20 seats, 8 fields in one line, and ten times the fee and the tip.
   assert.equal(cases.filter((c) => c.id.includes("seats ")).length, 40);
   assert.equal(cases.filter((c) => c.id.includes("lines 0: ")).length, 2 * (8 + 2));
@@ -1167,7 +1231,12 @@ test("the largest number that a field may hold is packed whole, or refused where
   // 0x001a, 2 in 0x0009 and 0x000c. Then 3 in a key record, 3 in a pay address, 4 in a list
   // update, 4 in the test message of a key and 1 in that of a file.
   assert.equal(cases.filter((c) => c.label === "0x0508").length, 27 * 4 + 13);
-  assert.equal(cases.length, before2b + 27 * 4 + 13 + 3 + 3 + 4 + 4 + 1);
+  // Round 2c. The generation, the reserve, the sequence number and the end time in each of the
+  // three messages of a reserve, then the key index of a payment and the units of a fee rate.
+  // The amount of a payment is tried at the edge of its rule and with the stops, and the largest
+  // reserve of a fee rate is 0.
+  assert.deepEqual(reserveLabels.map((label) => cases.filter((c) => c.label === label).length), [5, 4, 5]);
+  assert.equal(cases.length, before2b + 27 * 4 + 13 + 3 + 3 + 4 + 4 + 1 + 5 + 4 + 5);
   assert.deepEqual(refusals, [
     "0x0101 version: version",
     "0x0401 kind: unknown-code",
@@ -1319,6 +1388,32 @@ for (const id of ["tag-largest-share", "line-largest-share"]) {
   made.push({ id: `${id}-no-fee`, label, input: { ...input, quickFee: "0", payoutTip: "0" } });
 }
 
+// Round 2c. A key of 32 bytes with this number, and a key of a seat that is zero.
+const key32Of = (number: number): string => "0x" + number.toString(16).padStart(64, "0");
+const zeroKey = (name: string): string => "0x" + "00".repeat(name === "slhDsaKey" ? 32 : 40);
+// A hash and a key of a seat in which a single byte is not zero: the last one, and the first one.
+const oneByteOf = (zeros: string): string[] => [zeros.slice(0, -1) + "1", "0x80" + zeros.slice(4)];
+
+// A message of a reserve as the message before another one: its label and its fields.
+function asMessageBefore(id: string): Fields {
+  const { label, input } = plain(id);
+  return { messageLabel: label, ...input };
+}
+// The message of `from` as the one that follows the message of `before` in its reserve: with the
+// next number, and with that message in place of a hash.
+function following(id: string, from: string, before: string): Case {
+  const { label, input } = plain(from);
+  const { previousMessageHash, messageBefore, ...own } = input;
+  const { reserve, sequenceNumber } = plain(before).input;
+  return { id, label, input: { ...own, reserve, sequenceNumber: oneMore(sequenceNumber), messageBefore: asMessageBefore(before) } };
+}
+// Behind the chain of three in the inputs, a payment as number 4 and a fee rate as number 5 of
+// reserve 0. In another reserve, a payment behind a payment and one behind new keys.
+made.push(following("reserve-chain-4-payment", "reserve-chain-1-payment", "reserve-chain-3-new-keys"));
+made.push(following("reserve-chain-5-fee-rate", "reserve-chain-2-fee-rate", "reserve-chain-4-payment"));
+made.push(following("reserve-payment-after-payment", "reserve-payment", "reserve-payment"));
+made.push(following("reserve-payment-after-new-keys", "reserve-payment", "reserve-new-keys"));
+
 test("the inputs have a good case of each of the fourteen labels of round 2a, and the test has its layout", () => {
   assert.equal(round2a.length, 14);
   for (const label of round2a) {
@@ -1335,8 +1430,8 @@ test("the inputs have a good case of each of the eight labels of round 2b, and t
   }
 });
 
-test("signed stands directly after result in every good case of the thirteen signed messages, and in no other case", () => {
-  assert.equal(signedLabels.length, 13);
+test("signed stands directly after result in every good case of the sixteen signed messages, and in no other case", () => {
+  assert.equal(signedLabels.length, 16);
   assert.deepEqual(round2b.filter((label) => !signedLabels.includes(label)), ["0x050d", "0xff03"]);
   for (const c of ownCases) {
     const keys = Object.keys(c);
@@ -1430,6 +1525,26 @@ const accepting: Case[] = [
   ...["additions", "removals"].map((list) =>
     changed("list-update-2-and-3", `the second of the ${list} one above the first`, (c) => (c.input[list][1].address = oneAbove(c.input[list][0].address))),
   ),
+  // ADR-114: a key is zero only if all its bytes are zero. A key with a single byte that is not
+  // zero is a key, and with it the seat is filled.
+  ...["leanSphincsKey", "slhDsaKey"].flatMap((name) =>
+    oneByteOf(zeroKey(name)).map((key) => changed("validator-set-full", `seat 7 with the ${name} ${key.slice(0, 4)} to ${key.slice(-2)}`, (c) => (c.input.seats[7][name] = key))),
+  ),
+  // SIE-556: how many seats are filled, and a key in two seats, are not judged here.
+  changed("validator-set-full", "every seat empty", (c) => c.input.seats.fill(emptySeat)),
+  changed("validator-set-full", "seat 0 alone filled", (c) => c.input.seats.fill(emptySeat, 1)),
+  changed("validator-set-full", "the keys of seat 0 in seat 1 too", (c) => (c.input.seats[1] = c.input.seats[0])),
+  // Round 2c. Point 3 of ADR-113: reserve numbers 0 to 2^15 - 1, sequence numbers 1 to 2^32 - 1
+  // and an amount of at least 1. The good payment has a hash that is not zero, so not number 1.
+  ...["0", String(2n ** 15n - 1n)].map((reserve) => changed("reserve-payment", `reserve ${reserve}`, (c) => (c.input.reserve = reserve))),
+  ...["2", String(2n ** 32n - 1n)].map((number) => changed("reserve-payment", `sequence number ${number}`, (c) => (c.input.sequenceNumber = number))),
+  ...["1", String(two96 - 1n)].map((amount) => changed("reserve-payment", `amount ${amount}`, (c) => (c.input.amount = amount))),
+  // A hash with a single byte that is not zero is a hash. The good fee rate is number 2.
+  ...oneByteOf(bytes32("00")).map((hash) => changed("reserve-fee-rate", `the hash ${hash.slice(0, 4)} to ${hash.slice(-2)}`, (c) => (c.input.previousMessageHash = hash))),
+  // SIE-556: the limits of the rate, of SIE-267 rule 44, are not checked here.
+  ...["0", "1" + "0".repeat(23)].map((units) => changed("reserve-fee-rate", `units per credit of ${units.length} digits`, (c) => (c.input.unitsPerCredit = units))),
+  // "Where an entry ends": every number of keys from 0 to 255.
+  ...[0, 1, 255].map((count) => changed("reserve-new-keys", `${count} keys`, (c) => (c.input.newKeys = Array.from({ length: count }, (_, i) => ({ key: key32Of(i + 1) }))))),
 ];
 
 test("a value at the edge of its rule is worked out", (t) => {
@@ -1459,6 +1574,226 @@ test("lines and seats are packed in the order of the input: two in the other ord
     checkHashed(other);
     assert.ok(other.bytes !== base.bytes && other.result !== base.result, `${other.id}: bytes and result differ`);
     assert.ok(other.bytes!.length === base.bytes!.length, `${other.id}: as many bytes`);
+  }
+});
+
+// ---- The three messages of a SIETCH reserve, of round 2c.
+
+// The 32 bytes at offset 48 of a worked-out message: the hash of the message before it.
+const hashBefore = (c: Worked): string => hex(fromHex(c.bytes!).subarray(48, 80));
+// The first message of the chain that a message names, however deep it stands.
+function firstOfChain(input: Fields): Fields {
+  return input.messageBefore === undefined ? input : firstOfChain(input.messageBefore);
+}
+
+test("the inputs have a good case of each of the three messages of a reserve, and the test has its layout with a head of 88 bytes", () => {
+  assert.equal(reserveLabels.length, 3);
+  for (const label of reserveLabels) {
+    assert.ok(Object.hasOwn(layoutOf, label) && Object.hasOwn(lengthOf, label), label);
+    firstGood(label, false);
+    assert.deepEqual(layoutOf[label].slice(0, reserveHead.length), reserveHead, label);
+  }
+  assert.deepEqual(reserveHead.at(-1), ["endTime", 80, 8]);
+});
+
+test("a new-keys message is worked out with 4, with 5 and with 6 keys: 89 bytes and 32 for each key, with their number at offset 88", () => {
+  const cases = ownCases.filter((c) => c.label === "0x0510" && c.refused === undefined);
+  assert.deepEqual([...new Set(cases.map((c) => c.input.newKeys.length))].sort(), [4, 5, 6]);
+  for (const c of cases) {
+    checkHashed(c);
+    const [bytes, count]: [Uint8Array, number] = [fromHex(c.bytes!), c.input.newKeys.length];
+    assert.equal(bytes.length, 89 + 32 * count, `${c.id}: length`);
+    assert.ok(bytes[88] === count, `${c.id}: the number of keys at offset 88`);
+    for (const [i, { key }] of c.input.newKeys.entries()) assert.ok(hex(bytes.subarray(89 + 32 * i, 121 + 32 * i)) === key, `${c.id}: key ${i}`);
+    // Point 3 of ADR-113: "For N = 5 that is 249 bytes."
+    if (count === 5) assert.equal(bytes.length, 249, c.id);
+  }
+});
+
+test("the chain of reserve 0: number 2 holds the hash of the whole number 1 and number 3 that of the whole number 2", (t) => {
+  const [first, second, third] = ["reserve-chain-1-payment", "reserve-chain-2-fee-rate", "reserve-chain-3-new-keys"].map(plain);
+  assert.deepEqual([first, second, third].map((c) => [c.label, c.input.reserve, c.input.sequenceNumber]), [["0x050f", "0", "1"], ["0x0511", "0", "2"], ["0x0510", "0", "3"]]);
+  // Each names the message before it whole, as it stands in its own case.
+  assert.equal(first.input.previousMessageHash, bytes32("00"));
+  assert.deepEqual(second.input.messageBefore, { messageLabel: first.label, ...first.input });
+  assert.deepEqual(third.input.messageBefore, { messageLabel: second.label, ...second.input });
+  const worked = workedOut(t, [first, second, third]);
+  for (const c of worked) checkHashed(c);
+  assert.ok(hashBefore(worked[0]) === bytes32("00"), "number 1 names 32 zero bytes");
+  assert.ok(worked[0].result !== undefined && hashBefore(worked[1]) === worked[0].result, "number 2 names the result of number 1");
+  assert.ok(worked[1].result !== undefined && hashBefore(worked[2]) === worked[1].result, "number 3 names the result of number 2");
+  // Point 3 of ADR-113: these are the 32 bytes that end the 40 signed bytes of that message.
+  assert.ok(worked[0].signed!.slice(-64) === hashBefore(worked[1]).slice(2), "number 2 names the end of the signed bytes of number 1");
+  assert.ok(worked[1].signed!.slice(-64) === hashBefore(worked[2]).slice(2), "number 3 names the end of the signed bytes of number 2");
+});
+
+test("the hash of the message before it is the result of that message as a case of its own, for a message of each of the three labels and to a depth of four", (t) => {
+  const later = ["reserve-chain-2-fee-rate", "reserve-chain-3-new-keys", "reserve-chain-4-payment", "reserve-chain-5-fee-rate", "reserve-payment-after-payment", "reserve-payment-after-new-keys"].map(plain);
+  const depth = (input: Fields): number => (input.messageBefore === undefined ? 0 : 1 + depth(input.messageBefore));
+  assert.deepEqual(later.map((c) => depth(c.input)), [1, 2, 3, 4, 1, 1]);
+  const before = later.map((c): Case => {
+    const { messageLabel, ...input } = c.input.messageBefore;
+    return { id: `${c.id}, the message before it alone`, label: messageLabel, input };
+  });
+  assert.deepEqual([...new Set(before.map((c) => c.label))].sort(), reserveLabels);
+  const worked = workedOut(t, [...later, ...before]);
+  for (const c of worked) checkHashed(c);
+  for (const [i, c] of worked.slice(0, later.length).entries()) {
+    const alone = worked[later.length + i];
+    assert.ok(alone.result !== undefined && hashBefore(c) === alone.result, `${c.id}: the hash of the message before it`);
+  }
+});
+
+test("one changed field of number 1 changes the hash that every later message of its chain names, and so its result, and no other byte", (t) => {
+  const bases = ["reserve-chain-2-fee-rate", "reserve-chain-3-new-keys", "reserve-chain-4-payment", "reserve-chain-5-fee-rate"].map(plain);
+  const others = bases.map((base) =>
+    changed(base.id, "another amount in number 1", (c) => {
+      const first = firstOfChain(c.input);
+      first.amount = oneMore(first.amount);
+    }),
+  );
+  for (const [i, other] of others.entries()) {
+    assert.equal(firstOfChain(other.input).sequenceNumber, "1", other.id);
+    assert.notDeepEqual(other.input, bases[i].input, other.id);
+  }
+  const worked = workedOut(t, [...bases, ...others]);
+  for (const c of worked) checkHashed(c);
+  for (const [i, base] of worked.slice(0, bases.length).entries()) {
+    const other = worked[bases.length + i];
+    const [before, after] = [fromHex(base.bytes!), fromHex(other.bytes!)];
+    assert.ok(before.length === after.length, `${other.id}: as many bytes`);
+    const differing = [...before.keys()].filter((at) => before[at] !== after[at]);
+    assert.ok(differing.length > 0 && differing.every((at) => at >= 48 && at < 80), `${other.id}: only the hash of the message before it differs`);
+    assert.ok(other.result !== base.result && other.signed !== base.signed, `${other.id}: result and signed bytes differ`);
+  }
+});
+
+test("a refused message of a reserve has its reason and then its failure, and no bytes: one byte short or long and a number of keys that does not fit cannot be decoded, a hash that cannot be right is invalid", () => {
+  const cases = ownCases.filter((c) => reserveLabels.includes(c.label) && c.refused !== undefined);
+  assert.equal(cases.length, given.cases.filter((c) => reserveLabels.includes(c.label) && c.refused !== undefined).length);
+  for (const c of cases) checkRefused(c, c.refused!);
+  // SIE-553: one byte short and one long for each label, the number 5 before 4 and before 6
+  // keys and 255 before 5, number 1 with a hash that is not zero and number 2 with zero bytes.
+  const has = (label: string, reason: string, failure: string, holds: (input: Fields) => boolean): boolean =>
+    cases.some((c) => c.label === label && c.refused === reason && c.failure === failure && holds(c.input));
+  for (const [keys, number] of [[4, "5"], [6, "5"], [5, "255"]] as [number, string][]) {
+    assert.ok(has("0x0510", "length", "undecodable", (input) => input.newKeys.length === keys && input.numberOfKeys === number), `the inputs have the number ${number} before ${keys} keys`);
+  }
+  for (const label of reserveLabels) {
+    assert.ok(cases.filter((c) => c.label === label && c.refused === "length" && c.failure === "undecodable" && c.input.numberOfKeys === undefined).length >= 2, `the inputs have a ${label} that is short and one that is long`);
+  }
+  assert.ok(has("0x050f", "previous-hash", "invalid", (input) => input.sequenceNumber === "1" && input.previousMessageHash !== bytes32("00")), "the inputs have a number 1 with a hash that is not zero");
+  assert.ok(has("0x0511", "previous-hash", "invalid", (input) => input.sequenceNumber === "2" && input.previousMessageHash === bytes32("00")), "the inputs have a number 2 with 32 zero bytes");
+});
+
+test("a message of a reserve and a validator set are worked out from label and input alone: under the id, refused, failure and madeFrom of another case the output is the same", (t) => {
+  const cases = given.cases.filter((c) => reserveLabels.includes(c.label) || c.label === "0x0503");
+  // Each case gets what the next one has, so that a good case stands under a refused one and the other way round.
+  const exchanged = cases.map(({ label, input }, i) => {
+    const { id, refused, failure, madeFrom } = cases[(i + 1) % cases.length];
+    return { id, label, input, refused, failure, madeFrom };
+  });
+  const some = (what: string, holds: (c: Case, from: Case) => boolean): void => assert.ok(exchanged.some((c, i) => holds(c, cases[i])), what);
+  some("a good message under the refused, the failure and the madeFrom of another", (c, from) => c.failure !== undefined && from.refused === undefined);
+  some("a refused message without refused, failure and madeFrom", (c, from) => c.refused === undefined && from.failure !== undefined);
+  some("a refused message under the other failure", (c, from) => c.failure !== undefined && from.failure !== undefined && c.failure !== from.failure);
+  some("a refused message under another reason", (c, from) => c.refused !== undefined && from.failure !== undefined && c.refused !== from.refused);
+  some("a set with one zero key in a seat under another reason", (c, from) => from.refused === "seat-keys" && c.refused !== "seat-keys");
+  const ran = runOn(t, exchanged);
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [0, "", ["output.json"]]);
+  const worked: Worked[] = JSON.parse(ran.text).cases;
+  assert.equal(worked.length, cases.length);
+  for (const [i, c] of worked.entries()) {
+    const own = ownCases.find((other) => other.id === cases[i].id)!;
+    assert.equal(c.id, exchanged[i].id);
+    assert.ok(JSON.stringify({ ...c, id: own.id }) === JSON.stringify(own), `${own.id}: the same output under the id of ${c.id}`);
+  }
+});
+
+// ---- The reader of a reserve message alone, on bytes. It knows the label and nothing else.
+
+// The reason for which the reader refuses the bytes, or undefined where it takes them.
+function reserveReaderSays(label: string, bytes: Uint8Array): string | undefined {
+  try {
+    readReserve(label, bytes);
+    return undefined;
+  } catch (error) {
+    assert.ok(error instanceof Refused, `${label}: the reader takes the bytes or refuses them`);
+    return error.message;
+  }
+}
+const goodReserves = (): Case[] => [...good.filter((c) => reserveLabels.includes(c.label)).map((c) => plain(c.id)), ...made.filter((c) => reserveLabels.includes(c.label))];
+// The bytes with these bytes from an offset on.
+function withBytes(bytes: Uint8Array, at: number, values: Uint8Array): Uint8Array {
+  const changedBytes = Uint8Array.from(bytes);
+  changedBytes.set(values, at);
+  return changedBytes;
+}
+const number8 = (value: bigint): Uint8Array => fromHex("0x" + value.toString(16).padStart(16, "0"));
+
+test("the reader of a reserve message takes the good bytes of every good case, and refuses them as length with one byte less, with one more and with none", () => {
+  const cases = goodReserves();
+  for (const label of reserveLabels) assert.ok(cases.some((c) => c.label === label), label);
+  for (const c of cases) {
+    const bytes = expectedBytes(c.label, c.input);
+    assert.equal(reserveReaderSays(c.label, bytes), undefined, c.id);
+    assert.equal(reserveReaderSays(c.label, bytes.subarray(0, bytes.length - 1)), "length", `${c.id}: one byte less`);
+    for (const more of [0x00, 0xff]) assert.equal(reserveReaderSays(c.label, joined(bytes, Uint8Array.of(more))), "length", `${c.id}: one byte more`);
+    assert.equal(reserveReaderSays(c.label, joined(bytes, new Uint8Array(32))), "length", `${c.id}: 32 bytes more`);
+    assert.equal(reserveReaderSays(c.label, bytes.subarray(0, 88)), "length", `${c.id}: the head alone`);
+    assert.equal(reserveReaderSays(c.label, new Uint8Array(0)), "length", `${c.id}: no bytes`);
+  }
+});
+
+test("the reader of new keys takes the number at offset 88 that fits the keys behind it, and refuses every other number as length", () => {
+  const cases = goodReserves().filter((c) => c.label === "0x0510");
+  assert.deepEqual([...new Set(cases.map((c) => c.input.newKeys.length))].sort(), [4, 5, 6]);
+  for (const c of cases) {
+    const bytes = expectedBytes(c.label, c.input);
+    const keys: number = c.input.newKeys.length;
+    assert.equal(bytes[88], keys, c.id);
+    for (let count = 0; count < 256; count++) {
+      assert.equal(reserveReaderSays(c.label, withBytes(bytes, 88, Uint8Array.of(count))), count === keys ? undefined : "length", `${c.id}: the number ${count} before ${keys} keys`);
+    }
+    // Without its last key the message is one of a key less, and the old number does not fit it.
+    const fewer = bytes.subarray(0, bytes.length - 32);
+    assert.equal(reserveReaderSays(c.label, fewer), "length", `${c.id}: a key less under the same number`);
+    assert.equal(reserveReaderSays(c.label, withBytes(fewer, 88, Uint8Array.of(keys - 1))), undefined, `${c.id}: a key less under its own number`);
+    // "Where an entry ends": the decoder takes every number of keys from 0 on.
+    const none = bytes.subarray(0, 89);
+    assert.equal(reserveReaderSays(c.label, none), "length", `${c.id}: no key under the same number`);
+    assert.equal(reserveReaderSays(c.label, withBytes(none, 88, Uint8Array.of(0))), undefined, `${c.id}: no key under the number 0`);
+  }
+});
+
+test("the reader of a reserve message refuses another interface version than 0x0100 as version, and a wrong length before it", () => {
+  for (const c of goodReserves()) {
+    const bytes = expectedBytes(c.label, c.input);
+    assert.ok(bytes[2] === 0x01 && bytes[3] === 0x00, `${c.id}: the good bytes have the version at offset 2`);
+    // Section 0 point 7: 0x000a is the version of a draft. 0x0001 has the bytes of 0x0100 in the other order.
+    for (const version of ["0x000a", "0x0101", "0x0001", "0x0000", "0xffff"]) {
+      const other = withBytes(bytes, 2, fromHex(version));
+      assert.equal(reserveReaderSays(c.label, other), "version", `${c.id}: version ${version}`);
+      assert.equal(reserveReaderSays(c.label, other.subarray(0, other.length - 1)), "length", `${c.id}: version ${version} and one byte less`);
+    }
+  }
+});
+
+test("the reader of a reserve message refuses as previous-hash a hash that is not zero under number 1 and 32 zero bytes under any later number", () => {
+  for (const c of goodReserves()) {
+    const bytes = expectedBytes(c.label, c.input);
+    const asFirst = withBytes(withBytes(bytes, 40, number8(1n)), 48, zero);
+    assert.equal(reserveReaderSays(c.label, asFirst), undefined, `${c.id}: number 1 with 32 zero bytes`);
+    // A single byte that is not zero, at each of the 32 places of the hash.
+    for (let at = 48; at < 80; at++) {
+      for (const value of [0x01, 0x80]) assert.equal(reserveReaderSays(c.label, withBytes(asFirst, at, Uint8Array.of(value))), "previous-hash", `${c.id}: number 1 with byte ${at} of the hash at ${value}`);
+    }
+    // Every later number: 2, 3, one that is 1 in a higher byte, and the last one.
+    for (const number of [2n, 3n, 257n, 2n ** 24n + 1n, 2n ** 32n - 1n]) {
+      const later = withBytes(asFirst, 40, number8(number));
+      assert.equal(reserveReaderSays(c.label, later), "previous-hash", `${c.id}: number ${number} with 32 zero bytes`);
+      for (const at of [48, 79]) assert.equal(reserveReaderSays(c.label, withBytes(later, at, Uint8Array.of(0x01))), undefined, `${c.id}: number ${number} with byte ${at} of the hash at 1`);
+    }
   }
 });
 
@@ -2069,6 +2404,64 @@ refusing.push(
   ["length", changed("action-001b-zero-both", "a short code hash", (c) => (c.input.codeHash = c.input.codeHash.slice(0, -2)))],
   ["length", changed("action-000e", "one byte for the cancelled code", (c) => (c.input.cancelledActionCode = "0x01"))],
 );
+
+// Round 2c. Every hex field of the three messages of a reserve, one byte shorter and one byte
+// longer, and the first and the last key of a list. The interface version is one of them.
+const beforeHexFields2c = refusing.length;
+for (const label of reserveLabels) {
+  const base = firstGood(label, false);
+  for (const [name, value] of Object.entries(base.input)) {
+    if (typeof value !== "string" || !value.startsWith("0x")) continue;
+    refusing.push(
+      ["length", changed(base.id, `short ${name}`, (c) => (c.input[name] = value.slice(0, -2)))],
+      ["length", changed(base.id, `long ${name}`, (c) => (c.input[name] = value + "00"))],
+    );
+  }
+}
+const hexFields2c = (refusing.length - beforeHexFields2c) / 2;
+for (const at of [0, -1]) {
+  refusing.push(
+    ["length", changed("reserve-new-keys", `short key at ${at}`, (c) => (c.input.newKeys.at(at).key = c.input.newKeys.at(at).key.slice(0, -2)))],
+    ["length", changed("reserve-new-keys", `long key at ${at}`, (c) => (c.input.newKeys.at(at).key += "00"))],
+  );
+}
+refusing.push(
+  // The README: a number of keys that does not fit the keys that follow. The good message has 5.
+  ...["0", "4", "6", "254"].map((count): [string, Case] => ["length", changed("reserve-new-keys", `number of keys ${count}`, (c) => (c.input.numberOfKeys = count))]),
+  ["length", changed("reserve-new-keys", "number of keys 1 and no key", (c) => Object.assign(c.input, { newKeys: [], numberOfKeys: "1" }))],
+  // Point 3 of ADR-113: the hash is 32 zero bytes as long as the reserve's last number is 0. The
+  // first good case of each label names a hash that is not zero, so number 1 cannot name it.
+  ...reserveLabels.map((label): [string, Case] => ["previous-hash", changed(firstGood(label, false).id, "sequence number 1", (c) => (c.input.sequenceNumber = "1"))]),
+  ...oneByteOf(bytes32("00")).map((hash): [string, Case] => [
+    "previous-hash",
+    changed("reserve-chain-1-payment", `the hash ${hash.slice(0, 4)} to ${hash.slice(-2)}`, (c) => (c.input.previousMessageHash = hash)),
+  ]),
+  // SIE-556: every later number that names 32 zero bytes is refused as number 2 is.
+  ...reserveLabels.map((label): [string, Case] => ["previous-hash", changed(firstGood(label, false).id, "32 zero bytes for the hash", (c) => (c.input.previousMessageHash = bytes32("00")))]),
+  ...["3", String(2n ** 32n - 1n)].map((number): [string, Case] => [
+    "previous-hash",
+    changed("reserve-fee-rate", `number ${number} with 32 zero bytes for the hash`, (c) => Object.assign(c.input, { sequenceNumber: number, previousMessageHash: bytes32("00") })),
+  ]),
+  // ADR-114: a set in which a seat has exactly one zero key is invalid as a whole, for each of
+  // the two keys, also beside an empty seat.
+  ...[0, 7, 19].flatMap((seat) =>
+    ["leanSphincsKey", "slhDsaKey"].map((name): [string, Case] => ["seat-keys", changed("validator-set-full", `seat ${seat} with a zero ${name} alone`, (c) => (c.input.seats[seat][name] = zeroKey(name)))]),
+  ),
+  ...["leanSphincsKey", "slhDsaKey"].map((name): [string, Case] => [
+    "seat-keys",
+    changed("validator-set-full", `seat 0 empty and seat 1 with a zero ${name} alone`, (c) => {
+      c.input.seats[0] = emptySeat;
+      c.input.seats[1][name] = zeroKey(name);
+    }),
+  ]),
+);
+
+test("the hex fields of the three messages of a reserve that get one byte less and one byte more are those of ADR-113", () => {
+  // By hand from point 3: the interface version, the network hash and the hash of the message
+  // before it in each of the three, and the key root, the hash of the spend secret and the
+  // randomness of a payment. The keys of a list are tried beside them.
+  assert.equal(hexFields2c, 3 * 3 + 3);
+});
 
 test("the hex fields of round 2b that get one byte less and one byte more are those of the ADR", () => {
   // By hand from section 9. An action has the interface version and the contract in each of
@@ -2954,6 +3347,121 @@ stopping.push(
   ["rootHash in input is not lower-case hex", changed("root-rejected", "the root hash in capitals", (c) => (c.input.rootHash = bytes32("EE")))],
   ["route in input is not a whole number in decimal text", changed("payout-refused-quick", "the route in hex", (c) => (c.input.route = "0x01"))],
   ["ownerSeats in input is not lower-case hex", changed("root-delayed", "the owner seats in decimal", (c) => (c.input.ownerSeats = "4"))],
+);
+
+// Round 2c. The three messages of a reserve. SIE-556: what no refusal reason has a name for
+// stops the program, and so does a message before that is not a good message of the same
+// reserve with the number before.
+const oneOfTwo = "not exactly one of previousMessageHash and messageBefore in input";
+const wouldBeRefused = (reason: string): string => `the message in messageBefore would be refused: ${reason}`;
+const noneOfThree = "messageLabel in messageBefore is none of the three labels";
+const notOneLess = (where: string): string => `sequenceNumber in messageBefore is not one less than in ${where}`;
+const otherReserve = (where: string): string => `messageBefore in ${where} names another reserve`;
+const aboveLast = `sequenceNumber in input is above ${2n ** 32n - 1n}`;
+stopping.push(
+  // Point 3 of ADR-113: a reserve number is below 2^15, and only reserve 0 may send a fee rate.
+  ...["reserve-payment", "reserve-new-keys"].flatMap((id) =>
+    [String(2n ** 15n), "65535"].map((reserve): [string, Case] => [`reserve in input is above ${2n ** 15n - 1n}`, changed(id, `reserve ${reserve}`, (c) => (c.input.reserve = reserve))]),
+  ),
+  ...["1", String(2n ** 15n - 1n)].map((reserve): [string, Case] => ["reserve in input is above 0", changed("reserve-fee-rate", `reserve ${reserve}`, (c) => (c.input.reserve = reserve))]),
+  // The sequence number is 1 for the first message, and 2^32 is refused.
+  ...reserveLabels.flatMap((label): [string, Case][] => {
+    const { id } = firstGood(label, false);
+    return [
+      [ruledOut("sequenceNumber"), changed(id, "sequence number 0", (c) => (c.input.sequenceNumber = "0"))],
+      [aboveLast, changed(id, "sequence number 2^32", (c) => (c.input.sequenceNumber = String(2n ** 32n)))],
+    ];
+  }),
+  [aboveLast, changed("reserve-payment", "sequence number 2^64 - 1", (c) => (c.input.sequenceNumber = String(2n ** 64n - 1n)))],
+  [ruledOut("sequenceNumber"), changed("reserve-chain-1-payment", "sequence number 0 with 32 zero bytes for the hash", (c) => (c.input.sequenceNumber = "0"))],
+  // The amount of a payment is at least 1, and one that does not fit its 12 bytes is never cut.
+  [ruledOut("amount"), changed("reserve-payment", "amount 0", (c) => (c.input.amount = "0"))],
+  ["amount in input does not fit 12 bytes", changed("reserve-payment", "amount 2^96", (c) => (c.input.amount = String(two96)))],
+  // A number of keys that is the number of the keys names no fault, and one above 255 has no byte.
+  ["numberOfKeys in input is the number of newKeys", changed("reserve-new-keys", "the number of keys as counted", (c) => (c.input.numberOfKeys = "5"))],
+  ["numberOfKeys in input is the number of newKeys", changed("reserve-new-keys-4-count-5", "the number of keys as counted in a case that would be refused", (c) => (c.input.numberOfKeys = "4"))],
+  ["numberOfKeys in input is the number of newKeys", changed("reserve-new-keys", "no keys and the number 0", (c) => Object.assign(c.input, { newKeys: [], numberOfKeys: "0" }))],
+  ...["256", String(2n ** 64n)].map((count): [string, Case] => ["numberOfKeys in input does not fit 1 bytes", changed("reserve-new-keys", `number of keys ${count}`, (c) => (c.input.numberOfKeys = count))]),
+  ["numberOfKeys in input is not a whole number in decimal text", changed("reserve-new-keys", "number of keys in hex", (c) => (c.input.numberOfKeys = "0x04"))],
+  ["numberOfKeys in input is not a whole number in decimal text", changed("reserve-new-keys", "number of keys as a JSON number", (c) => (c.input.numberOfKeys = 4))],
+  ["numberOfKeys in input is not a whole number in decimal text", changed("reserve-new-keys", "number of keys with a leading zero", (c) => (c.input.numberOfKeys = "04"))],
+  // The number of keys is a field of new keys alone.
+  ...["reserve-payment", "reserve-fee-rate"].map((id): [string, Case] => ["unknown field numberOfKeys in input", changed(id, "a number of keys", (c) => (c.input.numberOfKeys = "5"))]),
+  // The program counts the keys into 1 byte.
+  ["the number of newKeys does not fit 1 bytes", changed("reserve-new-keys", "256 keys", (c) => (c.input.newKeys = Array.from({ length: 256 }, (_, i) => ({ key: key32Of(i + 1) }))))],
+  // The list of the keys: what stops inside it stops the case.
+  ["field newKeys is missing in input", changed("reserve-new-keys", "without its keys", (c) => delete c.input.newKeys)],
+  ["newKeys is not a list", changed("reserve-new-keys", "the keys as an object", (c) => (c.input.newKeys = {}))],
+  ["newKeys is not an object", changed("reserve-new-keys", "the last key as text", (c) => (c.input.newKeys[4] = c.input.newKeys[4].key))],
+  ["unknown field colour in newKeys", changed("reserve-new-keys", "unknown field in the last key", (c) => colour(c.input.newKeys[4]))],
+  ["unknown field colour in newKeys", changed("reserve-new-keys-short", "unknown field in the last key of a case that would be refused", (c) => colour(c.input.newKeys[4]))],
+  ["field key is missing in newKeys", changed("reserve-new-keys", "the last key without its key", (c) => delete c.input.newKeys[4].key)],
+  ["key in newKeys is not lower-case hex", changed("reserve-new-keys", "the last key in capitals", (c) => (c.input.newKeys[4].key = bytes32("EE")))],
+  ["unknown field newKeys in input", changed("reserve-payment", "the keys of another message", (c) => (c.input.newKeys = []))],
+  // An unknown and a missing field in each of the three, and what the program works out.
+  ...reserveLabels.flatMap((label): [string, Case][] => {
+    const base = firstGood(label, false);
+    const last = Object.keys(base.input).at(-1)!;
+    return [
+      ["unknown field colour in input", changed(base.id, "unknown field", (c) => colour(c.input))],
+      [`field ${last} is missing in input`, changed(base.id, `without ${last}`, (c) => delete c.input[last])],
+      ["unknown field signed in input", changed(base.id, "the signed bytes given", (c) => (c.input.signed = "0x" + "00".repeat(40)))],
+      ["unknown field failure in input", changed(base.id, "a failure given", (c) => (c.input.failure = "invalid"))],
+    ];
+  }),
+  ["unknown field colour in input", changed("reserve-payment-short", "unknown field in a case that would be refused", (c) => colour(c.input))],
+  // The forms of the fields.
+  ["interfaceVersion in input is not lower-case hex", changed("reserve-payment", "interface version in decimal", (c) => (c.input.interfaceVersion = "256"))],
+  ["networkHash in input is not lower-case hex", changed("reserve-fee-rate", "network hash in capitals", (c) => (c.input.networkHash = bytes32("EE")))],
+  ["previousMessageHash in input is not lower-case hex", changed("reserve-new-keys", "the hash with half a byte", (c) => (c.input.previousMessageHash = c.input.previousMessageHash.slice(0, -1)))],
+  ["reserve in input is not a whole number in decimal text", changed("reserve-payment", "reserve in hex", (c) => (c.input.reserve = "0x0102"))],
+  ["sequenceNumber in input is not a whole number in decimal text", changed("reserve-payment", "sequence number as a JSON number", (c) => (c.input.sequenceNumber = 66051))],
+  ["unitsPerCredit in input is not a whole number in decimal text", changed("reserve-fee-rate", "units with a leading zero", (c) => (c.input.unitsPerCredit = "01"))],
+  // The README: a case names the message before it in exactly one of two fields.
+  [oneOfTwo, changed("reserve-payment", "the message before it beside its hash", (c) => (c.input.messageBefore = asMessageBefore("reserve-chain-1-payment")))],
+  [oneOfTwo, changed("reserve-chain-2-fee-rate", "a hash beside the message before it", (c) => (c.input.previousMessageHash = bytes32("a5")))],
+  [oneOfTwo, changed("reserve-chain-2-fee-rate", "32 zero bytes beside the message before it", (c) => (c.input.previousMessageHash = bytes32("00")))],
+  ...["reserve-new-keys", "reserve-chain-1-payment"].map((id): [string, Case] => [oneOfTwo, changed(id, "neither the hash nor the message before it", (c) => delete c.input.previousMessageHash)]),
+  [oneOfTwo, changed("reserve-chain-3-new-keys", "neither the hash nor the message before it", (c) => delete c.input.messageBefore)],
+  // The message before: an object with the label of one of the three messages and its fields.
+  ["messageBefore is not an object", changed("reserve-chain-2-fee-rate", "the message before it as text", (c) => (c.input.messageBefore = bytes32("a5")))],
+  ["messageBefore is not an object", changed("reserve-chain-2-fee-rate", "the message before it as a list", (c) => (c.input.messageBefore = [c.input.messageBefore]))],
+  [noneOfThree, changed("reserve-chain-2-fee-rate", "the message before it without its label", (c) => delete c.input.messageBefore.messageLabel)],
+  ...["0x0509", "0x0512", "0x050F", "toString"].map((label): [string, Case] => [noneOfThree, changed("reserve-chain-2-fee-rate", `the message before it under ${label}`, (c) => (c.input.messageBefore.messageLabel = label))]),
+  [noneOfThree, changed("reserve-chain-2-fee-rate", "the label of the message before it as a JSON number", (c) => (c.input.messageBefore.messageLabel = 1295))],
+  ["unknown field amount in messageBefore", changed("reserve-chain-2-fee-rate", "the payment before it under the label of a fee rate", (c) => (c.input.messageBefore.messageLabel = "0x0511"))],
+  ["unknown field colour in messageBefore", changed("reserve-chain-2-fee-rate", "unknown field in the message before it", (c) => colour(c.input.messageBefore))],
+  ["unknown field colour in messageBefore", changed("reserve-chain-3-new-keys", "unknown field two messages before it", (c) => colour(c.input.messageBefore.messageBefore))],
+  ["unknown field id in messageBefore", changed("reserve-chain-2-fee-rate", "an id in the message before it", (c) => (c.input.messageBefore.id = "reserve-chain-1-payment"))],
+  ["field endTime is missing in messageBefore", changed("reserve-chain-2-fee-rate", "the message before it without its end time", (c) => delete c.input.messageBefore.endTime)],
+  ["keyRoot in messageBefore is not lower-case hex", changed("reserve-chain-2-fee-rate", "a key root in capitals in the message before it", (c) => (c.input.messageBefore.keyRoot = bytes32("EE")))],
+  [oneOfTwo.replace("input", "messageBefore"), changed("reserve-chain-2-fee-rate", "the message before it without its hash", (c) => delete c.input.messageBefore.previousMessageHash)],
+  // SIE-556: a message before that would itself be refused, for each of its reasons, also two
+  // messages back. A number of keys is no field of a good message.
+  ...["0x000a", "0x0101"].map((version): [string, Case] => [wouldBeRefused("version"), changed("reserve-chain-2-fee-rate", `version ${version} in the message before it`, (c) => (c.input.messageBefore.interfaceVersion = version))]),
+  [wouldBeRefused("length"), changed("reserve-chain-2-fee-rate", "a short key root in the message before it", (c) => (c.input.messageBefore.keyRoot = c.input.messageBefore.keyRoot.slice(0, -2)))],
+  [wouldBeRefused("length"), changed("reserve-payment-after-new-keys", "a long key in the message before it", (c) => (c.input.messageBefore.newKeys[0].key += "00"))],
+  [wouldBeRefused("previous-hash"), changed("reserve-chain-2-fee-rate", "number 1 with a hash that is not zero before it", (c) => (c.input.messageBefore.previousMessageHash = bytes32("a5")))],
+  [wouldBeRefused("previous-hash"), changed("reserve-payment-after-payment", "a later number with 32 zero bytes before it", (c) => (c.input.messageBefore.previousMessageHash = bytes32("00")))],
+  [wouldBeRefused("previous-hash"), changed("reserve-chain-3-new-keys", "number 1 with a hash that is not zero two messages before it", (c) => (c.input.messageBefore.messageBefore.previousMessageHash = bytes32("a5")))],
+  [wouldBeRefused("length"), changed("reserve-chain-5-fee-rate", "a short randomness four messages before it", (c) => (firstOfChain(c.input).randomness = firstOfChain(c.input).randomness.slice(0, -2)))],
+  [wouldBeRefused("length"), changed("reserve-payment-after-new-keys", "the number 4 before the 5 keys of the message before it", (c) => (c.input.messageBefore.numberOfKeys = "4"))],
+  ["numberOfKeys in messageBefore is the number of newKeys", changed("reserve-payment-after-new-keys", "the number 5 before the 5 keys of the message before it", (c) => (c.input.messageBefore.numberOfKeys = "5"))],
+  // What stops a message stops it as a message before too.
+  ["amount in messageBefore is a value that the ADR rules out", changed("reserve-chain-2-fee-rate", "amount 0 in the message before it", (c) => (c.input.messageBefore.amount = "0"))],
+  ["reserve in messageBefore is above 0", changed("reserve-chain-3-new-keys", "a fee rate of reserve 1 before it", (c) => (c.input.messageBefore.reserve = "1"))],
+  // SIE-556: a message before of another reserve.
+  [otherReserve("input"), changed("reserve-chain-3-new-keys", "reserve 1 behind a message of reserve 0", (c) => (c.input.reserve = "1"))],
+  [otherReserve("input"), changed("reserve-payment-after-payment", "the next reserve", (c) => (c.input.reserve = oneMore(c.input.reserve)))],
+  [otherReserve("input"), changed("reserve-payment-after-payment", "the payment before it of the next reserve", (c) => (c.input.messageBefore.reserve = oneMore(c.input.messageBefore.reserve)))],
+  [otherReserve("messageBefore"), changed("reserve-chain-4-payment", "reserve 1 for it and for the message before it alone", (c) => Object.assign(c.input, { reserve: "1", messageBefore: { ...c.input.messageBefore, reserve: "1" } }))],
+  // SIE-556: a message before whose number is not one less: the same, two less, one more, and
+  // number 1, which has no message before it.
+  ...["2", "4", "5", "1"].map((number): [string, Case] => [notOneLess("input"), changed("reserve-chain-3-new-keys", `number ${number} behind number 2`, (c) => (c.input.sequenceNumber = number))]),
+  [notOneLess("input"), changed("reserve-chain-2-fee-rate", "number 1 behind number 1", (c) => (c.input.sequenceNumber = "1"))],
+  [notOneLess("input"), changed("reserve-payment-after-payment", "the number before the message before it", (c) => (c.input.messageBefore.sequenceNumber = c.input.sequenceNumber))],
+  [notOneLess("messageBefore"), changed("reserve-chain-4-payment", "number 3 behind number 3 two messages before it", (c) => (c.input.messageBefore.messageBefore.sequenceNumber = "3"))],
+  ["sequenceNumber in messageBefore is a value that the ADR rules out", changed("reserve-chain-2-fee-rate", "number 1 behind number 0", (c) => Object.assign(c.input, { sequenceNumber: "1", messageBefore: { ...c.input.messageBefore, sequenceNumber: "0" } }))],
 );
 
 for (const [message, c] of stopping) {

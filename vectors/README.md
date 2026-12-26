@@ -7,14 +7,13 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
-| `inputs-round-2a.json` | Inputs of round 2a, which wait until both programs know them: lines, roots, Quick batches, approvals and records. No test of a program reads it. It need not be there |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, `inputs-next.json` and `inputs-round-2a.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, `inputs-next.json` if it is there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -169,11 +168,11 @@ The last four are for the map of a path by key, so only for trees by key. Each s
 * In a tree by key, the position of a place is its key, read as one big-endian number. `level` and `index` of a listed node follow from that.
 * `sibling` counts from 0 through the siblings in the order in which the path lists them. In a tree by key it counts all 384 siblings, three per level, also the zero ones that the path does not list: leaves first and lowest child first.
 
-## inputs-next.json and inputs-round-2a.json
+## Waiting cases
 
-A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. It waits in one of these two files instead, in the same form and with the same fields. `check.py` checks the cases of all the files together: an `id` is used once in all of them, `madeFrom` may name a case of another file, and the cases of all of them cover the labels. `compare.py` runs no program on a waiting file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and the waiting file goes.
+A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. Until both know it, it waits in a waiting file, in the same form and with the same fields. `check.py` checks the cases of all the files together: an `id` is used once in all of them, `madeFrom` may name a case of another file, and the cases of all of them cover the labels. `compare.py` runs no program on a waiting file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and the waiting file goes.
 
-The two files differ in who reads them. The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so a case can wait there only if both programs already know it. `inputs-round-2a.json` holds the cases of round 2a, which no program knows yet, and no test of a program reads it. The change that teaches a program the labels of round 2a also makes the tests of that program work out this file.
+The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so only cases that both programs can already work out may wait there. Cases with a label that a program does not know yet need a waiting file of their own, which no test of a program reads yet and whose name `check.py` knows.
 
 ## Output of a program
 

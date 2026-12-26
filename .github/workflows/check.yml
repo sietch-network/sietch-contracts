@@ -9,8 +9,25 @@ permissions:
 
 jobs:
   check:
+    name: check (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # tools/test-ci.sh fails unless tools/ci.sh and each case of the self-test are
+        # in exactly one of these commands.
+        include:
+          - part: tools/ci.sh
+            command: bash tools/ci.sh
+          - part: "self-test: control"
+            command: bash tools/test-ci-real.sh control
+          - part: "self-test: slither"
+            command: bash tools/test-ci-real.sh slither
+          - part: "self-test: abi"
+            command: bash tools/test-ci-real.sh abi
+          - part: "self-test: vector-file, formatting, failing-test"
+            command: bash tools/test-ci-real.sh vector-file formatting failing-test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,5 +78,4 @@ jobs:
           package-manager-cache: false
 
       - run: bash tools/test-ci.sh
-      - run: bash tools/ci.sh
-      - run: bash tools/test-ci-real.sh
+      - run: ${{ matrix.command }}

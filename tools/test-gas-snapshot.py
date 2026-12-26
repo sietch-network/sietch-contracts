@@ -17,13 +17,21 @@ import unittest
 REPO = Path(__file__).resolve().parent.parent
 PROGRAM = REPO / "tools" / "gas-snapshot.py"
 
-LEFT_OUT = "^test_the_(abi|storage_layout)_"
+LEFT_OUT = "^(test_the_(abi|storage_layout)_|testFuzz_)"
 ADVICE = (
     "Read a file under out/ in the test itself and start its name with test_the_abi_ "
     "or test_the_storage_layout_, and give no other test such a name."
 )
 ELSEWHERE = "a path into out/ outside the body of a test that is left out of the gas comparison"
 NO_READ = "reads no file under out/ in its own body"
+NEEDS_THE_PREFIX = (
+    "has a parameter, so Forge fuzzes it: start its name with testFuzz_ "
+    "to leave it out of the gas comparison"
+)
+MUST_LOSE_THE_PREFIX = (
+    "has no parameter, so Forge does not fuzz it: take testFuzz_ from its name "
+    "to keep it in the gas comparison"
+)
 
 FAKE_FORGE = """#!/usr/bin/env bash
 printf '%s\\n' "$PWD" "$@" >>"$FORGE_LOG"
@@ -94,13 +102,14 @@ class GasSnapshotTest(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         self.assertEqual(len(self.forge_calls()), 5)
 
-    def expect_refusal(self, *problems: str) -> None:
+    def expect_refusal(self, *problems: str, advice: bool = True) -> None:
         """Both modes report exactly these problems and do not start forge."""
+        expected = [*problems, ADVICE] if advice else list(problems)
         for arguments in ([], ["--check"]):
             result = self.run_program(*arguments)
 
             self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertEqual(result.stderr.splitlines(), [*problems, ADVICE])
+            self.assertEqual(result.stderr.splitlines(), expected)
             self.assertEqual(self.forge_calls(), [])
 
     def test_without_an_argument_forge_writes_the_snapshot(self) -> None:
@@ -342,6 +351,110 @@ contract MadeUpTest {
                 self.expect_refusal(
                     "test/MadeUp.t.sol:2: cannot tell where this comment or string ends"
                 )
+
+    def test_a_test_with_a_parameter_and_another_name_is_refused(self) -> None:
+        for name, rest in (
+            ("test_made_up", "(uint256 a) public {}"),
+            ("testFuzzMadeUp", "(uint256) external pure {}"),
+            ("testMadeUp", "(\n        uint256 a,\n        uint256 b\n    ) public {}"),
+        ):
+            with self.subTest(name=name):
+                self.write(f"contract MadeUpTest {{\n    function {name}{rest}\n}}\n")
+
+                self.expect_refusal(
+                    f"test/MadeUp.t.sol:2: {name} {NEEDS_THE_PREFIX}", advice=False
+                )
+
+    def test_a_testfuzz_name_without_a_parameter_is_refused(self) -> None:
+        for rest in ("() public {}", "() external view {}", "(/* uint256 a */) public {}"):
+            with self.subTest(rest=rest):
+                self.write(f"contract MadeUpTest {{\n    function testFuzz_made_up{rest}\n}}\n")
+
+                self.expect_refusal(
+                    f"test/MadeUp.t.sol:2: testFuzz_made_up {MUST_LOSE_THE_PREFIX}",
+                    advice=False,
+                )
+
+    def test_a_testfuzz_test_with_a_parameter_passes(self) -> None:
+        self.expect_pass(
+            """contract MadeUpTest {
+    function testFuzz_made_up(uint256 a) public {}
+
+    function testFuzz_made_up_with_two(
+        uint256 a,
+        uint256 b
+    ) external pure {}
+
+    function testFuzz_made_up_with_orders(Order[8] calldata orders)
+        public
+    {}
+}
+"""
+        )
+
+    def test_a_helper_with_a_parameter_passes(self) -> None:
+        self.expect_pass(
+            """contract MadeUpTest {
+    function testHelper(uint256 a) internal pure {}
+    function testOwnHelper(uint256 a) private pure {}
+}
+"""
+        )
+
+    def test_a_function_that_is_no_test_may_have_a_parameter(self) -> None:
+        self.expect_pass(
+            """contract MadeUpTest {
+    function setTheFee(uint16 fee) public {}
+}
+"""
+        )
+
+    def test_a_declaration_without_a_body_may_have_a_parameter(self) -> None:
+        self.expect_pass(
+            """abstract contract MadeUp {
+    function test_made_up(uint256 a) public virtual;
+}
+"""
+        )
+
+    def test_only_a_comment_between_the_parentheses_is_no_parameter(self) -> None:
+        self.expect_pass(
+            """contract MadeUpTest {
+    function test_made_up(/* uint256 a */) public {}
+
+    function test_made_up_too(
+        // uint256 a
+    ) external {}
+}
+"""
+        )
+
+    def test_out_read_by_a_testfuzz_test_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function testFuzz_made_up(uint256 a) public view {
+        vm.readFile("out/A.sol/A.json");
+    }
+}
+"""
+        )
+
+        self.expect_refusal(f"test/MadeUp.t.sol:3: {ELSEWHERE}")
+
+    def test_the_advice_on_out_follows_when_both_kinds_are_found(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function test_made_up(uint256 a) public view {
+        vm.readFile("out/A.sol/A.json");
+    }
+}
+"""
+        )
+
+        self.expect_refusal(
+            f"test/MadeUp.t.sol:2: test_made_up {NEEDS_THE_PREFIX}",
+            f"test/MadeUp.t.sol:3: {ELSEWHERE}",
+        )
 
 
 if __name__ == "__main__":

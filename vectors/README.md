@@ -8,13 +8,14 @@ Shared test vectors for the interface version `0x0100`.
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
 | `inputs-round-2b.json` | Inputs of the cases of round 2b, which wait until both programs know their labels. No test of a program reads it yet |
+| `inputs-events-calls.json` | Inputs of the cases of six events, the sanctions question and three calls, which wait until both programs know them. No test of a program reads it yet |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json` and `inputs-round-2b.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json` and `inputs-events-calls.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -44,7 +45,7 @@ An object with `interfaceVersion` and `cases`.
 | Field of a case | Content |
 | --- | --- |
 | `id` | Text, used once |
-| `label` | A `number` from `labels.json` |
+| `label` | A `number` from `labels.json`, or one of the ten names under "Events, the sanctions question and calls" |
 | `input` | An object, see below |
 | `refused` | Only in a case that must be refused: the expected reason |
 | `madeFrom` | In every case with `refused` and in no other: the `id` of a good case with the same label |
@@ -56,7 +57,7 @@ A refused input differs from the input of its `madeFrom` case in a single field,
 
 ### Refusal reasons
 
-`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`
+`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`, `padding`
 
 ### Fields of an input
 
@@ -69,7 +70,7 @@ A case of a node label holds either one node or a tree:
 * One node has `child0`, `child1`, `child2` and `child3`.
 * A tree has `leaves` and the fields of the next section.
 
-A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes.
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls".
 
 ### Lines, seats and values that are not given
 
@@ -233,6 +234,65 @@ The own values of an action, by its code:
 
 `0x0002`, `0x0004` to `0x0007`, `0x000d`, `0x0010` and `0x0011` have no own value.
 
+### Events, the sanctions question and calls
+
+Ten things of ADR-101 section 10 have cases and no label number: the events `Deposited`, `RootRejected`, `RootVoided`, `RootDelayed`, `PayoutRefused` and `ExitEntry`, the question `isSanctioned`, and the inputs of the calls `refundDeposit`, `payExit` and `collectDepositFee`. A case holds the name in `label` in place of a number, spelled as here. `check.py` holds the ten names. `labels.json` holds none of them, because it equals the label table of the ADR.
+
+* The fields of a deposit record, of a record `0x0602` and of a line stand at the top of the input, with the names that they have in `0x0601`, `0x0602` and `0x0302`. A case gives no note hash of a deposit record, as in `0x0601`.
+* `Deposited` has the fields of the deposit record and `caller`. `collectDepositFee` has the fields of the deposit record alone. `refundDeposit` has them with `oneTimeKey`, `salt`, `keyPath` and `receiver`. Its key path is a pattern and leads to no root: the case shows the order of the input and no call that a vault accepts.
+* `payExit` has `marker`, `entryKind` and the fields of what follows the marker: a line for the kinds 2 and 3, a record `0x0602` for the kinds 4 and 5, a deposit record for kind 6. `entryKind` is no part of the bytes. It says which row of the ADR's table is meant, because the contract takes the kind from the entry that it has stored. For kind 5 the `kind` of the record says which record follows: 2 is a claim record and 1 a request record.
+* `marker` in `payExit` is given once. With a line or a record `0x0602` it is the marker in front and also the one in the line or the record.
+* `kind` keeps its meaning: the kind of a record `0x0602`. The kind of an exit entry is `entryKind`, in `ExitEntry` and in `payExit`.
+* A case of `ExitEntry` gives every value of the event, also one that the ADR makes zero or equal to another. The programs fill in none. `oldSpend1` is hex in every case, also for kind 4, where it holds the request number: the input gives the whole value with its zero bytes. `payHash` is given, as a pattern.
+* For the three calls, the bytes are the inputs in the ADR's order without padding, and not Ethereum's call data (SIE-232 rule 10). Every wrong length of the ten names has the reason `length`, never `leftover`.
+
+The words are those of ADR-101 section 10, which alone says how each value is laid out. A name that a table above has keeps its meaning and its form.
+
+| Name | In | Words of the ADR |
+| --- | --- | --- |
+| `caller` | `Deposited` | Caller: the address that called `deposit` |
+| `rootHash` | `RootRejected`, `RootVoided`, `RootDelayed` | Root hash |
+| `restartNumber` | `RootRejected`, `RootVoided` | New restart number |
+| `ownerSeats` | `RootDelayed` | Owner seats: the map, as its byte |
+| `watcherSeats` | `RootDelayed` | Watcher seats: the map, as its byte |
+| `route` | `PayoutRefused` | Route: the code |
+| `marker` | `PayoutRefused`, `ExitEntry`, `payExit` | Marker, marker of the entry |
+| `lineId` | `PayoutRefused` | Line ID, or zero for routes 5 and 6 |
+| `receiver` | `PayoutRefused`, `ExitEntry`, `refundDeposit` | Receiver, receiver in the entry |
+| `entryKind` | `ExitEntry`, `payExit` | Kind: 2 to 6, or in `ExitEntry` 0 after the claim was cancelled |
+| `payHash` | `ExitEntry` | Hash of what `payExit` is given |
+| `amount` | `ExitEntry` | Amount owed. For a refund the amount credited |
+| `age` | `ExitEntry` | Age |
+| `filedAt` | `ExitEntry` | Time of filing |
+| `owner` | `ExitEntry` | Owner in the entry |
+| `withdrawalAge` | `ExitEntry` | Older age only: age of W, the root in which the withdrawal stands. 0 means that no older age stands |
+| `oldMarker1` | `ExitEntry` | Older age only: marker of the first old note |
+| `oldSpend1` | `ExitEntry` | Older age only: its line ID. For kind 4 the request number |
+| `oldMarker2` | `ExitEntry` | Marker of the second old note, or zero |
+| `oldSpend2` | `ExitEntry` | Its line ID, or zero |
+| `vault` | `ExitEntry` | Vault: the vault's number. 0 after the claim was cancelled |
+| `address` | `isSanctioned` | The address |
+| `oneTimeKey` | `refundDeposit` | One-time key |
+| `salt` | `refundDeposit` | Salt |
+| `keyPath` | `refundDeposit` | Key path |
+
+A refused case of a name has the fields of its `madeFrom` case and exactly one more, which names the fault. The programs build the faulty bytes from it.
+
+| Field | Content | Reason |
+| --- | --- | --- |
+| `extraBytes` | These bytes follow at the end. At least one byte | `length` |
+| `missingBytes` | So many bytes are missing at the end, as decimal text. At least 1 | `length` |
+| `recordLength` | `Deposited` only: the number in the length field of the record, as decimal text. The event data keeps its length | `length` |
+| `changedByte` | An object with `offset` and `value` and nothing else: this byte of the event data has another value. `offset` is decimal text and counts from 0. `value` is one byte as hex and never `0x00`, which a padding byte has already | `padding` |
+
+* A good case has none of the four. A refused case of a name has the reason that the table gives for its field.
+* `missingBytes`, `recordLength`, `changedByte` and the reason `padding` stand in no case of a label number. `extraBytes` stands there as before.
+* `changedByte` is the only place in a file of inputs where an offset stands, because there the offset is the fault itself.
+
+`check.py` asks of each name what it asks of a label with a fixed length: a good case, a refused case with `missingBytes` of 1 and one with exactly one byte in `extraBytes`. `payExit` is one layout for each kind of exit entry. `check.py` holds the kinds 2 to 6 of "What `payExit` takes", asks the three cases of each kind, and takes a good case of `payExit` only with a kind of that list. Kind 5 needs a good case with a claim record and one with a request record. `PayoutRefused` needs a good case of each of the routes 1 to 6. A good case in which all numbers differ and all hex values differ is asked of each name, and of each kind of `payExit`.
+
+A padding byte that is not zero is refused in `RootRejected`, `RootVoided`, `RootDelayed` and `ExitEntry`. For each padded value of these events one case changes the padding byte directly in front of it, and one case of each event changes the first byte of a padded word. There is no case for a padding byte in `Deposited`, in `PayoutRefused` or in the question, for an unknown route or kind, or for the zero bytes in front of a request number in `oldSpend1`: neither the ADR nor SIE-232 says which refusal follows.
+
 ### Trees
 
 A place is named by `position`, by `depositNumber` or, in a tree by key, by `key`.
@@ -263,6 +323,8 @@ A case that a program does not know yet would stop `compare.py`, which runs both
 
 The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so only cases that both programs can already work out may wait there. Cases with a label that a program does not know yet need a waiting file of their own, which no test of a program reads yet and whose name `check.py` knows. `inputs-round-2b.json` is that file for round 2b: the actions `0x0508`, the labels `0x050b` to `0x050e` and `0xff01` to `0xff03`, and three more cases of `0x0303` and `0x0602`. The change that teaches a program these labels also makes the tests of that program work out this file.
 
+`inputs-events-calls.json` is that file for the ten names of "Events, the sanctions question and calls".
+
 ## Output of a program
 
 A program writes one object with `interfaceVersion` and `cases`, the cases in the order of `inputs.json`, as JSON with an indent of 2 spaces and a final newline. Each case has, in this order, `id`, `label`, `input` as given, and then:
@@ -272,6 +334,10 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 | Good | `bytes`: everything that was hashed, label included. `result`: the output of the hash function. `bytes` is left out where nothing was hashed, also for one node |
 | Good tree | `bytes` and `result` of the root, then `path` if the case has `pathOf`: the bytes of that path. `bytes` is left out where nothing was hashed |
 | Refused | `refused`: the reason that the program found |
+| Good, of a name | `bytes`: the event data, the question or the input of the call. For an event then `topic`: its first topic. There is no `result` |
+| Refused, of a name | `bytes`: the faulty data, then `refused`. So core and the contracts can read the faulty bytes from the file |
+
+The two rows for a name are the form that SIE-534 and SIE-535 build into the programs.
 
 A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
 

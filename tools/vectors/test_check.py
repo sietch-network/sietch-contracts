@@ -76,6 +76,59 @@ def vectors_for(inputs: dict) -> dict:
     }
 
 
+# SIE-533, table "Form": the names that stand in `label` in place of a number.
+NAMES = [
+    "Deposited",
+    "RootRejected",
+    "RootVoided",
+    "RootDelayed",
+    "PayoutRefused",
+    "ExitEntry",
+    "isSanctioned",
+    "refundDeposit",
+    "payExit",
+    "collectDepositFee",
+]
+# ADR-101 section 10: the route codes of `PayoutRefused` and the kinds of `payExit`.
+ROUTES = ["1", "2", "3", "4", "5", "6"]
+ENTRY_KINDS = ["2", "3", "4", "5", "6"]
+
+
+def made_up_named_cases() -> list:
+    """What the check asks of the ten names: of each a good case, the same with one byte
+    missing and with one byte more, a good case of each route, and the three of each kind
+    of payExit, kind 5 with a claim record (`kind` 2) and a request record (`kind` 1)."""
+    cases = []
+
+    def add(identifier: str, name: str, lengths: bool = True, **fields: str):
+        good = {"marker": "0x22", **fields}
+        cases.append({"id": identifier, "label": name, "input": good})
+        faults = {"short": {"missingBytes": "1"}, "long": {"extraBytes": "0xff"}}
+        for word, fault in faults.items() if lengths else ():
+            cases.append(
+                {
+                    "id": f"{identifier}-{word}",
+                    "label": name,
+                    "input": {**good, **fault},
+                    "refused": "length",
+                    "madeFrom": identifier,
+                }
+            )
+
+    for name in NAMES:
+        if name == "PayoutRefused":
+            for route in ROUTES:
+                add(f"{name}-{route}", name, lengths=route == "1", route=route)
+        elif name == "payExit":
+            for kind in ("2", "3", "4", "6"):
+                add(f"{name}-{kind}", name, entryKind=kind)
+            add(f"{name}-5-claim", name, entryKind="5", kind="2")
+            add(f"{name}-5-request", name, lengths=False, entryKind="5", kind="1")
+        else:
+            add(name, name)
+    return cases
+
+
 class Made(unittest.TestCase):
     # None: the file that belongs to the inputs.
     vectors = None
@@ -90,6 +143,9 @@ class Made(unittest.TestCase):
         self.next = None
         # None: there is no inputs-round-2b.json.
         self.round = None
+        # The cases of the ten names, which the check asks of every folder. They wait in
+        # inputs-events-calls.json, so inputs.json keeps its five cases. None: no such file.
+        self.events = {"interfaceVersion": "0x0100", "cases": made_up_named_cases()}
 
     def case(self, identifier: str) -> dict:
         return next(case for case in self.inputs["cases"] if case["id"] == identifier)
@@ -103,6 +159,8 @@ class Made(unittest.TestCase):
             (self.folder / "inputs-next.json").write_text(json.dumps(self.next))
         if self.round is not None:
             (self.folder / "inputs-round-2b.json").write_text(json.dumps(self.round))
+        if self.events is not None:
+            (self.folder / "inputs-events-calls.json").write_text(json.dumps(self.events))
 
     def found(self) -> list[str]:
         self.write()
@@ -1161,8 +1219,10 @@ class RoundFile(Made):
             "madeFrom": origin,
         }
 
-    def new_cases(self, *cases):
+    def new_cases(self, *cases) -> dict:
+        """Puts these cases and no other into the file, and gives its document."""
         self.round = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.round
 
     def next_cases(self, *cases):
         self.next = {"interfaceVersion": "0x0100", "cases": list(cases)}
@@ -1215,8 +1275,8 @@ class RoundFile(Made):
         self.assert_only(f"{self.NAME}: case number 0: no id")
 
     def test_its_case_in_the_published_file(self):
-        self.new_cases(self.good())
-        self.vectors = vectors_for({"cases": self.inputs["cases"] + self.round["cases"]})
+        document = self.new_cases(self.good())
+        self.vectors = vectors_for({"cases": self.inputs["cases"] + document["cases"]})
         self.assertIn(
             "sietch-vectors.json: case number 5: is not in inputs.json", self.found()
         )
@@ -1233,18 +1293,32 @@ class RoundFile(Made):
         self.assert_replaced(b"{", "cannot be read (JSONDecodeError)")
 
     def test_another_key_beside_the_cases(self):
-        self.new_cases(self.good())
-        self.round["note"] = "x"
+        self.new_cases(self.good())["note"] = "x"
         self.assert_only(f"{self.NAME}: the keys must be interfaceVersion, cases")
 
     def test_another_interface_version(self):
-        self.new_cases(self.good())
-        self.round["interfaceVersion"] = "0x000a"
+        self.new_cases(self.good())["interfaceVersion"] = "0x000a"
         self.assert_only(f"{self.NAME}: interfaceVersion must be 0x0100")
 
     def test_zero_cases(self):
         self.new_cases()
         self.assert_only(f"{self.NAME}: no cases")
+
+
+class EventsAndCallsFile(RoundFile):
+    """inputs-events-calls.json, with every test that the other waiting file has."""
+
+    NAME = "inputs-events-calls.json"
+
+    def setUp(self):
+        super().setUp()
+        # The cases of the names wait in the other file here, so that this one holds
+        # only what a test puts into it.
+        self.round, self.events = self.events, None
+
+    def new_cases(self, *cases) -> dict:
+        self.events = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.events
 
 
 class KeyPathFields(Made):
@@ -1614,6 +1688,608 @@ class TheCommittedCasesOfRound2b(unittest.TestCase):
         for number in self.LABELS:
             with self.subTest(number):
                 self.assertIn(number, labels)
+
+
+class Named(Made):
+    """The made-up cases of the ten names, in the file where they wait."""
+
+    def named(self, identifier: str) -> dict:
+        return next(case for case in self.events["cases"] if case["id"] == identifier)
+
+    def remove(self, *identifiers: str):
+        self.events["cases"] = [
+            case for case in self.events["cases"] if case["id"] not in identifiers
+        ]
+
+    def put(self, identifier: str, **fields: str):
+        """Fields in a good case and in the refused cases made from it."""
+        for case in self.events["cases"]:
+            if identifier in (case["id"], case.get("madeFrom")):
+                case["input"].update(fields)
+
+    def refuse(self, origin: str, reason: str, **change):
+        """A refused case z: the input of `origin` with `change`."""
+        good = self.named(origin)
+        self.events["cases"].append(
+            {
+                "id": "z",
+                "label": good["label"],
+                "input": {**good["input"], **change},
+                "refused": reason,
+                "madeFrom": origin,
+            }
+        )
+
+
+class Names(Named):
+    """A label is a number of labels.json or one of the ten names."""
+
+    def add(self, name: str):
+        fields = {"marker": "0x23"}
+        if name == "payExit":
+            fields["entryKind"] = "2"
+        self.inputs["cases"].append({"id": "z", "label": name, "input": fields})
+
+    def test_the_names_of_the_check_are_those_of_the_issue(self):
+        self.assertEqual(len(NAMES), 10)
+        self.assertEqual(sorted(check.NAMES), sorted(NAMES))
+
+    def test_a_case_of_each_name_passes_in_inputs_json(self):
+        for name in NAMES:
+            with self.subTest(name):
+                self.setUp()
+                self.add(name)
+                self.assertEqual(self.found(), [])
+
+    def test_a_misspelled_name(self):
+        for name in ("Deposit", "RootReject", "isSanctionned", "payExits", "Deposited ", "Paid"):
+            with self.subTest(name):
+                self.setUp()
+                self.add(name)
+                self.assert_only(f"case z: label {name!r} is not in labels.json")
+
+    def test_a_name_in_other_upper_or_lower_case(self):
+        for name in NAMES:
+            for other in {name.lower(), name.upper(), name.swapcase()} - {name}:
+                with self.subTest(other):
+                    self.setUp()
+                    self.add(other)
+                    self.assert_only(f"case z: label {other!r} is not in labels.json")
+
+    def test_a_name_in_labels_json(self):
+        for name in NAMES:
+            with self.subTest(name):
+                self.labels = made_up_labels() + [label(name, None)]
+                self.assert_only(
+                    "labels.json: entry 4: number is not 0x and four lower-case hex digits"
+                )
+
+
+class CoverageOfNames(Named):
+    """Each name needs a good case, one with a byte missing and one with a byte more.
+    payExit needs them for each kind."""
+
+    # What the check calls each layout, and the id of its good case with the two length cases.
+    LAYOUTS = {
+        **{name: name for name in NAMES if name not in ("PayoutRefused", "payExit")},
+        "PayoutRefused": "PayoutRefused-1",
+        "payExit with entry kind 2": "payExit-2",
+        "payExit with entry kind 3": "payExit-3",
+        "payExit with entry kind 4": "payExit-4",
+        "payExit with entry kind 5": "payExit-5-claim",
+        "payExit with entry kind 6": "payExit-6",
+    }
+
+    def test_there_are_fourteen_layouts(self):
+        self.assertEqual(len(self.LAYOUTS), 9 + len(ENTRY_KINDS))
+
+    def test_a_name_without_a_case(self):
+        for name in NAMES:
+            if name == "payExit":
+                continue
+            with self.subTest(name):
+                self.setUp()
+                self.remove(*(c["id"] for c in self.events["cases"] if c["label"] == name))
+                self.assert_only(f"{name} has no good case")
+
+    def test_a_kind_of_pay_exit_without_a_case(self):
+        for kind in ENTRY_KINDS:
+            with self.subTest(kind):
+                self.setUp()
+                self.remove(
+                    *(
+                        case["id"]
+                        for case in self.events["cases"]
+                        if case["input"].get("entryKind") == kind
+                    )
+                )
+                self.assert_only(f"payExit with entry kind {kind} has no good case")
+
+    def test_with_refused_cases_only(self):
+        self.remove("Deposited")
+        self.assert_only("Deposited has no good case")
+
+    def test_without_the_case_with_a_byte_missing(self):
+        for layout, identifier in self.LAYOUTS.items():
+            with self.subTest(layout):
+                self.setUp()
+                self.remove(f"{identifier}-short")
+                self.assert_only(f"{layout} has no refused case with one byte missing")
+
+    def test_without_the_case_with_a_byte_more(self):
+        for layout, identifier in self.LAYOUTS.items():
+            with self.subTest(layout):
+                self.setUp()
+                self.remove(f"{identifier}-long")
+                self.assert_only(f"{layout} has no refused case with one byte more")
+
+    def test_two_bytes_missing_do_not_count(self):
+        self.named("Deposited-short")["input"]["missingBytes"] = "2"
+        self.assert_only("Deposited has no refused case with one byte missing")
+
+    def test_two_bytes_more_do_not_count(self):
+        self.named("Deposited-long")["input"]["extraBytes"] = "0xffff"
+        self.assert_only("Deposited has no refused case with one byte more")
+
+    def test_a_case_that_changes_a_second_field_does_not_count(self):
+        for word, lack in (("short", "missing"), ("long", "more")):
+            with self.subTest(word):
+                self.setUp()
+                self.named(f"Deposited-{word}")["input"]["marker"] = "0x23"
+                self.assert_only(f"Deposited has no refused case with one byte {lack}")
+
+    def test_a_length_case_of_another_kind_does_not_count(self):
+        self.named("payExit-3-short")["input"]["entryKind"] = "2"
+        self.assert_only(
+            "payExit with entry kind 3 has no refused case with one byte missing"
+        )
+
+    def test_a_route_without_a_good_case(self):
+        for route in ROUTES:
+            with self.subTest(route):
+                self.setUp()
+                if route == "1":
+                    # Its two length cases stay made from it, so only the route is missing.
+                    self.put("PayoutRefused-1", route="2")
+                else:
+                    self.remove(f"PayoutRefused-{route}")
+                self.assert_only(f"PayoutRefused has no good case of route {route}")
+
+    def test_a_refused_case_of_a_route_does_not_count(self):
+        self.remove("PayoutRefused-3")
+        self.refuse("PayoutRefused-1", "length", route="3", missingBytes="1")
+        self.assert_only("PayoutRefused has no good case of route 3")
+
+    def test_kind_5_without_a_request_record(self):
+        self.remove("payExit-5-request")
+        self.assert_only(
+            "payExit with entry kind 5 has no good case with a request record"
+        )
+
+    def test_kind_5_without_a_claim_record(self):
+        self.put("payExit-5-claim", kind="1")
+        self.assert_only("payExit with entry kind 5 has no good case with a claim record")
+
+    def test_a_record_in_another_kind_does_not_count(self):
+        self.remove("payExit-5-request")
+        self.put("payExit-4", kind="1")
+        self.assert_only(
+            "payExit with entry kind 5 has no good case with a request record"
+        )
+
+
+class EqualValuesOfNames(Named):
+    """A good case with all its fields different is asked of each name, and of each kind
+    of payExit."""
+
+    def test_two_equal_numbers(self):
+        for layout, identifier in CoverageOfNames.LAYOUTS.items():
+            with self.subTest(layout):
+                self.setUp()
+                self.put(identifier, asset="7", amount="7")
+                self.assert_only(
+                    f"{layout} has no good case with all its number fields different"
+                )
+
+    def test_two_equal_hex_values(self):
+        for layout, identifier in CoverageOfNames.LAYOUTS.items():
+            with self.subTest(layout):
+                self.setUp()
+                self.put(identifier, leaf="0x22")
+                self.assert_only(
+                    f"{layout} has no good case with all its hex fields different"
+                )
+
+    def test_a_number_equal_to_the_entry_kind(self):
+        self.put("payExit-4", asset="4")
+        self.assert_only(
+            "payExit with entry kind 4 has no good case with all its number fields different"
+        )
+
+    def test_the_same_number_in_two_kinds_passes(self):
+        self.put("payExit-2", asset="3")
+        self.put("payExit-3", asset="2")
+        self.assertEqual(self.found(), [])
+
+
+class EntryKinds(Named):
+    """payExit is one layout for each kind of exit entry, 2 to 6."""
+
+    def test_the_kinds_of_the_check_are_those_of_the_adr(self):
+        self.assertEqual(list(check.ENTRY_KINDS), ENTRY_KINDS)
+
+    def test_a_good_case_with_a_kind_outside_the_list(self):
+        for kind in ("0", "1", "7"):
+            with self.subTest(kind):
+                self.setUp()
+                self.events["cases"].append(
+                    {
+                        "id": "z",
+                        "label": "payExit",
+                        "input": {"entryKind": kind, "marker": "0x22"},
+                    }
+                )
+                self.assert_only(
+                    f"case z: a good case of payExit has an entry kind of the list, not {kind!r}"
+                )
+
+    def test_a_good_case_without_a_kind(self):
+        self.events["cases"].append(
+            {"id": "z", "label": "payExit", "input": {"marker": "0x22"}}
+        )
+        self.assert_only(
+            "case z: a good case of payExit has an entry kind of the list, not None"
+        )
+
+
+class FaultFields(Named):
+    """The four fields that name the fault of a refused case of a name."""
+
+    # Each with a value, its reason and the good case it is put into.
+    FAULTS = {
+        "extraBytes": ("0xff", "length", "Deposited"),
+        "missingBytes": ("1", "length", "Deposited"),
+        "recordLength": ("202", "length", "Deposited"),
+        "changedByte": ({"offset": "31", "value": "0x01"}, "padding", "RootRejected"),
+    }
+    ONLY_IN_A_NAME = ("missingBytes", "recordLength", "changedByte")
+    ONE = (
+        "case z: a refused case of a name has exactly one of "
+        "extraBytes, missingBytes, recordLength, changedByte"
+    )
+
+    def test_each_in_a_proper_case(self):
+        for field, (value, reason, origin) in self.FAULTS.items():
+            with self.subTest(field):
+                self.setUp()
+                self.refuse(origin, reason, **{field: value})
+                self.assertEqual(self.found(), [])
+
+    def test_in_a_case_of_a_label_number(self):
+        for field in self.ONLY_IN_A_NAME:
+            for identifier in ("a", "b"):
+                with self.subTest(field, case=identifier):
+                    self.setUp()
+                    self.case(identifier)["input"][field] = self.FAULTS[field][0]
+                    self.assert_only(
+                        f"case {identifier}: field {field} is only for a case of a name"
+                    )
+
+    def test_the_reason_padding_in_a_case_of_a_label_number(self):
+        self.case("b")["refused"] = "padding"
+        self.assert_only("case b: the reason padding is only for a case of a name")
+
+    def test_extra_bytes_in_a_case_of_a_label_number_are_as_they_were(self):
+        # No byte, and a reason other than length: both are refused in a case of a name.
+        self.inputs["cases"].append(
+            {
+                "id": "f",
+                "label": "0x0101",
+                "input": {**self.case("a")["input"], "extraBytes": "0x"},
+                "refused": "order",
+                "madeFrom": "a",
+            }
+        )
+        self.assertEqual(self.found(), [])
+
+    def test_in_a_good_case_of_a_name(self):
+        for field, (value, _, origin) in self.FAULTS.items():
+            with self.subTest(field):
+                self.setUp()
+                self.named(origin)["input"][field] = value
+                self.assert_only(
+                    f"case {origin}: field {field} is only for a refused case"
+                )
+
+    def test_record_length_in_another_name(self):
+        for name in NAMES:
+            if name in ("Deposited", "PayoutRefused", "payExit"):
+                continue
+            with self.subTest(name):
+                self.setUp()
+                self.refuse(name, "length", recordLength="202")
+                self.assert_only("case z: field recordLength is only for Deposited")
+
+    def test_two_in_one_case(self):
+        self.refuse("Deposited", "length", missingBytes="1", extraBytes="0xff")
+        self.assert_only(self.ONE)
+
+    def test_a_refused_case_without_one(self):
+        # A marker that is one byte shorter is the fault of a label number.
+        self.refuse("Deposited", "length", marker="0x")
+        self.assert_only(self.ONE)
+
+    def test_with_the_reason_of_the_other_faults(self):
+        for field, (value, reason, origin) in self.FAULTS.items():
+            other = "padding" if reason == "length" else "length"
+            with self.subTest(field):
+                self.setUp()
+                self.refuse(origin, other, **{field: value})
+                self.assert_only(
+                    f"case z: field {field} goes with the reason {reason}, not {other!r}"
+                )
+
+    def test_with_a_reason_of_no_fault_field(self):
+        self.refuse("Deposited", "order", missingBytes="1")
+        self.assert_only(
+            "case z: field missingBytes goes with the reason length, not 'order'"
+        )
+
+    def test_no_byte_missing(self):
+        self.refuse("Deposited", "length", missingBytes="0")
+        self.assert_only("case z: field missingBytes is not at least 1")
+
+    def test_a_number_in_another_form(self):
+        for field in ("missingBytes", "recordLength"):
+            for value in (1, "01", "0x01"):
+                with self.subTest(field, value=value):
+                    self.setUp()
+                    self.refuse("Deposited", "length", **{field: value})
+                    self.assert_only(f"case z: field {field} is not decimal text")
+
+    def test_extra_bytes_without_a_byte(self):
+        self.refuse("Deposited", "length", extraBytes="0x")
+        self.assert_only("case z: field extraBytes holds no byte")
+
+    def test_below_the_top_of_the_input(self):
+        for field in self.ONLY_IN_A_NAME:
+            with self.subTest(field):
+                self.setUp()
+                self.refuse("Deposited", "length", leaves=[{field: self.FAULTS[field][0]}])
+                self.assert_only(
+                    f"case z: field {field} does not stand at the top of the input"
+                )
+
+
+class ChangedByte(Named):
+    """`changedByte` holds the offset of one byte and its new value, which is not zero."""
+
+    HOLDS = "case z: field changedByte must hold offset and value and nothing else"
+    VALUE = "case z: field value of changedByte is not one byte as lower-case hex"
+
+    def change(self, held):
+        self.refuse("RootRejected", "padding", changedByte=held)
+
+    def test_with_a_further_key(self):
+        self.change({"offset": "31", "value": "0x01", "sibling": "1"})
+        self.assert_only(self.HOLDS)
+
+    def test_without_its_offset(self):
+        self.change({"value": "0x01"})
+        self.assert_only(self.HOLDS)
+
+    def test_without_its_value(self):
+        self.change({"offset": "31"})
+        self.assert_only(self.HOLDS)
+
+    def test_with_a_list_in_place_of_the_object(self):
+        self.change([{"offset": "31", "value": "0x01"}])
+        self.assert_only(self.HOLDS)
+
+    def test_with_text_in_place_of_the_object(self):
+        self.change("0x01")
+        self.assert_only(self.HOLDS)
+
+    def test_an_offset_in_another_form(self):
+        for offset in (31, "031", "0x1f", None):
+            with self.subTest(offset):
+                self.setUp()
+                self.change({"offset": offset, "value": "0x01"})
+                self.assert_only("case z: field offset is not decimal text")
+
+    def test_a_value_that_is_not_one_byte(self):
+        for value in ("0x", "0x0101", "0x1", "01", "0xAB", 1):
+            with self.subTest(value):
+                self.setUp()
+                self.change({"offset": "31", "value": value})
+                self.assert_only(self.VALUE)
+
+    def test_the_value_of_a_padding_byte(self):
+        self.change({"offset": "31", "value": "0x00"})
+        self.assert_only(
+            "case z: field value of changedByte is 0x00, which a padding byte has already"
+        )
+
+    def test_an_offset_outside_it(self):
+        for fields in ({"offset": "31"}, {"leaves": [{"offset": "31"}]}):
+            with self.subTest(fields):
+                self.setUp()
+                self.named("RootRejected")["input"].update(fields)
+                self.assert_only("case RootRejected: unknown field offset")
+
+
+ZERO_ADDRESS = "0x" + "00" * 20
+ZERO_HASH = "0x" + "00" * 32
+
+# ADR-101 section 10, the layouts of the four events that have a case with a changed
+# padding byte: where the word of each padded value starts, and how many zero bytes stand
+# in front of the value. The request number in `ExitEntry` is left out (SIE-533).
+PADDED = {
+    "RootRejected": [(32, 24)],
+    "RootVoided": [(32, 24)],
+    "RootDelayed": [(32, 31), (64, 31)],
+    "ExitEntry": [
+        (32, 31),
+        (96, 20),
+        (128, 24),
+        (160, 24),
+        (192, 12),
+        (224, 12),
+        (256, 24),
+        (416, 31),
+    ],
+}
+FAULT_FIELDS = ("extraBytes", "missingBytes", "recordLength", "changedByte")
+
+
+class TheCommittedEventsAndCalls(unittest.TestCase):
+    """The cases of the ten names, while they wait and once they stand in inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-events-calls.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.by_id = {case["id"]: case for case in cases}
+        self.cases = [case for case in cases if case["label"] in NAMES]
+
+    def good(self, name: str) -> list[dict]:
+        return [
+            case["input"]
+            for case in self.cases
+            if case["label"] == name and "refused" not in case
+        ]
+
+    def faults(self, name: str, field: str, kind: str | None = None) -> list:
+        """The values of one fault field in the refused cases of a name. With `kind`,
+        only those of that kind of payExit."""
+        return [
+            case["input"][field]
+            for case in self.cases
+            if case["label"] == name
+            and "refused" in case
+            and field in case["input"]
+            and kind in (None, case["input"].get("entryKind"))
+        ]
+
+    def test_every_name_has_a_good_case(self):
+        for name in NAMES:
+            with self.subTest(name):
+                self.assertTrue(self.good(name))
+
+    def test_deposited_has_the_values_of_deposit_with_pack_and_a_caller(self):
+        [fields] = self.good("Deposited")
+        record = self.by_id["deposit-with-pack"]["input"]
+        self.assertEqual(fields, {**record, "caller": fields["caller"]})
+        self.assertNotIn("caller", record)
+
+    def test_root_rejected_and_root_voided_have_the_same_values(self):
+        [rejected] = self.good("RootRejected")
+        [voided] = self.good("RootVoided")
+        self.assertEqual(rejected, voided)
+
+    def test_the_two_seat_maps_of_root_delayed_differ(self):
+        [fields] = self.good("RootDelayed")
+        for name in ("ownerSeats", "watcherSeats"):
+            self.assertRegex(fields[name], "^0x[0-9a-f]{2}$")
+        self.assertNotEqual(fields["ownerSeats"], fields["watcherSeats"])
+
+    def test_every_route_has_a_good_case(self):
+        good = self.good("PayoutRefused")
+        self.assertEqual(sorted(fields["route"] for fields in good), ROUTES)
+        for fields in good:
+            with self.subTest(fields["route"]):
+                # "Line ID, or zero for routes 5 and 6"
+                self.assertEqual(
+                    fields["lineId"] == ZERO_HASH, fields["route"] in ("5", "6")
+                )
+
+    def test_the_seven_samples_of_exit_entry(self):
+        """ADR-101, "Exit filings: the event ExitEntry"."""
+        older = ("oldMarker1", "oldSpend1", "oldMarker2", "oldSpend2")
+
+        def no_older_age(fields: dict) -> bool:
+            return fields["withdrawalAge"] == "0" and all(
+                fields[name] == ZERO_HASH for name in older
+            )
+
+        samples = {
+            "claim without an older age": lambda f: f["entryKind"] == "5" and no_older_age(f),
+            "Slow debt with an older age": lambda f: f["entryKind"] == "2"
+            and f["withdrawalAge"] != "0"
+            and f["owner"] == f["receiver"] == ZERO_ADDRESS
+            and f["oldMarker1"] == f["marker"]
+            and f["oldSpend1"] == f["payHash"],
+            "forced debt with an older age": lambda f: f["entryKind"] == "4"
+            and f["withdrawalAge"] != "0"
+            and f["oldSpend1"].startswith("0x" + "00" * 24)
+            and f["oldSpend1"] != ZERO_HASH,
+            "change from two notes with an older age": lambda f: f["entryKind"] == "5"
+            and f["withdrawalAge"] != "0"
+            and ZERO_HASH not in [f[name] for name in older]
+            and f["oldMarker1"] < f["oldMarker2"],
+            "refund": lambda f: f["entryKind"] == "6" and f["age"] == "0" and no_older_age(f),
+            "cancelled claim": lambda f: all(
+                value in ("0", ZERO_ADDRESS, ZERO_HASH)
+                for name, value in f.items()
+                if name != "marker"
+            ),
+        }
+        good = self.good("ExitEntry")
+        self.assertEqual(len(good), 7)
+        found = {
+            sample: [fields for fields in good if fits(fields)]
+            for sample, fits in samples.items()
+        }
+        for sample, fitting in found.items():
+            with self.subTest(sample):
+                # The claim has two: one in the ETH vault and one in the USDT vault.
+                wanted = 2 if sample == "claim without an older age" else 1
+                self.assertEqual(len(fitting), wanted)
+        vaults = [fields["vault"] for fields in found["claim without an older age"]]
+        self.assertEqual(len(set(vaults)), 2)
+        self.assertNotIn("0", vaults)
+
+    def test_every_kind_of_pay_exit_has_a_good_case(self):
+        good = self.good("payExit")
+        self.assertEqual(sorted({fields["entryKind"] for fields in good}), ENTRY_KINDS)
+        records = [fields["kind"] for fields in good if fields["entryKind"] == "5"]
+        # Kind 1 is a request record and kind 2 a claim record (ADR-101 section 7).
+        self.assertEqual(sorted(records), ["1", "2"])
+
+    def test_a_byte_missing_and_a_byte_more(self):
+        layouts = [(name, None) for name in NAMES if name != "payExit"]
+        layouts += [("payExit", kind) for kind in ENTRY_KINDS]
+        for name, kind in layouts:
+            with self.subTest(name, kind=kind):
+                self.assertEqual(self.faults(name, "missingBytes", kind), ["1"])
+                [extra] = self.faults(name, "extraBytes", kind)
+                self.assertRegex(extra, "^0x[0-9a-f]{2}$")
+
+    def test_the_record_lengths_of_deposited(self):
+        self.assertEqual(sorted(self.faults("Deposited", "recordLength")), ["202", "204"])
+
+    def test_the_changed_padding_bytes(self):
+        for name in NAMES:
+            changed = self.faults(name, "changedByte")
+            with self.subTest(name):
+                self.assertTrue(all(held["value"] == "0x01" for held in changed))
+                offsets = sorted(int(held["offset"]) for held in changed)
+                if name not in PADDED:
+                    self.assertEqual(offsets, [])
+                    continue
+                in_front = [start + zeros - 1 for start, zeros in PADDED[name]]
+                # One more: the first byte of a padded word.
+                self.assertEqual(len(offsets), len(in_front) + 1)
+                [first] = set(offsets) - set(in_front)
+                self.assertIn(first, [start for start, _ in PADDED[name]])
+                self.assertEqual(sorted(in_front + [first]), offsets)
+
+    def test_a_refused_case_has_one_fault_and_a_good_case_none(self):
+        for case in self.cases:
+            with self.subTest(case["id"]):
+                faults = [name for name in FAULT_FIELDS if name in case["input"]]
+                self.assertEqual(len(faults), 1 if "refused" in case else 0)
 
 
 if __name__ == "__main__":

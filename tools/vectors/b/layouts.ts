@@ -47,10 +47,16 @@ export function word(bytes: Uint8Array): Uint8Array {
 }
 
 type Range = { min: bigint; max: bigint; reason: string };
-type Field = { name: string; bytes: number; hex?: true; range?: Range };
+type Field = { name: string; bytes: number; hex?: true; range?: Range; known?: Range };
 
 const hex = (name: string): Field => ({ name, bytes: 32, hex: true });
 const number = (name: string, bytes: number, range?: Range): Field => ({ name, bytes, range });
+// A code or a version: of the numbers that fit the field, only those from min to max exist.
+const code = (name: string, bytes: number, min: bigint, max: bigint, reason = "unknown-code"): Field => ({
+  name,
+  bytes,
+  known: { min, max, reason },
+});
 
 const amount = number("amount", 12, { min: 0n, max: 2n ** 96n - 1n, reason: "amount" });
 const notePosition = number("position", 8, { min: 0n, max: 2n ** 34n - 1n, reason: "position" });
@@ -68,7 +74,7 @@ export const layouts: Record<string, Field[]> = {
     amount,
     number("asset", 8),
     number("feeCredits", 8),
-    number("version", 1),
+    code("version", 1, 1n, 1n, "version"),
   ],
   "0x0102": [hex("spendSecret")],
   "0x0103": [hex("noteHash"), hex("number")],
@@ -79,13 +85,13 @@ export const layouts: Record<string, Field[]> = {
   "0x0108": [number("generation", 2), number("asset", 8), depositNumber],
   "0x0201": [number("generation", 2), hex("oneTimeKey")],
   "0x0202": node,
-  "0x0401": [hex("marker"), number("kind", 2), number("reference", 8), hex("lineId")],
+  "0x0401": [hex("marker"), code("kind", 2, 1n, 3n), number("reference", 8), hex("lineId")],
   "0x0402": node,
   "0x0403": [hex("lineId"), number("restartNumber", 8), number("batchNumber", 8), number("lineIndex", 2)],
   "0x0404": node,
   "0x0405": [hex("lineId")],
   "0x0406": node,
-  "0x0407": [number("requestNumber", 8), number("queue", 2), number("answer", 2)],
+  "0x0407": [number("requestNumber", 8), code("queue", 2, 1n, 2n), code("answer", 2, 1n, 2n)],
   "0x0408": node,
   "0x0409": [depositNumber, hex("noteLeaf"), notePosition],
   "0x040a": node,
@@ -94,8 +100,9 @@ export const layouts: Record<string, Field[]> = {
   "0x0903": [hex("payerSecret")],
 };
 
-// A number with a refusal reason is refused outside its range, however large it is. Any other
-// number that does not fit its field stops the program: it is never wrapped and never cut.
+// A number with a range is refused outside it, however large it is. Any other number that does
+// not fit its field stops the program: it is never wrapped and never cut. A code or a version
+// that fits its field and does not exist is refused.
 function part(field: Field, value: unknown, where: string): () => Uint8Array {
   if (field.hex) {
     const bytes = hexOf(value, field.name, where);
@@ -109,8 +116,9 @@ function part(field: Field, value: unknown, where: string): () => Uint8Array {
   if (range === undefined && given >= 2n ** BigInt(8 * field.bytes)) {
     throw new Stop(`${field.name} in ${where} does not fit ${field.bytes} bytes`);
   }
+  const limit = range ?? field.known;
   return () => {
-    if (range !== undefined && (given < range.min || given > range.max)) throw new Refused(range.reason);
+    if (limit !== undefined && (given < limit.min || given > limit.max)) throw new Refused(limit.reason);
     return Uint8Array.from(Buffer.from(given.toString(16).padStart(2 * field.bytes, "0"), "hex"));
   };
 }

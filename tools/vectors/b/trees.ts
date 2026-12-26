@@ -47,6 +47,37 @@ function nodeOf(label: string, children: Uint8Array[]): Node {
 const above = (level: bigint, index: bigint, lower: bigint, below: bigint): boolean =>
   below >> (2n * (level - lower)) === index;
 
+// Reads a path by key from its bytes, by points 4 to 6 of ADR-112, and walks it from the leaf up
+// to the root. The key is the one that the path is shown for. Every fault is refused as path.
+export function readPath(label: string, path: Uint8Array, key: bigint, leaf: Uint8Array, root: Uint8Array): void {
+  const map = toNumber(path.subarray(0, 48));
+  const sent = (sibling: number): boolean => ((map >> BigInt(sibling)) & 1n) === 1n;
+  // Exactly 48 bytes and 32 for each set bit. A path shorter than its map never has this length.
+  let length = 48;
+  for (let sibling = 0; sibling < 384; sibling++) if (sent(sibling)) length += 32;
+  if (path.length !== length) throw new Refused("path");
+
+  let node = leaf;
+  let next = 48;
+  for (let level = 0; level < 128; level++) {
+    const four: Uint8Array[] = [];
+    for (let k = 0; k < 3; k++) {
+      if (sent(3 * level + k)) {
+        four.push(path.subarray(next, next + 32));
+        next += 32;
+        if (isZero(four[k])) throw new Refused("path");
+      } else four.push(zero);
+    }
+    four.splice(Number((key >> BigInt(2 * level)) & 3n), 0, node);
+    node = nodeOf(label, four).result;
+  }
+  if (toHex(node) !== toHex(root)) throw new Refused("path");
+}
+
+// The fields that show the path of a tree by key with one fault in its map or its siblings.
+const faults = ["omittedSibling", "zeroSibling", "cutSibling", "extraSibling"] as const;
+type Fault = { name: "omittedSibling" | "zeroSibling" | "cutSibling"; sibling: number } | { name: "extraSibling"; value: Uint8Array };
+
 function listOf(fields: Fields, name: string): unknown[] {
   if (!Object.hasOwn(fields, name)) return [];
   const list = fields[name];
@@ -54,11 +85,19 @@ function listOf(fields: Fields, name: string): unknown[] {
   return list;
 }
 
-// Reads a tree. Every stop happens here, before any refusal. The function that comes back
-// refuses, or gives the root and, where one is asked, the path.
+// Reads a tree. Every stop that needs no sibling of the path happens here, before any refusal.
+// The function that comes back refuses, or gives the root and, where one is asked, the path. It
+// stops where a field names a sibling of the wrong kind, which only the worked-out tree can tell.
 export function treeReader(label: string, input: unknown): () => { bytes?: string; result: string; path?: string } {
   const tree = trees[label];
-  const fields = fieldsOf(input, "input", ["leaves"], ["nodes", "pathOf", "shownFor", "changedSibling"]);
+  const fields = fieldsOf(input, "input", ["leaves"], ["nodes", "pathOf", "shownFor", "changedSibling", ...faults]);
+  const shown = ["shownFor", "changedSibling", ...faults].filter((name) => Object.hasOwn(fields, name));
+  if (tree.place !== "key") {
+    const fault = faults.find((name) => Object.hasOwn(fields, name));
+    if (fault !== undefined) throw new Stop(`${fault} stands in a tree by place`);
+  } else if (shown.length > 1) {
+    throw new Stop("more than one of shownFor, changedSibling, omittedSibling, zeroSibling, cutSibling and extraSibling in a tree by key");
+  }
   // What can refuse, in the order of the input. They run when the case is worked out.
   const refusals: (() => void)[] = [];
 
@@ -121,9 +160,8 @@ export function treeReader(label: string, input: unknown): () => { bytes?: strin
     if (filledUnder(node.level, node.index, node)) throw new Stop("a node in nodes covers a leaf or another node");
   }
 
-  let asked: { pathOf: bigint; shownFor: bigint; changed?: { sibling: number; value: Uint8Array } } | undefined;
+  let asked: { pathOf: bigint; shownFor: bigint; changed?: { sibling: number; value: Uint8Array }; fault?: Fault } | undefined;
   if (Object.hasOwn(fields, "pathOf")) {
-    if (tree.place === "key") throw new Stop("a path by key is not worked out in this round");
     const pathOf = placeOf(fieldsOf(fields.pathOf, "pathOf", [tree.place]), "pathOf");
     if (nodes.some((node) => above(node.level, node.index, 0n, pathOf))) throw new Stop("pathOf is under a node in nodes");
     asked = { pathOf, shownFor: pathOf };
@@ -138,11 +176,19 @@ export function treeReader(label: string, input: unknown): () => { bytes?: strin
       refusals.push(() => word(value));
       asked.changed = { sibling: Number(sibling), value };
     }
-  } else {
-    for (const name of ["shownFor", "changedSibling"]) {
-      if (Object.hasOwn(fields, name)) throw new Stop(`${name} has no pathOf`);
+    for (const name of faults) {
+      if (!Object.hasOwn(fields, name)) continue;
+      if (name === "extraSibling") {
+        const value = hexOf(fieldsOf(fields[name], name, ["value"]).value, "value", name);
+        refusals.push(() => word(value));
+        asked.fault = { name, value };
+      } else {
+        const sibling = numberOf(fieldsOf(fields[name], name, ["sibling"]).sibling, "sibling", name);
+        if (sibling >= 3n * tree.levels) throw new Stop(`sibling in ${name} is outside the path`);
+        asked.fault = { name, sibling: Number(sibling) };
+      }
     }
-  }
+  } else if (shown.length > 0) throw new Stop(`${shown[0]} has no pathOf`);
 
   return () => {
     for (const refusal of refusals) refusal();
@@ -167,6 +213,35 @@ export function treeReader(label: string, input: unknown): () => { bytes?: strin
       for (const child of [0n, 1n, 2n, 3n]) {
         if (child !== own) siblings.push(at(level, 4n * parent + child).result);
       }
+    }
+    if (tree.place === "key") {
+      // The bytes of the path as it is shown, with the fault if a field asks for one. They are
+      // then read like any path: no field is a reason for a refusal.
+      const { changed, fault } = asked;
+      const sent = siblings.map((sibling) => !isZero(sibling));
+      if (changed !== undefined) {
+        if (!sent[changed.sibling]) throw new Stop("changedSibling names a zero sibling");
+        siblings[changed.sibling] = changed.value;
+      }
+      if (fault?.name === "omittedSibling") {
+        if (!sent[fault.sibling]) throw new Stop("omittedSibling names a zero sibling");
+        sent[fault.sibling] = false;
+      }
+      if (fault?.name === "zeroSibling") {
+        if (sent[fault.sibling]) throw new Stop("zeroSibling names a sibling that is not zero");
+        sent[fault.sibling] = true;
+      }
+      const parts = siblings.filter((_, sibling) => sent[sibling]);
+      if (fault?.name === "cutSibling") {
+        if (fault.sibling !== sent.lastIndexOf(true)) throw new Stop("cutSibling does not name the last sibling that is not zero");
+        parts.pop();
+      }
+      if (fault?.name === "extraSibling") parts.push(fault.value);
+      // The map is one big-endian number of 384 bits, and sibling n is its bit n.
+      const map = sent.reduce((map, bit, sibling) => (bit ? map | (1n << BigInt(sibling)) : map), 0n);
+      const path = concat([Uint8Array.from(Buffer.from(map.toString(16).padStart(96, "0"), "hex")), ...parts]);
+      readPath(label, path, asked.shownFor, at(0n, asked.pathOf).result, root.result);
+      return { ...worked, path: toHex(path) };
     }
     if (asked.changed !== undefined) siblings[asked.changed.sibling] = asked.changed.value;
 

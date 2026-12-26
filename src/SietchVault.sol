@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.28;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+
 import {IRootContract} from "./interfaces/IRootContract.sol";
+import {DepositRecord} from "./lib/DepositRecord.sol";
 import {PinnedCode} from "./lib/PinnedCode.sol";
 
 /// @title  SietchVault
 /// @notice Holds one asset of one generation (SIE-258). One contract for token vaults and
 ///         the ETH vault: the token address decides.
-/// @dev    This is the frame only: what is fixed at deployment, the two stored values (the
-///         deposit fee and the cap), and the views. Nothing here changes a stored value
-///         after deployment: the votes that do come with SIE-416. It takes no deposit and
-///         no ETH yet, and it must not be deployed before it asks the list contract about
-///         depositors (SIE-414).
-///         It has no owner, no proxy, no upgrade, no payable function, no receive, no
-///         fallback and no call that runs several calls in one.
-contract SietchVault {
+/// @dev    What is fixed at deployment, the stored values, the views and `deposit`. Nothing
+///         here changes the deposit fee or the cap after deployment: the votes that do come
+///         with SIE-416. Deposit fees and pack payments are only counted here and stay in
+///         the vault: sending them to the fee pot comes with SIE-415.
+///         It must not be deployed before it asks the list contract about depositors
+///         (SIE-414).
+///         It has no owner, no proxy, no upgrade, no receive, no fallback and no call that
+///         runs several calls in one. `deposit` is its only payable function.
+contract SietchVault is ReentrancyGuardTransient {
+    using SafeERC20 for IERC20;
+
     /// What the constructor is given. All of it is fixed at deployment except `cap`, which
     /// is only the start value of the stored cap. Amounts are in the asset's smallest unit.
     struct Setup {
@@ -38,6 +46,12 @@ contract SietchVault {
     /// The minimum deposit is one such part of the cap in force (SIE-258 rule 3).
     uint96 internal constant CAP_PARTS = 100_000;
 
+    /// A pack is this many fee credits (SIE-258 rule 11).
+    uint256 internal constant CREDITS_PER_PACK = 171;
+
+    /// The deposit fee is in steps of 0.01%: this many steps are the whole amount.
+    uint256 internal constant FEE_STEPS = 10_000;
+
     uint64 internal immutable ASSET;
     address internal immutable TOKEN;
     uint16 internal immutable GENERATION;
@@ -59,6 +73,50 @@ contract SietchVault {
     /// and a wallet reads it by a storage path (SIE-258 rule 22).
     uint96 internal _cap;
 
+    /// Users' money: the sum of the amounts credited. Only this counts towards the cap
+    /// (SIE-258 rule 14).
+    uint96 internal _usersMoney;
+
+    /// Money apart from users' money, in the vault's asset: the deposit fees taken. In the
+    /// ETH vault the pack payments too.
+    uint96 internal _apartInAsset;
+
+    /// Money apart from users' money, in ETH: the pack payments of a token vault. Always 0
+    /// in the ETH vault.
+    uint96 internal _apartInEth;
+
+    /// The Keccak-256 hash of each deposit's record of 203 bytes, by deposit number
+    /// (SIE-258 rules 16 and 22).
+    mapping(uint64 depositNumber => bytes32) internal _recordHashes;
+
+    /// What each deposit paid for its packs, in wei, by deposit number (SIE-258 rule 23).
+    mapping(uint64 depositNumber => uint96) internal _packPayments;
+
+    /// @notice A deposit was taken (ADR-101 section 10, "Layout of `Deposited`").
+    /// @param record The deposit record of ADR-101 section 6, 203 bytes.
+    /// @param caller The direct caller of `deposit`. It is not part of the record.
+    event Deposited(bytes record, address caller);
+
+    /// The root contract's lock is on: a vault of the generation is sending money.
+    error PaymentsLocked();
+    error DepositsClosed();
+    error DepositFeeAboveHighestAccepted(uint16 fee, uint16 highestFee);
+    error CreditPriceAboveHighestAccepted(uint96 price, uint96 highestCreditPrice);
+    /// The credits of the packs do not fit into 8 bytes.
+    error CreditsTooLarge(uint256 credits);
+    /// The pack payment does not fit into 12 bytes.
+    error PackPaymentTooLarge(uint256 packPayment);
+    /// `expected` is the pack payment, and in the ETH vault the amount named too.
+    error WrongEtherSent(uint256 sent, uint256 expected);
+    /// The token balance is below users' money plus the fees taken (SIE-258 rule 7).
+    error TokenBalanceBelowRecords(uint256 balance, uint256 records);
+    /// The amount that arrived does not fit into 12 bytes.
+    error AmountReceivedTooLarge(uint256 received);
+    /// No pack, and the amount credited is below the minimum (ADR-101 section 10).
+    error DepositBelowMinimum(uint96 credited, uint96 minimum);
+    /// `usersMoney` is what users' money would be with this deposit.
+    error DepositAboveCap(uint256 usersMoney, uint96 cap);
+
     /// @dev Reverts with an error of `PinnedCode` unless the verifier holds exactly the
     ///      code with the expected hash.
     constructor(Setup memory setup) {
@@ -75,6 +133,83 @@ contract SietchVault {
         SLH_DSA_VERIFIER = setup.slhDsaVerifier;
 
         _cap = setup.cap;
+    }
+
+    /// @notice Takes a deposit for the note that the first four inputs describe. Anyone may
+    ///         deposit for anyone (SIE-258 rule 3).
+    /// @dev    The ETH sent must be exactly the pack payment, and in the ETH vault the
+    ///         amount too (SIE-258 rule 24). A token vault takes `amount` from the caller,
+    ///         who has approved it. What is credited is worked out from what arrived, never
+    ///         from `amount`.
+    /// @param keyRoot The note's key root.
+    /// @param spendHash The hash of the note's spend secret.
+    /// @param randomness The note's randomness.
+    /// @param keyIndex The note's key index.
+    /// @param amount What the caller sends, in the asset's smallest unit.
+    /// @param packs How many packs of fee credits the caller buys, paid in ETH.
+    /// @param highestFee The highest deposit fee the caller accepts, in steps of 0.01%.
+    /// @param highestCreditPrice The highest price of one credit the caller accepts, in
+    ///        wei. It is not compared without a pack.
+    function deposit(
+        bytes32 keyRoot,
+        bytes32 spendHash,
+        bytes32 randomness,
+        uint16 keyIndex,
+        uint96 amount,
+        uint64 packs,
+        uint16 highestFee,
+        uint96 highestCreditPrice
+    ) external payable nonReentrant {
+        if (ROOT_CONTRACT.paymentLocked()) revert PaymentsLocked();
+        if (!ROOT_CONTRACT.depositsOpen()) revert DepositsClosed();
+        uint16 fee = _depositFee;
+        if (fee > highestFee) revert DepositFeeAboveHighestAccepted(fee, highestFee);
+        (uint64 credits, uint96 packPayment) = _priceOfPacks(packs, highestCreditPrice);
+
+        uint96 received = _take(amount, packPayment);
+
+        // Rounded down (SIE-258 rule 4). It is not above `received`, so it fits.
+        uint96 credited = uint96(uint256(received) * (FEE_STEPS - fee) / FEE_STEPS);
+        if (packs == 0) {
+            uint96 minimum = _minimumDeposit();
+            if (credited < minimum) revert DepositBelowMinimum(credited, minimum);
+        }
+        {
+            uint256 usersMoney = uint256(_usersMoney) + credited;
+            uint96 cap = _cap;
+            if (usersMoney > cap) revert DepositAboveCap(usersMoney, cap);
+        }
+
+        DepositRecord.Fields memory fields;
+        fields.generation = GENERATION;
+        fields.depositNumber = ROOT_CONTRACT.takeDepositNumber();
+        fields.asset = ASSET;
+        fields.keyRoot = keyRoot;
+        fields.spendHash = spendHash;
+        fields.randomness = randomness;
+        fields.keyIndex = keyIndex;
+        fields.received = received;
+        fields.credited = credited;
+        fields.credits = credits;
+        fields.noteVersion = DepositRecord.NOTE_VERSION;
+        fields.highestFee = highestFee;
+        fields.feeCharged = fee;
+        // Both fit into 8 bytes for longer than Ethereum can run.
+        fields.blockNumber = uint64(block.number);
+        fields.blockTime = uint64(block.timestamp);
+        fields.noteHash = keccak256(
+            DepositRecord.note(
+                fields.keyRoot,
+                fields.spendHash,
+                fields.randomness,
+                fields.keyIndex,
+                fields.credited,
+                fields.asset,
+                fields.credits,
+                fields.noteVersion
+            )
+        );
+        _book(fields, packPayment);
     }
 
     /// @notice The asset number given at deployment.
@@ -130,5 +265,68 @@ contract SietchVault {
         uint96 cap = _cap;
         minimumDeposit = cap / CAP_PARTS;
         if (cap % CAP_PARTS != 0) ++minimumDeposit;
+    }
+
+    /// The credits of `packs` packs and what they cost at the root contract's price now
+    /// (SIE-258 rules 11, 13 and 23). Without a pack nobody is asked for the price.
+    function _priceOfPacks(uint64 packs, uint96 highestCreditPrice)
+        private
+        view
+        returns (uint64, uint96)
+    {
+        if (packs == 0) return (0, 0);
+        uint96 price = ROOT_CONTRACT.creditPrice();
+        if (price > highestCreditPrice) {
+            revert CreditPriceAboveHighestAccepted(price, highestCreditPrice);
+        }
+        uint256 credits = uint256(packs) * CREDITS_PER_PACK;
+        if (credits > type(uint64).max) revert CreditsTooLarge(credits);
+        uint256 packPayment = credits * price;
+        if (packPayment > type(uint96).max) revert PackPaymentTooLarge(packPayment);
+        return (uint64(credits), uint96(packPayment));
+    }
+
+    /// Checks the ETH sent, takes the tokens of a token vault and returns what arrived for
+    /// the depositor (SIE-258 rules 4, 7 and 24). It never reads the vault's ETH balance,
+    /// so ETH that was forced in counts for nobody.
+    function _take(uint96 amount, uint96 packPayment) private returns (uint96) {
+        uint256 received;
+        if (TOKEN == address(0)) {
+            uint256 expected = uint256(amount) + packPayment;
+            if (msg.value != expected) revert WrongEtherSent(msg.value, expected);
+            received = msg.value - packPayment;
+        } else {
+            if (msg.value != packPayment) revert WrongEtherSent(msg.value, packPayment);
+            IERC20 token = IERC20(TOKEN);
+            uint256 balance = token.balanceOf(address(this));
+            uint256 records = uint256(_usersMoney) + _apartInAsset;
+            if (balance < records) revert TokenBalanceBelowRecords(balance, records);
+            // With an amount of 0 nothing is taken and nothing arrives: some tokens refuse a
+            // transfer of 0, which would stop deposits of packs alone.
+            if (amount != 0) {
+                token.safeTransferFrom(msg.sender, address(this), amount);
+                received = token.balanceOf(address(this)) - balance;
+            }
+        }
+        if (received > type(uint96).max) revert AmountReceivedTooLarge(received);
+        return uint96(received);
+    }
+
+    /// Counts a deposit, stores the hash of its record and its pack payment under its
+    /// number, and emits the record. The fee taken is the amount received minus the amount
+    /// credited (SIE-258 rule 23).
+    function _book(DepositRecord.Fields memory fields, uint96 packPayment) private {
+        uint96 feeTaken = fields.received - fields.credited;
+        _usersMoney += fields.credited;
+        if (TOKEN == address(0)) {
+            _apartInAsset += feeTaken + packPayment;
+        } else {
+            _apartInAsset += feeTaken;
+            _apartInEth += packPayment;
+        }
+        bytes memory record = DepositRecord.record(fields);
+        _recordHashes[fields.depositNumber] = keccak256(record);
+        _packPayments[fields.depositNumber] = packPayment;
+        emit Deposited(record, msg.sender);
     }
 }

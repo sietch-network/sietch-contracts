@@ -81,6 +81,54 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "keyRoot",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "spendHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "randomness",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint16",
+        "name": "keyIndex",
+        "type": "uint16"
+      },
+      {
+        "internalType": "uint96",
+        "name": "amount",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint64",
+        "name": "packs",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint16",
+        "name": "highestFee",
+        "type": "uint16"
+      },
+      {
+        "internalType": "uint96",
+        "name": "highestCreditPrice",
+        "type": "uint96"
+      }
+    ],
+    "name": "deposit",
+    "outputs": [],
+    "stateMutability": "payable",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "feePot",
     "outputs": [
@@ -145,6 +193,63 @@
     "type": "function"
   },
   {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "bytes",
+        "name": "record",
+        "type": "bytes"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
+    "name": "Deposited",
+    "type": "event"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "received",
+        "type": "uint256"
+      }
+    ],
+    "name": "AmountReceivedTooLarge",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint96",
+        "name": "price",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "highestCreditPrice",
+        "type": "uint96"
+      }
+    ],
+    "name": "CreditPriceAboveHighestAccepted",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "credits",
+        "type": "uint256"
+      }
+    ],
+    "name": "CreditsTooLarge",
+    "type": "error"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
@@ -158,12 +263,113 @@
   {
     "inputs": [
       {
+        "internalType": "uint256",
+        "name": "usersMoney",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint96",
+        "name": "cap",
+        "type": "uint96"
+      }
+    ],
+    "name": "DepositAboveCap",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint96",
+        "name": "credited",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "minimum",
+        "type": "uint96"
+      }
+    ],
+    "name": "DepositBelowMinimum",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint16",
+        "name": "fee",
+        "type": "uint16"
+      },
+      {
+        "internalType": "uint16",
+        "name": "highestFee",
+        "type": "uint16"
+      }
+    ],
+    "name": "DepositFeeAboveHighestAccepted",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "DepositsClosed",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "target",
         "type": "address"
       }
     ],
     "name": "NoCode",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "packPayment",
+        "type": "uint256"
+      }
+    ],
+    "name": "PackPaymentTooLarge",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "PaymentsLocked",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ReentrancyGuardReentrantCall",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "name": "SafeERC20FailedOperation",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "balance",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "records",
+        "type": "uint256"
+      }
+    ],
+    "name": "TokenBalanceBelowRecords",
     "type": "error"
   },
   {
@@ -185,6 +391,22 @@
       }
     ],
     "name": "WrongCodeHash",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "sent",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "expected",
+        "type": "uint256"
+      }
+    ],
+    "name": "WrongEtherSent",
     "type": "error"
   }
 ]

@@ -25,3 +25,7 @@ One line per fact that cost a run.
 - The sandbox sets its own `CARGO_HOME`; with it replaced by `~/.cargo`, `tools/ci.sh` stops at "sietch-abi tests" because the registry there cannot be written.
 - The gas of a test that reads a file under `out/` can change when another source file is added: solc numbers the sources anew, and the file gets longer where a number gains a digit.
 - The `test` check of an agent's run hands its path to `forge test`, so a Python folder such as `tools/vectors/a` reads as passed with "No tests found"; `python3 -B -m unittest discover -s <folder>` runs its tests.
+- Without `via_ir`, `abi.encodePacked` of the 17 values of the deposit record, and `deposit` with its 8 inputs when it reads one of them after 9 more local values, both stop the compiler with "Stack too deep"; two `encodePacked` parts and a struct in memory compile.
+- Once a build has 100 sources, the source that the compiler generates has a 3-digit number in every source map: the artifact of `SlhDsaVerifier` grew by 31 bytes and the two tests that read it with `vm.readFile` used 78 and 60 gas more, with no change to them.
+- `.gas-snapshot` at `5775b7e` is a merge of two texts: `forge snapshot --check` of v1.10.0 fails there on 4 lines, the two of `SlhDsaVerifierTest` and the two of `SietchVaultTest` that read an artifact.
+- `forge snapshot` of v1.10.0 writes `.gas-snapshot` without a newline at its end, and `forge snapshot --check` passes with one.

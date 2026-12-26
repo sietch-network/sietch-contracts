@@ -321,8 +321,7 @@ contract SietchVaultTest is Test {
         assertEq(creditPrice, 7_000_000_000_000);
     }
 
-    // ETH comes in only through calls that book it (SIE-258 rule 24), and the frame has
-    // none yet.
+    // ETH comes in only through calls that book it (SIE-258 rule 24): `deposit` alone.
 
     function test_a_token_vault_refuses_1_wei_with_empty_call_data() public {
         assertRefusesOneWei(address(new SietchVault(tokenVaultSetup())), "");
@@ -362,13 +361,14 @@ contract SietchVaultTest is Test {
     }
 
     // A list of what is allowed, so that anything added to the ABI fails here: an owner,
-    // an upgrade, a sweep, a call that runs several calls, a way to take ETH.
-    function test_the_abi_is_four_views_the_constructor_and_the_errors_of_the_pinned_code()
+    // an upgrade, a sweep, a call that runs several calls, a second way to take ETH.
+    function test_the_abi_is_four_views_deposit_one_event_the_constructor_and_a_closed_list_of_errors()
         public
         view
     {
         string memory artifact = vm.readFile("out/SietchVault.sol/SietchVault.json");
         uint256 functions;
+        uint256 events;
         uint256 errors;
         uint256 constructors;
         uint256 entries;
@@ -377,48 +377,55 @@ contract SietchVaultTest is Test {
             if (same(kind, "constructor")) {
                 assertEq(mutability(artifact, entries), "nonpayable");
                 ++constructors;
-            } else if (same(kind, "function")) {
-                string memory name = vm.parseJsonString(artifact, abiPath(entries, ".name"));
-                assertEq(mutability(artifact, entries), "view", name);
-                assertFalse(vm.keyExistsJson(artifact, abiPath(entries, ".inputs[0]")), name);
-                assertEq(outputTypes(artifact, entries), allowedOutputTypes(name), name);
+                continue;
+            }
+            // A receive or a fallback has no name and fails here.
+            string memory name = vm.parseJsonString(artifact, abiPath(entries, ".name"));
+            string memory inputs = types(artifact, entries, ".inputs[");
+            if (same(kind, "function")) {
+                assertEq(mutability(artifact, entries), allowedMutability(name), name);
+                assertEq(inputs, allowedInputTypes(name), name);
+                assertEq(types(artifact, entries, ".outputs["), allowedOutputTypes(name), name);
                 ++functions;
+            } else if (same(kind, "event")) {
+                assertEq(name, "Deposited");
+                assertEq(inputs, "bytes;address;");
+                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".inputs[0].indexed")));
+                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".inputs[1].indexed")));
+                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".anonymous")));
+                ++events;
             } else {
-                // Neither an event nor a receive nor a fallback.
                 assertEq(kind, "error");
-                string memory name = vm.parseJsonString(artifact, abiPath(entries, ".name"));
-                assertTrue(
-                    same(name, "NoCode") || same(name, "DelegatedAccount")
-                        || same(name, "WrongCodeHash"),
-                    name
-                );
+                assertEq(inputs, allowedErrorTypes(name), name);
                 ++errors;
             }
         }
-        assertEq(functions, 4);
-        assertEq(errors, 3);
+        // No two entries of one kind have the same name and types, so these counts and the
+        // lists below allow exactly one ABI.
+        assertEq(functions, 5);
+        assertEq(events, 1);
+        assertEq(errors, 16);
         assertEq(constructors, 1);
-        assertEq(entries, 8);
+        assertEq(entries, 23);
     }
 
-    // Nothing after SIE-407 may move one of these two entries without saying so.
-    function test_the_storage_layout_holds_the_deposit_fee_and_then_the_cap_in_place_0()
+    // Nothing may move one of these entries or add one without saying so. The fee and the
+    // cap stand where SIE-407 put them, and SIE-412 added the five entries behind them.
+    function test_the_storage_layout_is_the_seven_entries_of_the_frame_and_the_deposits()
         public
         view
     {
         string memory artifact = vm.readFile("out/SietchVault.sol/SietchVault.json");
 
-        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].label"), "_depositFee");
-        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].slot"), "0");
-        assertEq(vm.parseJsonUint(artifact, ".storageLayout.storage[0].offset"), 0);
-        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[0].type"), "t_uint16");
+        assertStored(artifact, 0, "_depositFee", "0", 0, "t_uint16");
+        assertStored(artifact, 1, "_cap", "0", 2, "t_uint96");
+        assertStored(artifact, 2, "_usersMoney", "0", 14, "t_uint96");
+        assertStored(artifact, 3, "_apartInAsset", "1", 0, "t_uint96");
+        assertStored(artifact, 4, "_apartInEth", "1", 12, "t_uint96");
+        assertStored(artifact, 5, "_recordHashes", "2", 0, "t_mapping(t_uint64,t_bytes32)");
+        assertStored(artifact, 6, "_packPayments", "3", 0, "t_mapping(t_uint64,t_uint96)");
 
-        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[1].label"), "_cap");
-        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[1].slot"), "0");
-        assertEq(vm.parseJsonUint(artifact, ".storageLayout.storage[1].offset"), 2);
-        assertEq(vm.parseJsonString(artifact, ".storageLayout.storage[1].type"), "t_uint96");
-
-        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[2]"));
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[7]"));
     }
 
     // What a wallet reads by a storage path (SIE-258 rule 22). Each raw place is written
@@ -500,30 +507,82 @@ contract SietchVaultTest is Test {
         assertEq(address(this).balance, before);
     }
 
-    /// The output types of a function in the ABI, each followed by a semicolon.
-    function outputTypes(string memory artifact, uint256 entry)
+    /// The types of the inputs or the outputs of an entry in the ABI, each followed by a
+    /// semicolon. `side` is `.inputs[` or `.outputs[`.
+    function types(string memory artifact, uint256 entry, string memory side)
         internal
         view
-        returns (string memory types)
+        returns (string memory found)
     {
         for (uint256 place = 0;; ++place) {
-            string memory output =
-                string.concat(abiPath(entry, ".outputs["), vm.toString(place), "]");
-            if (!vm.keyExistsJson(artifact, output)) return types;
-            types = string.concat(
-                types, vm.parseJsonString(artifact, string.concat(output, ".type")), ";"
+            string memory value = string.concat(abiPath(entry, side), vm.toString(place), "]");
+            if (!vm.keyExistsJson(artifact, value)) return found;
+            found = string.concat(
+                found, vm.parseJsonString(artifact, string.concat(value, ".type")), ";"
             );
         }
     }
 
-    /// The names and sizes of ADR-101, section 10, "Views". Any other name gives a text
-    /// that no function has.
+    /// Only `deposit` takes ETH.
+    function allowedMutability(string memory name) internal pure returns (string memory) {
+        return same(name, "deposit") ? "payable" : "view";
+    }
+
+    /// The inputs of `deposit` in the order of ADR-101, section 10, "Vault". No view takes
+    /// an input.
+    function allowedInputTypes(string memory name) internal pure returns (string memory) {
+        if (same(name, "deposit")) {
+            return "bytes32;bytes32;bytes32;uint16;uint96;uint64;uint16;uint96;";
+        }
+        return "";
+    }
+
+    /// The names and sizes of ADR-101, section 10, "Views". `deposit` returns nothing. Any
+    /// other name gives a text that no function has.
     function allowedOutputTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "asset")) return "uint64;";
         if (same(name, "listContract")) return "address;";
         if (same(name, "feePot")) return "address;";
         if (same(name, "terms")) return "uint96;uint96;uint96;uint16;uint96;uint96;";
+        if (same(name, "deposit")) return "";
         return "not allowed";
+    }
+
+    /// The errors of the pinned code, of the two OpenZeppelin parts and of `deposit`. Any
+    /// other name gives a text that no error has.
+    function allowedErrorTypes(string memory name) internal pure returns (string memory) {
+        if (same(name, "NoCode")) return "address;";
+        if (same(name, "DelegatedAccount")) return "address;";
+        if (same(name, "WrongCodeHash")) return "address;bytes32;bytes32;";
+        if (same(name, "ReentrancyGuardReentrantCall")) return "";
+        if (same(name, "SafeERC20FailedOperation")) return "address;";
+        if (same(name, "PaymentsLocked")) return "";
+        if (same(name, "DepositsClosed")) return "";
+        if (same(name, "DepositFeeAboveHighestAccepted")) return "uint16;uint16;";
+        if (same(name, "CreditPriceAboveHighestAccepted")) return "uint96;uint96;";
+        if (same(name, "CreditsTooLarge")) return "uint256;";
+        if (same(name, "PackPaymentTooLarge")) return "uint256;";
+        if (same(name, "WrongEtherSent")) return "uint256;uint256;";
+        if (same(name, "TokenBalanceBelowRecords")) return "uint256;uint256;";
+        if (same(name, "AmountReceivedTooLarge")) return "uint256;";
+        if (same(name, "DepositBelowMinimum")) return "uint96;uint96;";
+        if (same(name, "DepositAboveCap")) return "uint256;uint96;";
+        return "not allowed";
+    }
+
+    function assertStored(
+        string memory artifact,
+        uint256 entry,
+        string memory label,
+        string memory slot,
+        uint256 offset,
+        string memory kind
+    ) internal pure {
+        string memory path = string.concat(".storageLayout.storage[", vm.toString(entry), "]");
+        assertEq(vm.parseJsonString(artifact, string.concat(path, ".label")), label);
+        assertEq(vm.parseJsonString(artifact, string.concat(path, ".slot")), slot, label);
+        assertEq(vm.parseJsonUint(artifact, string.concat(path, ".offset")), offset, label);
+        assertEq(vm.parseJsonString(artifact, string.concat(path, ".type")), kind, label);
     }
 
     function mutability(string memory artifact, uint256 entry)

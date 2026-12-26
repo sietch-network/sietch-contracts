@@ -300,11 +300,11 @@ A test of a label reads its cases with `vectorCases("0x0108")` from `test/utils/
 
 * a label of `labels.json` has neither such a call in a Solidity file under `test/` nor a place on the list, or has both
 * the list names a label that is not in `labels.json`, or names a label twice
-* a label under `never` stands as a number, such as `0x050f` or `0x050F`, in the code of a Solidity file under `src/`. A longer number that holds the label is not found
+* a label under `never` stands in the code of a Solidity file under `src/` as a number, such as `0x050f`, `0x050F` or `0x05_0f`, or as a `hex` string of its two bytes, such as `hex"050f"`, `hex'050F'` or `hex"05_0f"`. A longer number or `hex` string that holds the label is not found
 * an entry under `not yet` has no issue of the form `SIE-<number>`, or an entry under `never` has no reason
 * `vectorCases` stands in a Solidity file under `test/` in any other way than in a call with one label as a literal string, or in its own declaration
 
-A call or a number in a comment or in a string does not count. `test/VectorCases.t.sol`, with the helper's own tests, is the one file that the check leaves out: no contract code works anything out there.
+A call or a number in a comment or in a string does not count, except that a `hex` string counts in `src/` as said above. The check does not find a label put together from two parts, written as a decimal number or with `\x` escapes: the reviewer of a contract looks for those. `test/VectorCases.t.sol`, with the helper's own tests, is the one file that the check leaves out: no contract code works anything out there.
 
 `python3 -B tools/vectors/label_tests.py --mainnet` also fails for every label under `not yet`, and names it. It is the command for mainnet. Neither the gate nor `tools/ci.sh` runs it, because devnet and testnet do not wait for these tests.
 

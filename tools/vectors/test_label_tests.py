@@ -153,6 +153,54 @@ class ConstantsInSrc(Made):
         self.files["src/Note.sol"] = solidity("bytes2 constant LABEL = 0x0101;")
         self.assertEqual(self.found(), [])
 
+    def assert_each_is_found(self, *literals: str):
+        for literal in literals:
+            with self.subTest(literal=literal):
+                self.files["src/Reserve.sol"] = solidity(f"bytes2 constant LABEL = {literal};")
+                self.assert_only(
+                    'label 0x050f is under "never", but src/Reserve.sol:3 has it as a constant'
+                )
+
+    def test_a_hex_string(self):
+        self.assert_each_is_found('hex"050f"', "hex'050f'", 'hex"050F"', "hex'050F'")
+
+    def test_a_number_with_an_underscore(self):
+        self.assert_each_is_found("0x05_0f", "0x05_0F")
+
+    def test_a_hex_string_with_an_underscore(self):
+        self.assert_each_is_found('hex"05_0f"', "hex'05_0f'", 'hex"05_0F"')
+
+    def test_a_longer_hex_string_that_holds_the_label(self):
+        for literal in ('hex"050f00"', 'hex"00050f"', 'hex"00050f00"', 'hex"00_05_0f_00"'):
+            with self.subTest(literal=literal):
+                self.files["src/Reserve.sol"] = solidity(f"bytes constant OTHER = {literal};")
+                self.assertEqual(self.found(), [])
+
+    def test_an_ordinary_string(self):
+        self.files["src/Reserve.sol"] = solidity(
+            'string constant DOUBLE = "050f";', "string constant SINGLE = '05_0f';"
+        )
+        self.assertEqual(self.found(), [])
+
+    def test_a_hex_string_in_a_comment(self):
+        self.files["src/Reserve.sol"] = solidity(
+            '// hex"050f"', '/// @dev hex"050f"', '/* hex"050f"', '   hex"050f" */'
+        )
+        self.assertEqual(self.found(), [])
+
+    def test_a_hex_string_only_in_tools_vectors_or_test(self):
+        constant = solidity('bytes2 constant LABEL = hex"050f";')
+        self.files["tools/vectors/a/table.py"] = "LABELS = {'hex\"050f\"': 198}\n"
+        self.files["tools/vectors/Reserve.sol"] = constant
+        self.files["test/Reserve.t.sol"] = constant
+        self.assertEqual(self.found(), [])
+
+    def test_names_that_hold_the_label(self):
+        self.files["src/Reserve.sol"] = solidity(
+            "bytes2 constant _0x050f = 0x0108;", "bytes2 constant x_0x050f = _0x050f;"
+        )
+        self.assertEqual(self.found(), [])
+
 
 class Calls(Made):
     """0x0102 is on no list, so it passes only where its call counts."""

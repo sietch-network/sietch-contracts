@@ -23,6 +23,8 @@ HELPER = "vectorCases"
 HELPER_TESTS = "test/VectorCases.t.sol"
 
 ISSUE = re.compile(r"SIE-[1-9][0-9]*")
+# The two bytes of a label as the text of a hex string.
+HEX_PAIR = re.compile(r"([0-9a-f]{2})_?([0-9a-f]{2})")
 
 # Comments and strings are matched whole, so a call or a number inside one is not read as
 # code. "open" is a comment or a string without an end. Every other character is a mark
@@ -150,14 +152,31 @@ def calls(root: Path, labels: list[str]) -> tuple[set[str], list[str]]:
     return tested, found
 
 
+def written_label(before: str, token) -> str:
+    """The label that `token` would be as a number or as a hex string, where `before` is the
+    token in front of it."""
+    text = token.group().lower()
+    # Only a word that starts with 0x is a number: _0x050f is a name.
+    if token.lastgroup == "word" and text.startswith("0x"):
+        return text.replace("_", "")
+    if token.lastgroup == "string" and before == "hex":
+        pair = HEX_PAIR.fullmatch(text[1:-1])
+        if pair:
+            return "0x" + pair[1] + pair[2]
+    return ""
+
+
 def constants(root: Path, labels: dict) -> list[str]:
-    """Each of `labels` that stands as a number in the code under src/, with the first place."""
+    """Each of `labels` that stands as a number or a hex string in the code under src/, with
+    the first place."""
     places = {}
     for tokens, place in solidity_files(root, "src"):
+        before = ""
         for token in tokens:
-            label = token.group().lower()
-            if token.lastgroup == "word" and label in labels:
+            label = written_label(before, token)
+            if label in labels:
                 places.setdefault(label, place(token))
+            before = token.group()
     return [
         f'label {label} is under "{NEVER}", but {places[label]} has it as a constant'
         for label in labels

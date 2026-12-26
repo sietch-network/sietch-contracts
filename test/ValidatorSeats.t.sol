@@ -13,8 +13,8 @@ contract ValidatorSeatsHarness {
     }
 }
 
-/// The rule is that of ADR-114. A set has 20 seats of 72 bytes, seat 0 first: a
-/// leanSPHINCS key of 40 bytes, then an SLH-DSA key of 32.
+/// The rules are those of ADR-114 and ADR-115. A set has 20 seats of 72 bytes, seat 0
+/// first: a leanSPHINCS key of 40 bytes, then an SLH-DSA key of 32.
 contract ValidatorSeatsTest is Test {
     uint256 internal constant SEATS = 20;
     uint256 internal constant PAIR_LENGTH = 72;
@@ -56,8 +56,197 @@ contract ValidatorSeatsTest is Test {
         harness.check(pairs);
     }
 
-    function test_20_empty_seats_are_not_refused() public view {
-        harness.check(new bytes(SEATS * PAIR_LENGTH));
+    function test_20_empty_seats_are_refused_with_0_filled_seats() public {
+        assertTooFewRefused(new bytes(SEATS * PAIR_LENGTH), 0);
+    }
+
+    function test_13_filled_seats_are_refused() public {
+        bytes memory pairs = filledSeats();
+        emptySeats(pairs, 13, 7);
+        assertTooFewRefused(pairs, 13);
+    }
+
+    function test_14_filled_seats_after_6_empty_ones_are_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        emptySeats(pairs, 0, 6);
+        harness.check(pairs);
+    }
+
+    function test_14_filled_seats_before_6_empty_ones_are_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        emptySeats(pairs, 14, 6);
+        harness.check(pairs);
+    }
+
+    function test_14_filled_seats_with_6_empty_ones_in_between_are_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        for (uint256 seat = 1; seat <= 16; seat += 3) {
+            empty(pairs, seat);
+        }
+        harness.check(pairs);
+    }
+
+    function test_two_empty_seats_are_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        empty(pairs, 4);
+        empty(pairs, 11);
+        harness.check(pairs);
+    }
+
+    function test_two_seats_with_the_same_leansphincs_key_are_refused() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 3, 12);
+        assertSameLeanSphincsRefused(pairs, 3, 12);
+    }
+
+    function test_two_seats_with_the_same_slh_dsa_key_are_refused() public {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 3, 12);
+        assertSameSlhDsaRefused(pairs, 3, 12);
+    }
+
+    function test_two_seats_with_both_keys_the_same_are_refused_for_the_leansphincs_key() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 3, 12);
+        copySlhDsa(pairs, 3, 12);
+        assertSameLeanSphincsRefused(pairs, 3, 12);
+    }
+
+    function test_the_same_leansphincs_key_in_seats_0_and_1_is_refused() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 0, 1);
+        assertSameLeanSphincsRefused(pairs, 0, 1);
+    }
+
+    function test_the_same_leansphincs_key_in_seats_0_and_19_is_refused() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 0, 19);
+        assertSameLeanSphincsRefused(pairs, 0, 19);
+    }
+
+    function test_the_same_leansphincs_key_in_seats_18_and_19_is_refused() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 18, 19);
+        assertSameLeanSphincsRefused(pairs, 18, 19);
+    }
+
+    function test_the_same_slh_dsa_key_in_seats_0_and_1_is_refused() public {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 0, 1);
+        assertSameSlhDsaRefused(pairs, 0, 1);
+    }
+
+    function test_the_same_slh_dsa_key_in_seats_0_and_19_is_refused() public {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 0, 19);
+        assertSameSlhDsaRefused(pairs, 0, 19);
+    }
+
+    function test_the_same_slh_dsa_key_in_seats_18_and_19_is_refused() public {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 18, 19);
+        assertSameSlhDsaRefused(pairs, 18, 19);
+    }
+
+    function test_of_three_seats_with_the_same_key_the_two_lowest_are_named() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 2, 9);
+        copyLeanSphincs(pairs, 2, 15);
+        assertSameLeanSphincsRefused(pairs, 2, 9);
+    }
+
+    function test_of_two_equal_pairs_the_one_with_the_lower_seat_is_named() public {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 3, 12);
+        copyLeanSphincs(pairs, 5, 6);
+        assertSameSlhDsaRefused(pairs, 3, 12);
+    }
+
+    function test_of_two_equal_pairs_from_one_seat_the_lower_other_seat_is_named() public {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 3, 7);
+        copyLeanSphincs(pairs, 3, 12);
+        assertSameSlhDsaRefused(pairs, 3, 7);
+    }
+
+    function test_leansphincs_keys_that_differ_only_in_their_first_byte_are_not_refused()
+        public
+        view
+    {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 3, 12);
+        pairs[12 * PAIR_LENGTH] = 0xff;
+        harness.check(pairs);
+    }
+
+    function test_leansphincs_keys_that_differ_only_in_their_last_byte_are_not_refused()
+        public
+        view
+    {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 3, 12);
+        pairs[12 * PAIR_LENGTH + 39] = 0xff;
+        harness.check(pairs);
+    }
+
+    function test_slh_dsa_keys_that_differ_only_in_their_first_byte_are_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 3, 12);
+        pairs[12 * PAIR_LENGTH + LEAN_SPHINCS_LENGTH] = 0xff;
+        harness.check(pairs);
+    }
+
+    function test_slh_dsa_keys_that_differ_only_in_their_last_byte_are_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        copySlhDsa(pairs, 3, 12);
+        pairs[12 * PAIR_LENGTH + LEAN_SPHINCS_LENGTH + 31] = 0xff;
+        harness.check(pairs);
+    }
+
+    // Both keys give the same value when their first 32 and last 32 bytes are joined with OR:
+    // byte 8 is byte 0 of the last 32.
+    function test_leansphincs_keys_with_the_same_or_of_their_words_are_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        zeroLeanSphincs(pairs, 3);
+        pairs[3 * PAIR_LENGTH + 8] = 0x01;
+        zeroLeanSphincs(pairs, 12);
+        pairs[12 * PAIR_LENGTH] = 0x01;
+        pairs[12 * PAIR_LENGTH + 8] = 0x01;
+        harness.check(pairs);
+    }
+
+    function test_an_slh_dsa_key_at_the_start_of_a_leansphincs_key_is_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        copy(pairs, 3 * PAIR_LENGTH + LEAN_SPHINCS_LENGTH, 12 * PAIR_LENGTH, SLH_DSA_LENGTH);
+        harness.check(pairs);
+    }
+
+    function test_an_slh_dsa_key_at_the_end_of_a_leansphincs_key_is_not_refused() public view {
+        bytes memory pairs = filledSeats();
+        copy(pairs, 3 * PAIR_LENGTH + LEAN_SPHINCS_LENGTH, 12 * PAIR_LENGTH + 8, SLH_DSA_LENGTH);
+        harness.check(pairs);
+    }
+
+    function test_one_zero_key_is_refused_before_too_few_filled_seats() public {
+        bytes memory pairs = filledSeats();
+        emptySeats(pairs, 0, 6);
+        zeroSlhDsa(pairs, 19);
+        assertSeatRefused(pairs, 19);
+    }
+
+    function test_one_zero_key_is_refused_before_too_few_seats_and_a_key_used_twice() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 0, 1);
+        emptySeats(pairs, 2, 6);
+        zeroLeanSphincs(pairs, 19);
+        assertSeatRefused(pairs, 19);
+    }
+
+    function test_too_few_filled_seats_are_refused_before_a_key_used_twice() public {
+        bytes memory pairs = filledSeats();
+        copyLeanSphincs(pairs, 0, 1);
+        emptySeats(pairs, 13, 7);
+        assertTooFewRefused(pairs, 13);
     }
 
     function test_a_seat_without_a_leansphincs_key_between_two_filled_seats_is_refused() public {
@@ -152,6 +341,27 @@ contract ValidatorSeatsTest is Test {
         harness.check(pairs);
     }
 
+    function assertTooFewRefused(bytes memory pairs, uint256 filled) private {
+        vm.expectRevert(abi.encodeWithSelector(ValidatorSeats.TooFewFilledSeats.selector, filled));
+        harness.check(pairs);
+    }
+
+    function assertSameLeanSphincsRefused(bytes memory pairs, uint256 lower, uint256 higher)
+        private
+    {
+        vm.expectRevert(
+            abi.encodeWithSelector(ValidatorSeats.SameLeanSphincsKey.selector, lower, higher)
+        );
+        harness.check(pairs);
+    }
+
+    function assertSameSlhDsaRefused(bytes memory pairs, uint256 lower, uint256 higher) private {
+        vm.expectRevert(
+            abi.encodeWithSelector(ValidatorSeats.SameSlhDsaKey.selector, lower, higher)
+        );
+        harness.check(pairs);
+    }
+
     function assertLengthRefused(bytes memory pairs, uint256 length) private {
         vm.expectRevert(abi.encodeWithSelector(ValidatorSeats.WrongPairsLength.selector, length));
         harness.check(pairs);
@@ -185,6 +395,27 @@ contract ValidatorSeatsTest is Test {
     function empty(bytes memory pairs, uint256 seat) private pure {
         zeroLeanSphincs(pairs, seat);
         zeroSlhDsa(pairs, seat);
+    }
+
+    function emptySeats(bytes memory pairs, uint256 first, uint256 count) private pure {
+        for (uint256 seat = first; seat < first + count; ++seat) {
+            empty(pairs, seat);
+        }
+    }
+
+    function copyLeanSphincs(bytes memory pairs, uint256 from, uint256 to) private pure {
+        copy(pairs, from * PAIR_LENGTH, to * PAIR_LENGTH, LEAN_SPHINCS_LENGTH);
+    }
+
+    function copySlhDsa(bytes memory pairs, uint256 from, uint256 to) private pure {
+        uint256 offset = LEAN_SPHINCS_LENGTH;
+        copy(pairs, from * PAIR_LENGTH + offset, to * PAIR_LENGTH + offset, SLH_DSA_LENGTH);
+    }
+
+    function copy(bytes memory pairs, uint256 from, uint256 to, uint256 length) private pure {
+        for (uint256 i = 0; i < length; ++i) {
+            pairs[to + i] = pairs[from + i];
+        }
     }
 
     function zeroLeanSphincs(bytes memory pairs, uint256 seat) private pure {

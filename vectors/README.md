@@ -7,13 +7,14 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
+| `inputs-round-2b.json` | Inputs of the cases of round 2b, which wait until both programs know their labels. No test of a program reads it yet |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, `inputs-next.json` if it is there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json` and `inputs-round-2b.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -68,7 +69,7 @@ A case of a node label holds either one node or a tree:
 * One node has `child0`, `child1`, `child2` and `child3`.
 * A tree has `leaves` and the fields of the next section.
 
-A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list.
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes.
 
 ### Lines, seats and values that are not given
 
@@ -144,6 +145,94 @@ The words are those of ADR-101, which alone says how each value is laid out.
 
 A line in `lines` uses the names of `0x0302`. Names that are older than this table keep their meaning: `number` is still the number of a note, `amount` in `0x0602` is the note amount, `feeCredits` in `0x0601` the credits and `version` the note version.
 
+### Actions and the other signed messages
+
+An action `0x0508` is one layout for each action code. `check.py` holds the 27 codes of ADR-101 section 9 and ADR-113 point 4, and asks of each code what it asks of a label with a fixed length: a good case, a refused case that is one byte short and one that is long. A good case in which all numbers differ and all hex values differ is asked of each code too, and not of all codes together. A good case has a code of that list. A refused case with another code belongs to no code, so a case that is short or long in `actionCode` counts for none.
+
+* `actionCode` is hex, like `interfaceVersion`. So is `cancelledActionCode`.
+* The own values of an action are fields at the top of the input. `extraBytes` holds bytes that follow the last value. Only the two refused cases with the old forms of `0x0008` and `0x000f` have it.
+* `addresses`, `additions` and `removals` are lists of objects, each with `address`. A list may be empty.
+* `0x0303`, `0x050d`, `0x050e` and `0xff03` have no fixed length and still have a refused case that is one byte short and one that is long. In a list the changed field stands in one entry. In `0xff03` it is a key and never `networkName`, because a name of another length is a good message.
+* A case of `0x050b` gives no node name, a case of `0x050e` no number of additions or removals, and a case of `0xff03` no length of the network name: the programs work them out. `nameAndKeysHash` in `0xff02` is given, as a pattern.
+
+The words are those of ADR-101 section 9, and of ADR-113 point 4 for `0x001c`. `0xff01` is laid out in SIE-311 rule 16 and not in an ADR. A name that the table above has stands here again, with its words in these labels.
+
+| Name | Labels | Words of the ADR |
+| --- | --- | --- |
+| `interfaceVersion` | `0x0508`, `0x050b`, `0x050c`, `0x050e`, `0xff01`, `0xff02` | Interface version |
+| `chainId` | `0x0508`, `0x050b`, `0x050c`, `0x050e`, `0xff01` | Chain ID |
+| `generation` | `0x0508`, `0x050b`, `0x050c` | Generation |
+| `contract` | `0x0508` | Contract the action is for |
+| `actionCode` | `0x0508` | Action code |
+| `actionNumber` | `0x0508` | Action number |
+| `endDate` | `0x0508` | End date |
+| `rootContract` | `0x050b` | Root contract |
+| `newSetHash` | `0x050b` | Hash of the new validator set |
+| `seat` | `0x050b`, `0xff01` | Seat |
+| `votingKeyMlDsa` | `0x050b`, `0xff03` | Voting key, ML-DSA-87 part |
+| `votingKeySlhDsa` | `0x050b`, `0xff03` | Voting key, SLH-DSA-SHA2-256s part |
+| `linkKey` | `0x050b`, `0xff03` | Link key, ML-DSA-87 |
+| `feePot` | `0x050c` | Address of the fee pot |
+| `slhDsaKey` | `0x050c` | SLH-DSA-SHA2-128s key of the seat |
+| `payAddress` | `0x050c` | Pay address |
+| `messageNumber` | `0x050c` | Number: 1 for the first message of this key, then always one more |
+| `addresses` | `0x050d` | The addresses, rising |
+| `listContract` | `0x050e` | List contract |
+| `updateNumber` | `0x050e` | Update number, the first is 1 |
+| `fileDate` | `0x050e` | File date |
+| `dayMade` | `0x050e` | Day made |
+| `stateHashBefore` | `0x050e` | State hash before this update |
+| `additions` | `0x050e` | Additions, rising |
+| `removals` | `0x050e` | Removals, rising |
+| `keyType` | `0xff01` | Key type: main 1, backup 2 |
+| `publicKey` | `0xff01` | Public key |
+| `date` | `0xff01` | Date |
+| `kind` | `0xff02` | Kind of key, 1 to 5 |
+| `randomNumber` | `0xff02` | Random number that we sent to this operator |
+| `nameAndKeysHash` | `0xff02` | Hash of name and keys (`0xff03`) |
+| `networkName` | `0xff03` | Network name, as the bytes of its ASCII text |
+| `bridgeKey` | `0xff03` | Bridge key, leanSPHINCS |
+| `backupBridgeKey` | `0xff03` | Backup bridge key, SLH-DSA-SHA2-128s |
+| `ethereumAccount` | `0xff03` | Address of the Ethereum account |
+
+The own values of an action, by its code:
+
+| Name | Action code | Words of the ADR |
+| --- | --- | --- |
+| `lengthInSeconds` | `0x0001` | Length in seconds |
+| `holdActionNumber` | `0x0003` | Action number of that hold |
+| `rootHash` | `0x0008` | Root hash |
+| `currentRestartNumber` | `0x0009` | Current restart number |
+| `currentQuickNumber` | `0x0009` | Current Quick number |
+| `newGeneration` | `0x000a` | New generation |
+| `newRootContract` | `0x000a` | New root contract |
+| `seat` | `0x000b` | Seat |
+| `oldKey` | `0x000b` | Old key |
+| `backupKey` | `0x000b` | Backup key |
+| `firstSeat`, `firstNewKey` | `0x000c` | Seat and new key, the first of the two |
+| `secondSeat`, `secondNewKey` | `0x000c` | Seat and new key, the second of the two. If only one changes, seat 65535 and a zero key |
+| `cancelledActionCode` | `0x000e` | Its code, of the action that is cancelled |
+| `cancelledActionNumber` | `0x000e` | Its action number |
+| `newSetHash` | `0x000f` | New set hash, as in `0x0504` |
+| `newFee` | `0x0012` | New fee in steps of 0.01% |
+| `weiPerCredit` | `0x0013` | Wei per credit |
+| `validatorWeiADay` | `0x0014` | Wei a day for one paid validator seat |
+| `watcherWeiADay` | `0x0014` | Wei a day for one watcher |
+| `archiveWeiADay` | `0x0014` | Wei a day for one archive |
+| `lineEWeiADay` | `0x0014` | Wei a day for line e |
+| `paidSeatsMap` | `0x0014` | Map of paid seats, as its bytes |
+| `address` | `0x0015`, `0x0017`, `0x001a` | Address |
+| `token` | `0x0016` | Token |
+| `tokenAmount` | `0x0016` | Amount |
+| `place` | `0x0019` | Place |
+| `newAddress` | `0x0019` | New address, zero empties the place |
+| `updateNumber` | `0x001a` | Number of the update that listed it, 0 for the first list |
+| `newOracleContract` | `0x001b` | Address of the new oracle contract |
+| `codeHash` | `0x001b` | Its code hash |
+| `newCap` | `0x001c` | New cap, in the smallest unit of the vault's asset |
+
+`0x0002`, `0x0004` to `0x0007`, `0x000d`, `0x0010` and `0x0011` have no own value.
+
 ### Trees
 
 A place is named by `position`, by `depositNumber` or, in a tree by key, by `key`.
@@ -172,7 +261,7 @@ The last four are for the map of a path by key, so only for trees by key. Each s
 
 A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. Until both know it, it waits in a waiting file, in the same form and with the same fields. `check.py` checks the cases of all the files together: an `id` is used once in all of them, `madeFrom` may name a case of another file, and the cases of all of them cover the labels. `compare.py` runs no program on a waiting file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and the waiting file goes.
 
-The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so only cases that both programs can already work out may wait there. Cases with a label that a program does not know yet need a waiting file of their own, which no test of a program reads yet and whose name `check.py` knows.
+The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so only cases that both programs can already work out may wait there. Cases with a label that a program does not know yet need a waiting file of their own, which no test of a program reads yet and whose name `check.py` knows. `inputs-round-2b.json` is that file for round 2b: the actions `0x0508`, the labels `0x050b` to `0x050e` and `0xff01` to `0xff03`, and three more cases of `0x0303` and `0x0602`. The change that teaches a program these labels also makes the tests of that program work out this file.
 
 ## Output of a program
 
@@ -186,7 +275,7 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 
 A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
 
-A good case of `0x0501`, `0x0502`, `0x0504` to `0x0507` and `0x0509` also has `signed`, directly after `result`: the 40 signed bytes of ADR-101 section 9. No file of inputs holds it.
+A good case of `0x0501`, `0x0502`, `0x0504` to `0x0509`, `0x050b`, `0x050c`, `0x050e`, `0xff01` and `0xff02` also has `signed`, directly after `result`: the 40 signed bytes of ADR-101 section 9. No file of inputs holds it. `0x050d` and `0xff03` have none, because nobody signs them.
 
 ## sietch-vectors.json
 

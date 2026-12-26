@@ -8,10 +8,14 @@ import re
 
 from keccak import keccak256, shake256
 from table import (
+    AT_ONCE,
     FIELDS,
+    INNER,
     INTERFACE_VERSION,
     LABELS,
     LINE_LABELS,
+    NO_SEAT,
+    OWN_VALUES,
     SHAKE,
     SHAKE_OUTPUT,
     SIGNED,
@@ -20,6 +24,7 @@ from table import (
     Count,
     HashOf,
     Items,
+    Name,
     Number,
     Tree,
 )
@@ -134,17 +139,30 @@ def _number(value, name: str) -> int:
     return int(value)
 
 
-def _value(field: Bytes | Number, value) -> bytes:
+def _data(name: str, value) -> bytes:
+    if not isinstance(value, str) or not HEX.fullmatch(value):
+        raise Stop(f"{name} is not lower-case hex with 0x")
+    return bytes.fromhex(value[2:])
+
+
+def _value(field: Bytes | Number | Name, value) -> bytes:
     """The bytes of one field."""
     if isinstance(field, Bytes):
-        if not isinstance(value, str) or not HEX.fullmatch(value):
-            raise Stop(f"{field.name} is not lower-case hex with 0x")
-        data = bytes.fromhex(value[2:])
+        data = _data(field.name, value)
         if len(data) != field.size:
             raise Refused("length")
-        if field.only is not None and data != field.only:
+        if field.only is not None and data not in field.only:
             raise Refused(field.reason)
+        if field.holds and not field.holds(data):
+            raise Stop(f"{field.name} has a value that does not exist")
         return data
+    if isinstance(field, Name):
+        data = _data(field.name, value)
+        if len(data) not in range(1, 256):
+            raise Refused("length")
+        if not data.isascii():
+            raise Stop(f"{field.name} is not ASCII")
+        return len(data).to_bytes(1, "big") + data
     number = _number(value, field.name)
     allowed = field.allowed
     if allowed is None:
@@ -159,7 +177,7 @@ def _value(field: Bytes | Number, value) -> bytes:
 def _items(items: Items, value) -> list:
     """The objects of a list, if it may have that many."""
     entries = _list(value, items.name)
-    if len(entries) not in items.count:
+    if items.count is not None and len(entries) not in items.count:
         if items.reason:
             raise Refused(items.reason)
         raise Stop(f"{items.name} has {len(entries)} entries")
@@ -176,7 +194,11 @@ def _field(field, fields: dict) -> bytes:
     """What one field of a layout adds, from the input or worked out."""
     if isinstance(field, Items):
         entries = _items(field, fields[field.name])
-        return b"".join(_entry(field, entry) for entry in entries)
+        written = [_entry(field, entry) for entry in entries]
+        # Equal widths and big-endian: the order of bytes is that of numbers.
+        if field.rising and any(a >= b for a, b in zip(written, written[1:])):
+            raise Refused("order")
+        return b"".join(written)
     if isinstance(field, Count):
         entries = _items(field.items, fields[field.items.name])
         return len(entries).to_bytes(field.size, "big")
@@ -201,9 +223,59 @@ def _check_line(fields: dict) -> None:
         raise Refused("fee-above-share")
 
 
+def _zero(text: str) -> bool:
+    """Of hex that has already passed as a value."""
+    return not any(bytes.fromhex(text[2:]))
+
+
+def _check_action(fields: dict) -> None:
+    """The rules of ADR-101 section 9 that one field alone does not hold."""
+    cancelled = fields.get("cancelledActionCode")
+    if cancelled is not None:
+        if cancelled not in OWN_VALUES:
+            raise Refused("unknown-code")
+        if cancelled in AT_ONCE:
+            raise Stop("cancelledActionCode names a vote that cannot wait")
+    if "codeHash" in fields:
+        if _zero(fields["newOracleContract"]) != _zero(fields["codeHash"]):
+            raise Stop("only one of newOracleContract and codeHash is zero")
+    if fields.get("secondSeat") == str(NO_SEAT):
+        if not _zero(fields["secondNewKey"]):
+            raise Stop("secondNewKey is not zero beside no second seat")
+    # The length of an action follows from its code, so nothing may follow.
+    if _data("extraBytes", fields.get("extraBytes", "0x")):
+        raise Refused("length")
+
+
+def _layout(label: str, fields: dict) -> tuple:
+    """The fields after the label. Of an action, its code says which."""
+    if label in INNER:
+        return INNER[label]
+    if label != "0x0508":
+        return FIELDS[label]
+    action = _object(fields, "input").get("actionCode")
+    own = OWN_VALUES.get(action, ()) if isinstance(action, str) else ()
+    return FIELDS[label] + own
+
+
+def _optional_names(label: str, fields: dict) -> set:
+    """What an input may hold beside the fields of its layout."""
+    if label != "0x0508":
+        return set()
+    names = {"extraBytes"}
+    action = _object(fields, "input").get("actionCode")
+    # A code of another length does not say which own values there are. They
+    # must not stop the run before the length of the code is refused.
+    if isinstance(action, str) and HEX.fullmatch(action) and len(action) != 6:
+        names |= {field.name for own in OWN_VALUES.values() for field in own}
+    return names
+
+
 def _preimage(label: str, fields: dict) -> bytes:
     """The label and the fields: everything that is hashed."""
-    values = [_field(field, fields) for field in FIELDS[label]]
+    values = [_field(field, fields) for field in _layout(label, fields)]
+    if label == "0x0508":
+        _check_action(fields)
     if label in LINE_LABELS:
         _check_line(fields)
     if label == "0x0107":
@@ -224,7 +296,7 @@ def _hex(data: bytes) -> str:
     return "0x" + data.hex()
 
 
-def _check_names(value, layout: tuple, what: str) -> None:
+def _check_names(value, layout: tuple, what: str, optional=()) -> None:
     """Every name, also in the lists, before any value can refuse the case."""
     names, lists = set(), []
     for field in layout:
@@ -237,7 +309,7 @@ def _check_names(value, layout: tuple, what: str) -> None:
             names.add(field.name)
             if isinstance(field, Items):
                 lists.append(field)
-    _names(value, what, names)
+    _names(value, what, names, optional)
     for items in lists:
         entry_layout = FIELDS[items.label] if items.label else items.fields
         for entry in _list(value[items.name], items.name):
@@ -245,7 +317,8 @@ def _check_names(value, layout: tuple, what: str) -> None:
 
 
 def _single(label: str, fields) -> dict:
-    _check_names(fields, FIELDS[label], "input")
+    layout = _layout(label, fields)
+    _check_names(fields, layout, "input", _optional_names(label, fields))
     data = _preimage(label, fields)
     # The empty rule of ADR-101 section 2: such a node is zero, not a hash.
     if label in TREES and data[2:] == 4 * ZERO:

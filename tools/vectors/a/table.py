@@ -4,6 +4,7 @@ Nothing here is taken from the files in vectors/. The run compares the labels
 with labels.json, so that one wrong entry there cannot pass into the results.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -100,10 +101,12 @@ SHAKE_OUTPUT = {"0x0901": 32, "0x0902": 32, "0x0903": 34, "0x0911": 32}
 class Bytes:
     name: str
     size: int = 32
-    # The one value that exists. None: every value of this size.
-    only: bytes | None = None
+    # The values that exist. None: every value of this size.
+    only: tuple | None = None
     # Why another value is refused.
     reason: str | None = None
+    # A limit that no reason is named for: the run stops at a value outside it.
+    holds: Callable[[bytes], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -121,14 +124,16 @@ class Items:
     """A list of objects in the input, written one after the other."""
 
     name: str
-    # How many objects there may be.
-    count: range
+    # How many objects there may be. None: any number.
+    count: range | None
     # Each object is hashed as this label, with the label in front.
     label: str | None = None
     # Or, without a label, is written as these fields.
     fields: tuple = ()
     # Why another number of objects is refused. None: the run stops.
     reason: str | None = None
+    # Each object is above the one before it, or the case is refused as order.
+    rising: bool = False
 
 
 @dataclass(frozen=True)
@@ -146,6 +151,13 @@ class HashOf:
     label: str
     # The name of a field of that label: its name in this input.
     takes: dict
+
+
+@dataclass(frozen=True)
+class Name:
+    """ASCII text after its length in one byte. The length is not given."""
+
+    name: str
 
 
 def amount(name: str) -> Number:
@@ -170,7 +182,7 @@ CHAIN_ID = Number("chainId", 32)
 VERSION = Bytes(
     "interfaceVersion",
     2,
-    only=bytes.fromhex(INTERFACE_VERSION[2:]),
+    only=(bytes.fromhex(INTERFACE_VERSION[2:]),),
     reason="version",
 )
 # The start of every signed message.
@@ -196,9 +208,107 @@ SEATS = Items(
     fields=(Bytes("leanSphincsKey", 40), Bytes("slhDsaKey")),
 )
 
+# A validator's and an owner's or watcher's seats (ADR-101 section 9, "Seats").
+VALIDATOR_SEATS = 20
+OWNER_SEATS = range(7)
+WATCHER_SEATS = range(5)
+# In a change of one watcher: there is no second one.
+NO_SEAT = 0xFFFF
+
+
+def _not_zero(data: bytes) -> bool:
+    return any(data)
+
+
+def _only_validator_seats(data: bytes) -> bool:
+    """Of a map with the lowest bit for seat 0."""
+    return int.from_bytes(data, "big") < 2**VALIDATOR_SEATS
+
+
+def _rising_addresses(name: str, count: range | None) -> Items:
+    return Items(name, count, fields=(Bytes("address", 20),), rising=True)
+
+
+# As many as the 2 bytes of their number can say.
+ADDITIONS = _rising_addresses("additions", range(2**16))
+REMOVALS = _rising_addresses("removals", range(2**16))
+
+# ADR-101 section 9 and ADR-113 point 4: the own values of each action code.
+# Its length follows from them.
+OWN_VALUES = {
+    "0x0001": (Number("lengthInSeconds", 8),),
+    "0x0002": (),
+    "0x0003": (Number("holdActionNumber", 8),),
+    "0x0004": (),
+    "0x0005": (),
+    "0x0006": (),
+    "0x0007": (),
+    "0x0008": (Bytes("rootHash"),),
+    "0x0009": (
+        Number("currentRestartNumber", 8),
+        Number("currentQuickNumber", 8),
+    ),
+    "0x000a": (Number("newGeneration", 2), Bytes("newRootContract", 20)),
+    "0x000b": (
+        Number("seat", 2, OWNER_SEATS),
+        Bytes("oldKey"),
+        Bytes("backupKey"),
+    ),
+    "0x000c": (
+        Number("firstSeat", 2, WATCHER_SEATS),
+        Bytes("firstNewKey"),
+        Number("secondSeat", 2, (*WATCHER_SEATS, NO_SEAT)),
+        Bytes("secondNewKey"),
+    ),
+    "0x000d": (),
+    "0x000e": (
+        Bytes("cancelledActionCode", 2),
+        Number("cancelledActionNumber", 8),
+    ),
+    "0x000f": (Bytes("newSetHash"),),
+    "0x0010": (),
+    "0x0011": (),
+    "0x0012": (Number("newFee", 2),),
+    "0x0013": (amount("weiPerCredit"),),
+    "0x0014": (
+        amount("validatorWeiADay"),
+        amount("watcherWeiADay"),
+        amount("archiveWeiADay"),
+        amount("lineEWeiADay"),
+        Bytes("paidSeatsMap", 4, holds=_only_validator_seats),
+    ),
+    "0x0015": (Bytes("address", 20),),
+    "0x0016": (
+        Bytes("token", 20, holds=_not_zero),
+        Number("tokenAmount", 32),
+    ),
+    "0x0017": (Bytes("address", 20),),
+    "0x0019": (Number("place", 1, range(5)), Bytes("newAddress", 20)),
+    "0x001a": (Bytes("address", 20), Number("updateNumber", 8)),
+    "0x001b": (Bytes("newOracleContract", 20), Bytes("codeHash")),
+    "0x001c": (amount("newCap"),),
+}
+
+ACTION_CODES = tuple(bytes.fromhex(action[2:]) for action in OWN_VALUES)
+# These work at once, so no vote with one of them waits to be cancelled.
+AT_ONCE = (
+    "0x0001", "0x0002", "0x0003", "0x0004", "0x0006", "0x0008", "0x0009",
+    "0x000e", "0x0010", "0x0011", "0x0013", "0x001a",
+)
+
 # The messages whose 40 signed bytes a case shows.
 SIGNED = (
-    "0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509",
+    "0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508",
+    "0x0509", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02",
+)
+
+# Hashed inside another message. A case with one of these is not worked out.
+INNER = {"0x0806": (Bytes("linkKey", 2592),)}
+
+VOTING_AND_LINK_KEYS = (
+    Bytes("votingKeyMlDsa", 2592),
+    Bytes("votingKeySlhDsa", 64),
+    Bytes("linkKey", 2592),
 )
 
 # The fields after the label, in their order.
@@ -331,11 +441,54 @@ FIELDS = {
         GENERATION,
         Bytes("rootHash"),
     ),
+    # Before the own values of its code.
+    "0x0508": (
+        *HEAD,
+        Bytes("contract", 20),
+        GENERATION,
+        Bytes("actionCode", 2, only=ACTION_CODES, reason="unknown-code"),
+        Number("actionNumber", 8),
+        Number("endDate", 8),
+    ),
     "0x0509": (
         *HEAD,
         Bytes("contract", 20),
         GENERATION,
         Number("actionNumber", 8),
+    ),
+    "0x050b": (
+        *HEAD,
+        Bytes("rootContract", 20),
+        GENERATION,
+        Bytes("newSetHash"),
+        Number("seat", 2, range(VALIDATOR_SEATS)),
+        # The node name.
+        HashOf("0x0806", {"linkKey": "linkKey"}),
+        *VOTING_AND_LINK_KEYS,
+    ),
+    "0x050c": (
+        *HEAD,
+        Bytes("feePot", 20),
+        GENERATION,
+        Bytes("slhDsaKey"),
+        Bytes("payAddress", 20, holds=_not_zero),
+        # 1 for the first message of a key.
+        Number("messageNumber", 8, range(1, 2**64)),
+    ),
+    "0x050d": (_rising_addresses("addresses", None),),
+    "0x050e": (
+        *HEAD,
+        Bytes("listContract", 20),
+        # The first is 1.
+        Number("updateNumber", 8, range(1, 2**64)),
+        # The start of a day in UTC.
+        Number("fileDate", 8, range(0, 2**64, 86_400)),
+        Number("dayMade", 8, range(0, 2**64, 86_400)),
+        Bytes("stateHashBefore"),
+        Count(ADDITIONS),
+        Count(REMOVALS),
+        ADDITIONS,
+        REMOVALS,
     ),
     "0x0601": (
         GENERATION,
@@ -395,6 +548,27 @@ FIELDS = {
     "0x0902": (Bytes("seed"), GENERATION, Number("addressNumber", 8)),
     "0x0903": (Bytes("payerSecret"),),
     "0x0911": (Bytes("seed"), GENERATION, Number("number", 8)),
+    # SIE-311 rules 3 and 16.
+    "0xff01": (
+        *HEAD,
+        Number("seat", 2),
+        Number("keyType", 1, (1, 2), "unknown-code"),
+        Bytes("publicKey"),
+        Number("date", 8),
+    ),
+    "0xff02": (
+        VERSION,
+        Number("kind", 1, range(1, 6), "unknown-code"),
+        Bytes("randomNumber"),
+        Bytes("nameAndKeysHash"),
+    ),
+    "0xff03": (
+        Name("networkName"),
+        Bytes("bridgeKey", 40),
+        Bytes("backupBridgeKey"),
+        *VOTING_AND_LINK_KEYS,
+        Bytes("ethereumAccount", 20),
+    ),
 }
 
 

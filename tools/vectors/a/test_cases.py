@@ -36,10 +36,13 @@ ROUND_LABELS = NODE_LABELS + (
     "0x0901", "0x0902", "0x0903", "0x0911",
     "0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503",
     "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602",
+    "0x0508", "0x050b", "0x050c", "0x050d", "0x050e",
+    "0xff01", "0xff02", "0xff03",
 )
 # ADR-101 section 9: the messages that are signed.
 SIGNED_LABELS = (
     "0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509",
+    "0x0508", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02",
 )
 LEVELS = {
     "0x0104": 17,
@@ -75,7 +78,7 @@ def real_cases() -> list[dict]:
     A waiting file is gone once its cases have moved to the end of inputs.json.
     """
     cases = read("inputs.json")["cases"]
-    for name in ("inputs-next.json", "inputs-round-2a.json"):
+    for name in ("inputs-next.json", "inputs-round-2b.json"):
         if (VECTORS / name).exists():
             cases += read(name)["cases"]
     return cases
@@ -416,7 +419,144 @@ def record_body(fields: dict) -> bytes:
     )
 
 
+# ADR-101 section 9 and ADR-113 point 4: for each action code the length of the
+# whole message, and its own values with their widths, in their order.
+ACTIONS = {
+    "0x0001": (84, (("lengthInSeconds", 8),)),
+    "0x0002": (76, ()),
+    "0x0003": (84, (("holdActionNumber", 8),)),
+    "0x0004": (76, ()),
+    "0x0005": (76, ()),
+    "0x0006": (76, ()),
+    "0x0007": (76, ()),
+    "0x0008": (108, (("rootHash", 32),)),
+    "0x0009": (92, (("currentRestartNumber", 8), ("currentQuickNumber", 8))),
+    "0x000a": (98, (("newGeneration", 2), ("newRootContract", 20))),
+    "0x000b": (142, (("seat", 2), ("oldKey", 32), ("backupKey", 32))),
+    "0x000c": (
+        144,
+        (
+            ("firstSeat", 2), ("firstNewKey", 32),
+            ("secondSeat", 2), ("secondNewKey", 32),
+        ),
+    ),
+    "0x000d": (76, ()),
+    "0x000e": (
+        86,
+        (("cancelledActionCode", 2), ("cancelledActionNumber", 8)),
+    ),
+    "0x000f": (108, (("newSetHash", 32),)),
+    "0x0010": (76, ()),
+    "0x0011": (76, ()),
+    "0x0012": (78, (("newFee", 2),)),
+    "0x0013": (88, (("weiPerCredit", 12),)),
+    "0x0014": (
+        128,
+        (
+            ("validatorWeiADay", 12), ("watcherWeiADay", 12),
+            ("archiveWeiADay", 12), ("lineEWeiADay", 12),
+            ("paidSeatsMap", 4),
+        ),
+    ),
+    "0x0015": (96, (("address", 20),)),
+    "0x0016": (128, (("token", 20), ("tokenAmount", 32))),
+    "0x0017": (96, (("address", 20),)),
+    "0x0019": (97, (("place", 1), ("newAddress", 20))),
+    "0x001a": (104, (("address", 20), ("updateNumber", 8))),
+    "0x001b": (128, (("newOracleContract", 20), ("codeHash", 32))),
+    "0x001c": (88, (("newCap", 12),)),
+}
+
+
+def action_body(fields: dict) -> bytes:
+    """Section 9. A value in hex stands as it is, a number in its width."""
+    data = (
+        head(fields) + raw(fields["contract"])
+        + number(fields["generation"], 2) + raw(fields["actionCode"])
+        + number(fields["actionNumber"], 8) + number(fields["endDate"], 8)
+    )
+    for name, width in ACTIONS[fields["actionCode"]][1]:
+        value = fields[name]
+        data += raw(value) if value.startswith("0x") else number(value, width)
+    return data
+
+
+def key_record_body(fields: dict) -> bytes:
+    """Section 9. The node name is the hash of label 0x0806 and the link key."""
+    return (
+        head(fields) + raw(fields["rootContract"])
+        + number(fields["generation"], 2) + raw(fields["newSetHash"])
+        + number(fields["seat"], 2)
+        + keccak256(raw("0x0806") + raw(fields["linkKey"]))
+        + raw(fields["votingKeyMlDsa"]) + raw(fields["votingKeySlhDsa"])
+        + raw(fields["linkKey"])
+    )
+
+
+def pay_address_body(fields: dict) -> bytes:
+    return (
+        head(fields) + raw(fields["feePot"]) + number(fields["generation"], 2)
+        + raw(fields["slhDsaKey"]) + raw(fields["payAddress"])
+        + number(fields["messageNumber"], 8)
+    )
+
+
+def addresses(entries: list) -> bytes:
+    return b"".join(raw(entry["address"]) for entry in entries)
+
+
+def first_list_body(fields: dict) -> bytes:
+    return addresses(fields["addresses"])
+
+
+def list_update_body(fields: dict) -> bytes:
+    return (
+        head(fields) + raw(fields["listContract"])
+        + number(fields["updateNumber"], 8) + number(fields["fileDate"], 8)
+        + number(fields["dayMade"], 8) + raw(fields["stateHashBefore"])
+        + number(len(fields["additions"]), 2)
+        + number(len(fields["removals"]), 2)
+        + addresses(fields["additions"]) + addresses(fields["removals"])
+    )
+
+
+def key_test_body(fields: dict) -> bytes:
+    """SIE-311 rule 16."""
+    return (
+        head(fields) + number(fields["seat"], 2)
+        + number(fields["keyType"], 1) + raw(fields["publicKey"])
+        + number(fields["date"], 8)
+    )
+
+
+def file_test_body(fields: dict) -> bytes:
+    """Section 9. It has no chain ID."""
+    return (
+        raw(fields["interfaceVersion"]) + number(fields["kind"], 1)
+        + raw(fields["randomNumber"]) + raw(fields["nameAndKeysHash"])
+    )
+
+
+def name_body(fields: dict) -> bytes:
+    """Section 9. The length of the name stands before it."""
+    name = raw(fields["networkName"])
+    return (
+        number(len(name), 1) + name + raw(fields["bridgeKey"])
+        + raw(fields["backupBridgeKey"]) + raw(fields["votingKeyMlDsa"])
+        + raw(fields["votingKeySlhDsa"]) + raw(fields["linkKey"])
+        + raw(fields["ethereumAccount"])
+    )
+
+
 BODIES = {
+    "0x0508": action_body,
+    "0x050b": key_record_body,
+    "0x050c": pay_address_body,
+    "0x050d": first_list_body,
+    "0x050e": list_update_body,
+    "0xff01": key_test_body,
+    "0xff02": file_test_body,
+    "0xff03": name_body,
     "0x0301": tag_body,
     "0x0302": line_body,
     "0x0303": batch_body,
@@ -564,6 +704,83 @@ SAMPLES = {
         "rootHash": h(0x95),
     },
 }
+ACTION_HEAD = {
+    **HEAD, "contract": b(0xC8, 20), "generation": "32769",
+    "actionNumber": WIDE, "endDate": "1800000000",
+}
+# Every value can be raised by one, or changed in its last byte, within its
+# limits.
+OWN_VALUES = {
+    "0x0001": {"lengthInSeconds": "3600"},
+    "0x0003": {"holdActionNumber": WIDE},
+    "0x0008": {"rootHash": ONE},
+    "0x0009": {"currentRestartNumber": "601", "currentQuickNumber": "602"},
+    "0x000a": {"newGeneration": "33027", "newRootContract": b(0xC9, 20)},
+    "0x000b": {"seat": "5", "oldKey": ONE, "backupKey": TWO},
+    "0x000c": {
+        "firstSeat": "1", "firstNewKey": ONE,
+        "secondSeat": "3", "secondNewKey": TWO,
+    },
+    "0x000e": {
+        "cancelledActionCode": "0x000c", "cancelledActionNumber": WIDE,
+    },
+    "0x000f": {"newSetHash": ONE},
+    "0x0012": {"newFee": "515"},
+    "0x0013": {"weiPerCredit": WIDE},
+    "0x0014": {
+        "validatorWeiADay": "701", "watcherWeiADay": "702",
+        "archiveWeiADay": "703", "lineEWeiADay": "704",
+        "paidSeatsMap": "0x00030500",
+    },
+    "0x0015": {"address": b(0xCA, 20)},
+    "0x0016": {"token": b(0xCB, 20), "tokenAmount": WIDE},
+    "0x0017": {"address": b(0xCC, 20)},
+    "0x0019": {"place": "3", "newAddress": b(0xCD, 20)},
+    "0x001a": {"address": b(0xCE, 20), "updateNumber": "6"},
+    "0x001b": {"newOracleContract": b(0xCF, 20), "codeHash": ONE},
+    "0x001c": {"newCap": WIDE},
+}
+ACTION_SAMPLES = {
+    code: {**ACTION_HEAD, "actionCode": code, **OWN_VALUES.get(code, {})}
+    for code in ACTIONS
+}
+ADDRESSES = [{"address": b(byte, 20)} for byte in (0x10, 0x30, 0x50, 0x70)]
+KEYS = {
+    "votingKeyMlDsa": b(0xA1, 2592),
+    "votingKeySlhDsa": b(0xA2, 64),
+    "linkKey": b(0xA3, 2592),
+}
+SAMPLES |= {
+    "0x0508": ACTION_SAMPLES["0x0008"],
+    "0x050b": {
+        **HEAD, "rootContract": b(0xD1, 20), "generation": "32769",
+        "newSetHash": ONE, "seat": "5", **KEYS,
+    },
+    "0x050c": {
+        **HEAD, "feePot": b(0xD2, 20), "generation": "32769",
+        "slhDsaKey": ONE, "payAddress": b(0xD3, 20), "messageNumber": "801",
+    },
+    "0x050d": {"addresses": ADDRESSES[:2]},
+    "0x050e": {
+        **HEAD, "listContract": b(0xD4, 20), "updateNumber": "901",
+        "fileDate": "1798848000", "dayMade": "1798934400",
+        "stateHashBefore": ONE, "additions": ADDRESSES[:2],
+        "removals": ADDRESSES[2:],
+    },
+    "0xff01": {
+        **HEAD, "seat": "4", "keyType": "1", "publicKey": ONE,
+        "date": "1800000000",
+    },
+    "0xff02": {
+        "interfaceVersion": "0x0100", "kind": "1", "randomNumber": ONE,
+        "nameAndKeysHash": TWO,
+    },
+    "0xff03": {
+        "networkName": "0x" + b"probe".hex(), "bridgeKey": b(0xA4, 40),
+        "backupBridgeKey": b(0xA5, 32), **KEYS,
+        "ethereumAccount": b(0xA6, 20),
+    },
+}
 for label, sample in SAMPLES.items():
     LAYOUTS[label] = (
         sample,
@@ -599,7 +816,7 @@ class Layouts(unittest.TestCase):
                 else:
                     self.assertTrue("signed" not in case, label)
 
-    def test_every_good_case_of_round_2a_is_laid_out_as_typed_here(self):
+    def test_every_good_case_with_a_body_is_laid_out_as_typed_here(self):
         cases = [
             case
             for case in real_output()
@@ -638,13 +855,26 @@ class Layouts(unittest.TestCase):
             covered.add(case["label"])
             with self.subTest(case["id"]):
                 length = lengths[case["label"]]
-                if case["label"] == "0x0303":
-                    # labels.json names no length: the label and every line.
-                    self.assertTrue(length is None, "0x0303")
-                    length = str(2 + 162 * len(case["input"]["lines"]))
+                if case["label"] in VARYING_LENGTHS:
+                    # labels.json names no length for these.
+                    self.assertTrue(length is None, case["label"])
+                    fields = case["input"]
+                    length = str(VARYING_LENGTHS[case["label"]](fields))
                 self.assertEqual(str(len(raw(case["bytes"]))), length)
 
         self.assertEqual(sorted(covered), sorted(ROUND_LABELS))
+
+
+# The labels without one length, as ADR-101 gives it from the input.
+VARYING_LENGTHS = {
+    "0x0303": lambda fields: 2 + 162 * len(fields["lines"]),
+    "0x0508": lambda fields: ACTIONS[fields["actionCode"]][0],
+    "0x050d": lambda fields: 2 + 20 * len(fields["addresses"]),
+    "0x050e": lambda fields: (
+        116 + 20 * len(fields["additions"] + fields["removals"])
+    ),
+    "0xff03": lambda fields: 5343 + len(raw(fields["networkName"])),
+}
 
 
 def flip(text: str) -> str:
@@ -686,10 +916,12 @@ class OneByteChanged(unittest.TestCase):
                 lists = [v for v in fields.values() if isinstance(v, list)]
                 if len(lists) == len(fields):
                     fields = lists[0][0]
-                # A changed interface version is refused, so it is not taken.
+                # A changed interface version is refused, and a changed action
+                # code names another layout, so neither is taken.
                 name = sorted(
                     k for k, v in fields.items()
-                    if k != "interfaceVersion" and isinstance(v, str)
+                    if k not in ("interfaceVersion", "actionCode")
+                    and isinstance(v, str)
                     and v.startswith("0x")
                 )[0]
                 fields[name] = flip(fields[name])
@@ -1093,7 +1325,7 @@ class Stops(unittest.TestCase):
         return {**LAYOUTS[label][0], **changes}
 
     def test_at_a_label_it_does_not_know(self):
-        for label in ("0x9999", "0x040A", "0x0508"):
+        for label in ("0x9999", "0x040A", "0x050f"):
             with self.subTest(label):
                 self.assert_case_stops(label, {"spendSecret": ONE})
 

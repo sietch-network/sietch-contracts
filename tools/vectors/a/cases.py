@@ -22,6 +22,16 @@ from table import (
 
 ZERO = bytes(32)
 
+# The faults that only the map of a path by key can have, and what each holds.
+MAP_FAULTS = {
+    "omittedSibling": {"sibling"},
+    "zeroSibling": {"sibling"},
+    "cutSibling": {"sibling"},
+    "extraSibling": {"value"},
+}
+# Every field by which a path is shown other than as it is.
+FAULTS = (*MAP_FAULTS, "changedSibling", "shownFor")
+
 DECIMAL = re.compile(r"0|[1-9][0-9]*")
 HEX = re.compile(r"0x(?:[0-9a-f]{2})*")
 
@@ -163,6 +173,9 @@ def _hex(data: bytes) -> str:
 def _single(label: str, fields) -> dict:
     _names(fields, "input", {field.name for field in FIELDS[label]})
     data = _preimage(label, fields)
+    # The empty rule of ADR-101 section 2: such a node is zero, not a hash.
+    if label in TREES and data[2:] == 4 * ZERO:
+        return {"result": _hex(ZERO)}
     result = _hash(label, data)
     found = {"bytes": _hex(data), "result": _hex(result)}
     if label == "0x0903":
@@ -177,7 +190,7 @@ def _check_tree_names(tree: Tree, fields: dict) -> None:
         fields,
         "input",
         required={"leaves"},
-        optional=("nodes", "pathOf", "shownFor", "changedSibling"),
+        optional=("nodes", "pathOf", *FAULTS),
     )
     leaf_fields = {field.name for field in FIELDS[tree.leaf]}
     for leaf in _list(fields["leaves"], "leaves"):
@@ -188,14 +201,22 @@ def _check_tree_names(tree: Tree, fields: dict) -> None:
     for name in ("pathOf", "shownFor"):
         if name in fields:
             _names(fields[name], name, {place})
-    if "changedSibling" in fields:
-        _names(fields["changedSibling"], "changedSibling", {"sibling", "value"})
+    changed = {"changedSibling": {"sibling", "value"}}
+    for name, holds in (changed | MAP_FAULTS).items():
+        if name in fields:
+            _names(fields[name], name, holds)
 
-    if "pathOf" not in fields:
-        if "shownFor" in fields or "changedSibling" in fields:
-            raise Stop("a path is shown or changed, but none is asked")
-    elif tree.key_of:
-        raise Stop("paths by key are not worked out")
+    faults = [name for name in FAULTS if name in fields]
+    if faults and "pathOf" not in fields:
+        raise Stop("a path is shown or changed, but none is asked")
+    if tree.key_of:
+        if len(faults) > 1:
+            names = ", ".join(faults)
+            raise Stop(f"more than one of {names} in a tree by key")
+    else:
+        for name in faults:
+            if name in MAP_FAULTS:
+                raise Stop(f"{name} is only for a path by key")
 
 
 def _place(tree: Tree, item: dict) -> int:
@@ -277,6 +298,72 @@ def _root_of_path(label: str, value: bytes, siblings: list, position: int) -> by
     return value
 
 
+def _sibling(change: dict, siblings: list) -> int:
+    number = _number(change["sibling"], "sibling")
+    if number >= len(siblings):
+        raise Stop(f"the path has no sibling {number}")
+    return number
+
+
+def _shown_by_key(siblings: list, fields: dict) -> bytes:
+    """A path by key, with the fault that a field asks for (ADR-112)."""
+    # For each set bit of the map, what follows the map for it.
+    sent = {n: value for n, value in enumerate(siblings) if value != ZERO}
+    for name in ("omittedSibling", "changedSibling"):
+        if name in fields:
+            number = _sibling(fields[name], siblings)
+            if number not in sent:
+                raise Stop(f"{name} names sibling {number}, which is zero")
+            if name == "omittedSibling":
+                del sent[number]
+            else:
+                sent[number] = _value(Bytes("value"), fields[name]["value"])
+    if "zeroSibling" in fields:
+        number = _sibling(fields["zeroSibling"], siblings)
+        if number in sent:
+            raise Stop(f"zeroSibling names sibling {number}, which is not zero")
+        sent[number] = ZERO
+    if "cutSibling" in fields:
+        number = _sibling(fields["cutSibling"], siblings)
+        if number != max(sent, default=None):
+            raise Stop(
+                "cutSibling does not name the last sibling that is not zero"
+            )
+        sent[number] = b""
+
+    path = sum(1 << number for number in sent).to_bytes(48, "big")
+    path += b"".join(sent[number] for number in sorted(sent))
+    if "extraSibling" in fields:
+        path += _value(Bytes("value"), fields["extraSibling"]["value"])
+    return path
+
+
+def accepts_path_by_key(
+    label: str, path: bytes, key: int, leaf: bytes, root: bytes
+) -> bool:
+    """Whether these bytes lead from the leaf at this key to the root.
+
+    They are read by points 4 to 6 of ADR-112, with nothing known about how
+    they were written.
+    """
+    sibling_map = int.from_bytes(path[:48], "big")
+    if len(path) != 48 + 32 * sibling_map.bit_count():
+        return False
+
+    siblings = []
+    start = 48
+    for number in range(384):
+        sibling = ZERO
+        if sibling_map >> number & 1:
+            sibling = path[start : start + 32]
+            start += 32
+            # Sent zeros would be a second way to write the same path.
+            if sibling == ZERO:
+                return False
+        siblings.append(sibling)
+    return _root_of_path(label, leaf, siblings, key) == root
+
+
 def _tree(label: str, tree: Tree, fields: dict) -> dict:
     _check_tree_names(tree, fields)
 
@@ -298,19 +385,26 @@ def _tree(label: str, tree: Tree, fields: dict) -> dict:
     asked = _place(tree, fields["pathOf"])
     if any(asked >> 2 * level == index for level, index in listed):
         raise Stop("the path asked lies under a listed node")
-    path = _path(levels, asked)
+    siblings = _path(levels, asked)
 
-    shown, shown_at = list(path), asked
+    shown_at = asked
     if "shownFor" in fields:
         shown_at = _place(tree, fields["shownFor"])
-    if "changedSibling" in fields:
-        change = fields["changedSibling"]
-        sibling = _number(change["sibling"], "sibling")
-        if sibling >= len(shown):
-            raise Stop(f"the path has no sibling {sibling}")
-        shown[sibling] = _value(Bytes("value"), change["value"])
-    if _root_of_path(label, leaves.get(asked, ZERO), shown, shown_at) != root:
+    start = leaves.get(asked, ZERO)
+    if tree.key_of:
+        path = _shown_by_key(siblings, {})
+        shown = _shown_by_key(siblings, fields)
+        accepted = accepts_path_by_key(label, shown, shown_at, start, root)
+    else:
+        path = b"".join(siblings)
+        shown = list(siblings)
+        if "changedSibling" in fields:
+            change = fields["changedSibling"]
+            number = _sibling(change, shown)
+            shown[number] = _value(Bytes("value"), change["value"])
+        accepted = _root_of_path(label, start, shown, shown_at) == root
+    if not accepted:
         raise Refused("path")
 
-    found["path"] = _hex(b"".join(path))
+    found["path"] = _hex(path)
     return found

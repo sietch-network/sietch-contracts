@@ -63,7 +63,14 @@ def read(name: str):
 
 
 def real_cases() -> list[dict]:
-    return read("inputs.json")["cases"]
+    """The cases of inputs.json, then those that wait in inputs-next.json.
+
+    The second file is gone once its cases have moved to the end of the first.
+    """
+    cases = read("inputs.json")["cases"]
+    if (VECTORS / "inputs-next.json").exists():
+        cases += read("inputs-next.json")["cases"]
+    return cases
 
 
 def real_case(case_id: str) -> dict:
@@ -114,12 +121,10 @@ def work_out(cases: list) -> list[dict]:
 
 @functools.cache
 def real_run() -> tuple[str, str]:
-    """Standard output and output file of one run on the repository's vectors."""
-    with tempfile.TemporaryDirectory() as temporary:
-        output = Path(temporary) / "output.json"
-        code, stdout, stderr = run([output, VECTORS])
-        assert (code, stderr) == (0, ""), stderr
-        return stdout, output.read_text()
+    """Standard output and output file of one run on all the real cases."""
+    code, stdout, stderr, written = run_cases(real_cases())
+    assert (code, stderr) == (0, ""), stderr
+    return stdout, written
 
 
 def real_output() -> list[dict]:
@@ -392,6 +397,26 @@ class Reference:
         return b"".join(siblings)
 
 
+BY_KEY = ("0x0402", "0x0404")
+
+
+def path_by_key(tree: Reference, key: int) -> bytes:
+    """A path by key, typed from ADR-112, points 1 to 4."""
+    the_map = bytearray(48)
+    sent = b""
+    for level in range(128):
+        own = (key >> 2 * level) & 3
+        parent = key >> 2 * level + 2
+        for k in range(3):
+            child = k if k < own else k + 1
+            sibling = tree.node(level, 4 * parent + child)
+            if sibling != ZERO:
+                bit = 3 * level + k
+                the_map[47 - bit // 8] |= 1 << bit % 8
+                sent += sibling
+    return bytes(the_map) + sent
+
+
 class Trees(unittest.TestCase):
     def assert_tree(self, case: dict):
         name, label, fields = case["id"], case["label"], case["input"]
@@ -404,7 +429,11 @@ class Trees(unittest.TestCase):
             data = raw(label) + b"".join(tree.children(LEVELS[label], 0))
             self.assertTrue(raw(case["bytes"]) == data, f"bytes of {name}")
         if "pathOf" in fields:
-            path = tree.path(place(fields["pathOf"]))
+            asked = place(fields["pathOf"])
+            if label in BY_KEY:
+                path = path_by_key(tree, asked)
+            else:
+                path = tree.path(asked)
             self.assertTrue(raw(case["path"]) == path, f"path of {name}")
         else:
             self.assertTrue("path" not in case, name)
@@ -430,12 +459,24 @@ class Trees(unittest.TestCase):
         }
         seen = set()
         for case in real_output():
-            if "path" in case:
+            if "path" in case and case["label"] not in BY_KEY:
                 seen.add(case["label"])
                 with self.subTest(case["id"]):
                     self.assertEqual(len(raw(case["path"])), sizes[case["label"]])
 
         self.assertEqual(seen, set(sizes))
+
+    def test_a_path_by_key_has_32_bytes_for_every_set_bit(self):
+        seen = set()
+        for case in real_output():
+            if "path" in case and case["label"] in BY_KEY:
+                seen.add(case["label"])
+                with self.subTest(case["id"]):
+                    path = raw(case["path"])
+                    bits = bin(int.from_bytes(path[:48], "big")).count("1")
+                    self.assertTrue(len(path) == 48 + 32 * bits, case["id"])
+
+        self.assertEqual(seen, set(BY_KEY))
 
     def test_a_tree_of_empty_leaves_hashes_nothing(self):
         leaf = {"leaf": h(0), "position": "5"}
@@ -540,7 +581,7 @@ class Refusals(unittest.TestCase):
         return {**LAYOUTS[label][0], **changes}
 
     def test_a_note_of_another_version(self):
-        for version in ("0", "2", "256"):
+        for version in ("0", "2", "255", "256"):
             with self.subTest(version):
                 fields = self.changed("0x0101", version=version)
                 self.assert_refused("version", "0x0101", fields)
@@ -549,11 +590,14 @@ class Refusals(unittest.TestCase):
         for label, name, value in (
             ("0x0401", "kind", "0"),
             ("0x0401", "kind", "4"),
+            ("0x0401", "kind", "65535"),
             ("0x0401", "kind", "65537"),
             ("0x0407", "queue", "0"),
             ("0x0407", "queue", "3"),
+            ("0x0407", "queue", "65535"),
             ("0x0407", "answer", "0"),
             ("0x0407", "answer", "3"),
+            ("0x0407", "answer", "65535"),
         ):
             with self.subTest(f"{name} {value}"):
                 fields = self.changed(label, **{name: value})
@@ -621,6 +665,11 @@ class Output(unittest.TestCase):
                     rest = ["bytes"] if "bytes" in case else []
                     rest += ["result"]
                     rest += ["path"] if "pathOf" in source["input"] else []
+                elif (
+                    source["label"] in NODE_LABELS
+                    and set(source["input"].values()) == {h(0)}
+                ):
+                    rest = ["result"]
                 elif source["label"] == "0x0903":
                     rest = ["bytes", "result", "keyIndex"]
                 else:
@@ -792,11 +841,6 @@ class Stops(unittest.TestCase):
                 {"leaves": [leaf], "pathOf": at,
                  "changedSibling": {**sibling, "sibling": "51"}},
             ),
-            (
-                "path by key",
-                "0x0402",
-                {"leaves": [{"key": ONE, "leaf": ONE}], "pathOf": {"key": ONE}},
-            ),
             ("key is not the marker", "0x0402", {"leaves": [by_fields]}),
         ):
             with self.subTest(name):
@@ -896,7 +940,11 @@ class CommandLine(unittest.TestCase):
                 text=True,
             )
             self.assertEqual((result.returncode, result.stderr), (0, ""))
-            self.assertTrue(output.read_text() == real_run()[1], "output differs")
+            named = Path(temporary) / "named.json"
+            self.assertEqual(run([named, VECTORS])[0], 0)
+            self.assertTrue(
+                output.read_text() == named.read_text(), "output differs"
+            )
 
     def test_three_arguments_are_refused(self):
         with tempfile.TemporaryDirectory() as temporary:

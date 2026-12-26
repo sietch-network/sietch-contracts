@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks labels.json, inputs.json, inputs-next.json and sietch-vectors.json of vectors/.
+"""Checks labels.json, inputs.json, the waiting inputs and sietch-vectors.json of vectors/.
 vectors/README.md has the forms.
 """
 
@@ -14,8 +14,10 @@ from pathlib import Path
 
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
 INPUTS = "inputs.json"
-# Cases that wait until both programs know them. The file need not be there.
-NEXT_INPUTS = "inputs-next.json"
+# Cases that wait until both programs know them. Neither file need be there. The tests of
+# both programs work out inputs-next.json, so cases that a program does not know yet wait
+# in the other file.
+WAITING_INPUTS = ("inputs-next.json", "inputs-round-2a.json")
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
 
@@ -27,10 +29,8 @@ LOWEST_GENERATION = 0x8000
 LATER_ROUNDS = frozenset(
     """
     0x0203 0x0204
-    0x0301 0x0302 0x0303 0x0304
-    0x0501 0x0502 0x0503 0x0504 0x0505 0x0506 0x0507 0x0508 0x0509
+    0x0508
     0x050b 0x050c 0x050d 0x050e 0x050f 0x0510 0x0511
-    0x0601 0x0602
     0x0701 0x0702
     0x0801 0x0802 0x0803 0x0804 0x0805 0x0806 0x0807
     0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
@@ -52,16 +52,26 @@ REASONS = frozenset(
 # Every field of an input by its form, so a misspelled name cannot pass unchecked.
 HEX_FIELDS = frozenset(
     """
-    child0 child1 child2 child3 firstMarker key keyRoot leaf lineId marker node noteHash
-    noteLeaf number oneTimeKey payerSecret randomness secondMarker seed spendSecret
-    spendSecretHash value
+    blobChain changeNoteHash child0 child1 child2 child3 contract dataHash
+    depositTreeRoot disputedTreeRoot ethereumBlockHash firstMarker interfaceVersion key
+    keyRoot lastSietchBlockHash leaf leanSphincsKey lineId marker newRootContract
+    newSetHash nextSetHash node noteHash noteLeaf noteTreeRoot number oneTimeKey owner
+    parentRootHash payerSecret randomness receiver requestAnswersRoot rootContract
+    rootHash salt secondMarker seed sietchBlockHash signingSetHash slhDsaKey
+    spendLabelTreeRoot spendSecret spendSecretHash taggingBlockHash value
+    withdrawalLinesRoot withdrawalTag
     """.split()
 )
 NUMBER_FIELDS = frozenset(
     """
-    addressNumber amount answer asset batchNumber chainId depositNumber feeCredits
-    generation index keyIndex kind level lineIndex outputIndex position queue reference
-    requestNumber restartNumber sibling version
+    actionNumber addressNumber alreadyTaken amount amountCredited amountReceived answer
+    asset batchNumber chainId dataLength deadline depositNumber ethereumBlockNumber
+    ethereumBlockTime feeCharged feeCredits gasDeposit generation highestDepositCovered
+    highestFeeAccepted index keyIndex kind landingPart lastNormalRequestAnswered
+    lastReopenedPlaceAnswered lastSietchBlockNumber level lineIndex newGeneration
+    notesInTree numberOfLines outputIndex payoutTip position queue quickFee recordNumber
+    reference requestNumber restartNumber revealBlock revealTime rootHeight sealTime share
+    sibling sietchBlockNumber taggingBlockNumber version
     """.split()
 )
 # The fields that change a path by key, each with the one key that it holds.
@@ -73,7 +83,7 @@ KEY_PATH_FIELDS = {
 }
 TREES_BY_KEY = frozenset({"0x0402", "0x0404"})
 GROUP_FIELDS = frozenset(
-    {"changedSibling", "leaves", "nodes", "pathOf", "shownFor", *KEY_PATH_FIELDS}
+    {"changedSibling", "leaves", "lines", "nodes", "pathOf", "seats", "shownFor", *KEY_PATH_FIELDS}
 )
 
 HEX = re.compile(r"0x(?:[0-9a-f]{2})*")
@@ -83,7 +93,7 @@ LABEL_NUMBER = re.compile(r"0x[0-9a-f]{4}")
 LABEL_KEYS = ["number", "name", "hash", "length"]
 CASE_KEYS = ["id", "label", "input"]
 OPTIONAL_CASE_KEYS = ["refused", "madeFrom", "forbidden"]
-EXPECTED_VALUES = frozenset({"bytes", "result"})
+EXPECTED_VALUES = frozenset({"bytes", "result", "signed"})
 
 
 class Refused(Exception):
@@ -183,8 +193,8 @@ def check_sample_value(name: str, value: str, forbidden: dict):
         return
     if name == "chainId" and int(value) != CHAIN_ID:
         raise Refused(f"chainId {value} is not {CHAIN_ID}")
-    if name == "generation" and int(value) < LOWEST_GENERATION:
-        raise Refused(f"generation {value} is below {LOWEST_GENERATION}")
+    if name in ("generation", "newGeneration") and int(value) < LOWEST_GENERATION:
+        raise Refused(f"{name} {value} is below {LOWEST_GENERATION}")
 
 
 def check_key_path_fields(case: dict):
@@ -253,13 +263,20 @@ def case_problems(files: dict[str, list], lengths: dict) -> list[str]:
 
 
 def size_change(good: dict, other: dict) -> int | None:
-    """Bytes gained, if the two inputs differ in exactly one hex field."""
+    """Bytes gained, if the two inputs differ in exactly one hex field. That field may stand
+    in one object of a list: a validator set has no hex field at the top of its input."""
     if good.keys() != other.keys():
         return None
     changed = [name for name in good if good[name] != other[name]]
-    if len(changed) != 1 or changed[0] not in HEX_FIELDS:
+    if len(changed) != 1:
         return None
-    return (len(other[changed[0]]) - len(good[changed[0]])) // 2
+    before, after = good[changed[0]], other[changed[0]]
+    if changed[0] in HEX_FIELDS:
+        return (len(after) - len(before)) // 2
+    if not (isinstance(before, list) and isinstance(after, list) and len(before) == len(after)):
+        return None
+    objects = [(a, b) for a, b in zip(before, after) if a != b]
+    return size_change(*objects[0]) if len(objects) == 1 else None
 
 
 def coverage_problems(cases: list, lengths: dict) -> list[str]:
@@ -434,9 +451,10 @@ def input_problems(folder: Path) -> list[str]:
     try:
         lengths = fixed_lengths(read(folder, "labels.json"))
         files = {INPUTS: cases_of(read(folder, INPUTS))}
-        # exists() would take a link that leads nowhere for no file and pass over it.
-        if os.path.lexists(folder / NEXT_INPUTS):
-            files[NEXT_INPUTS] = cases_of(read(folder, NEXT_INPUTS), NEXT_INPUTS)
+        for name in WAITING_INPUTS:
+            # exists() would take a link that leads nowhere for no file and pass over it.
+            if os.path.lexists(folder / name):
+                files[name] = cases_of(read(folder, name), name)
     except Refused as error:
         return [str(error)]
     cases = [case for own in files.values() for case in own]

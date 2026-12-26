@@ -505,6 +505,109 @@ contract SietchRootTest is Test {
         assertEq(root.takeDepositNumber(), 1);
     }
 
+    // ---- The Ethereum block and time of a deposit number (SIE-256 rule 4)
+
+    function test_each_deposit_number_keeps_its_own_block_and_time_when_later_ones_are_given_out()
+        public
+    {
+        SietchRoot.Setup memory setup = validSetup();
+        SietchRoot root = new SietchRoot(setup);
+
+        vm.roll(21_000_000);
+        vm.warp(1_900_000_000);
+        vm.prank(setup.vaults[0].vault);
+        root.takeDepositNumber();
+        vm.roll(21_000_007);
+        vm.warp(1_900_000_090);
+        vm.prank(setup.vaults[1].vault);
+        root.takeDepositNumber();
+
+        assertEq(depositEntry(root, 1), blockAndTime(21_000_000, 1_900_000_000), "number 1");
+        assertEq(depositEntry(root, 2), blockAndTime(21_000_007, 1_900_000_090), "number 2");
+
+        vm.roll(21_000_500);
+        vm.warp(1_900_006_000);
+        vm.prank(setup.vaults[0].vault);
+        root.takeDepositNumber();
+
+        assertEq(depositEntry(root, 1), blockAndTime(21_000_000, 1_900_000_000), "1 changed");
+        assertEq(depositEntry(root, 2), blockAndTime(21_000_007, 1_900_000_090), "2 changed");
+        assertEq(depositEntry(root, 3), blockAndTime(21_000_500, 1_900_006_000), "number 3");
+    }
+
+    function test_two_deposit_numbers_of_one_transaction_keep_the_same_block_and_time() public {
+        (SietchRoot root, VaultStandIn vaultA, VaultStandIn vaultB) = rootWithStandIns();
+        VaultStandIn.Call memory take = to(root, abi.encodeCall(root.takeDepositNumber, ()));
+        vm.roll(21_000_000);
+        vm.warp(1_900_000_000);
+
+        VaultStandIn.Result[] memory results = vaultA.run(two(take, through(vaultB, one(take))));
+
+        assertEq(results[0].answer, abi.encode(uint64(1)));
+        assertEq(nested(results[1])[0].answer, abi.encode(uint64(2)));
+        assertEq(depositEntry(root, 1), blockAndTime(21_000_000, 1_900_000_000));
+        assertEq(depositEntry(root, 2), blockAndTime(21_000_000, 1_900_000_000));
+    }
+
+    function test_the_deposit_number_2_to_the_32_minus_1_keeps_its_block_and_time_and_2_to_the_32_none()
+        public
+    {
+        SietchRoot.Setup memory setup = validSetup();
+        SietchRootHarness root = new SietchRootHarness(setup);
+        root.setLastDepositNumber(4_294_967_294);
+        vm.roll(21_000_000);
+        vm.warp(1_900_000_000);
+        vm.prank(setup.vaults[0].vault);
+        root.takeDepositNumber();
+
+        vm.roll(21_000_007);
+        vm.warp(1_900_000_090);
+        vm.expectRevert(SietchRoot.NoDepositNumberLeft.selector);
+        vm.prank(setup.vaults[0].vault);
+        root.takeDepositNumber();
+
+        assertEq(depositEntry(root, 4_294_967_295), blockAndTime(21_000_000, 1_900_000_000));
+        assertEq(depositEntry(root, 4_294_967_296), bytes32(0));
+    }
+
+    function test_a_strangers_refused_call_keeps_no_block_and_time() public {
+        SietchRoot.Setup memory setup = validSetup();
+        SietchRoot root = new SietchRoot(setup);
+        vm.roll(21_000_000);
+        vm.warp(1_900_000_000);
+
+        vm.expectRevert(notOwnVault(makeAddr("stranger")));
+        vm.prank(makeAddr("stranger"));
+        root.takeDepositNumber();
+
+        assertEq(depositEntry(root, 1), bytes32(0));
+
+        vm.roll(21_000_007);
+        vm.warp(1_900_000_090);
+        vm.prank(setup.vaults[0].vault);
+        assertEq(root.takeDepositNumber(), 1);
+        assertEq(depositEntry(root, 1), blockAndTime(21_000_007, 1_900_000_090));
+    }
+
+    function test_a_call_refused_while_the_lock_is_on_keeps_no_block_and_time() public {
+        (SietchRoot root, VaultStandIn vaultA, VaultStandIn vaultB) = rootWithStandIns();
+        VaultStandIn.Call memory take = to(root, abi.encodeCall(root.takeDepositNumber, ()));
+        vm.roll(21_000_000);
+        vm.warp(1_900_000_000);
+
+        VaultStandIn.Result[] memory results =
+            vaultA.run(two(to(root, abi.encodeCall(root.lockPayments, ())), take));
+
+        assertRefused(results[1], paymentsLocked());
+        assertEq(depositEntry(root, 1), bytes32(0));
+
+        vm.roll(21_000_007);
+        vm.warp(1_900_000_090);
+        results = vaultB.run(one(take));
+        assertEq(results[0].answer, abi.encode(uint64(1)));
+        assertEq(depositEntry(root, 1), blockAndTime(21_000_007, 1_900_000_090));
+    }
+
     // ---- The lock during payments (SIE-256 rule 18)
 
     function test_a_stranger_can_neither_set_nor_lift_the_lock() public {
@@ -667,6 +770,28 @@ contract SietchRootTest is Test {
         assertEq(numbers[2], 3);
     }
 
+    function test_deposits_into_the_two_vaults_keep_their_blocks_and_times_under_their_numbers()
+        public
+    {
+        SietchRoot.Setup memory setup = validSetup();
+        SietchRootHarness root = new SietchRootHarness(setup);
+        root.openDeposits();
+        SietchVault ethVault = SietchVault(setup.vaults[0].vault);
+        SietchVault usdtVault = SietchVault(setup.vaults[1].vault);
+        usdt.mint(address(this), 10_000_000);
+        usdt.approve(address(usdtVault), 10_000_000);
+
+        vm.roll(21_000_000);
+        vm.warp(1_900_000_000);
+        ethVault.deposit{value: 1 ether}(bytes32(0), bytes32(0), bytes32(0), 0, 1 ether, 0, 0, 0);
+        vm.roll(21_000_007);
+        vm.warp(1_900_000_090);
+        usdtVault.deposit(bytes32(0), bytes32(0), bytes32(0), 0, 10_000_000, 0, 0, 0);
+
+        assertEq(depositEntry(root, 1), blockAndTime(21_000_000, 1_900_000_000));
+        assertEq(depositEntry(root, 2), blockAndTime(21_000_007, 1_900_000_090));
+    }
+
     function test_the_terms_of_both_vaults_show_the_credit_price_of_the_root_contract() public {
         SietchRoot.Setup memory setup = validSetup();
         setup.creditPrice = 7_000_000_000_000;
@@ -788,7 +913,7 @@ contract SietchRootTest is Test {
 
     // Nothing may move one of these entries or add one without saying so. The lock is not
     // among them: it stands in transient storage.
-    function test_the_storage_layout_is_the_four_values_of_place_0_the_roots_their_blocks_and_the_vaults()
+    function test_the_storage_layout_is_place_0_the_roots_their_blocks_the_vaults_and_deposit_blocks()
         public
         view
     {
@@ -827,7 +952,12 @@ contract SietchRootTest is Test {
 
         assertStored(artifact, 7, "_isOwnVault", "4", 0, "t_mapping(t_address,t_bool)");
 
-        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[8]"));
+        value = mappedStruct(artifact, 8, "_depositBlocks", "5", "t_uint64", "32");
+        assertMember(artifact, value, 0, "number", "0", 0, "t_uint64");
+        assertMember(artifact, value, 1, "time", "0", 8, "t_uint64");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[2]")));
+
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[9]"));
     }
 
     // ---- What a deployment is given
@@ -1014,6 +1144,18 @@ contract SietchRootTest is Test {
     /// The word of an address with one bit set above its 160.
     function withBit160(address account) internal pure returns (bytes memory) {
         return abi.encode(uint256(uint160(account)) | (uint256(1) << 160));
+    }
+
+    // ---- The storage of a deposit number
+
+    /// The storage place of a deposit number: the mapping stands in place 5.
+    function depositEntry(SietchRoot root, uint64 number) internal view returns (bytes32) {
+        return vm.load(address(root), keccak256(abi.encode(number, uint256(5))));
+    }
+
+    /// The block number in the last 8 bytes, the time in the 8 before them, all else zero.
+    function blockAndTime(uint64 blockNumber, uint64 time) internal pure returns (bytes32) {
+        return bytes32((uint256(time) << 64) | blockNumber);
     }
 
     // ---- Calls inside one transaction

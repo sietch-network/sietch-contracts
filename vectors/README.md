@@ -10,6 +10,7 @@ Shared test vectors for the interface version `0x0100`.
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
+| `validator-approvals.json` | Our own whole approvals by one sample validator set, signed with leanSPHINCS: a root with 14 seats, a Quick batch with 17, and eleven that must be refused |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
@@ -383,6 +384,23 @@ A good case of `0x0501`, `0x0502`, `0x0504` to `0x0509`, `0x050b`, `0x050c`, `0x
 One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSON with an indent of 2 spaces and a final newline. `cases` is the common output of the two programs. `counts` is an object from label number or name to the number of its cases, good and refused together, as decimal text. It holds only those that have a case, in the ascending order of their text: the numbers, then the names that start with a capital letter, then the other names.
 
 `test/Vectors.t.sol` counts the cases in this file and compares them with `counts`. It is no test of any label.
+
+## validator-approvals.json
+
+One object with `seats`, `signatures` and `approvals`, in this order, as JSON with an indent of 2 spaces and a final newline. Its values have the forms above. `SOURCES.md` says what the file holds and how it is made.
+
+| Part | An entry |
+| --- | --- |
+| `seats` | 20 objects, seat 0 first, each with `leanSphincsKey` (40 bytes) and `slhDsaKey` (32 bytes), the names of `0x0503`. An empty seat is all zeros |
+| `signatures` | `id`, `seat` as decimal text, `label`, `messageHash`, `message` (the 40 signed bytes) and `signature` (6,772 bytes) |
+| `approvals` | `id`, `label`, `messageCase`, `messageHash`, `seats` and `signatures`. A refused one also has `refused`, one of the refusal reasons above, and `madeFrom`, the `id` of the good approval that it is made from |
+
+* `messageCase` is the `id` of the case in `sietch-vectors.json` whose `result` is the message hash.
+* `seats` of an approval is the 4-byte seat map as hex. The lowest bit is seat 0, so `0x00000001` is seat 0 and `0x00080000` is seat 19.
+* `signatures` of an approval lists the `id`s of its signatures in the order of the block. The block is their `signature` bytes, one after the other.
+* A key stands in the file once, in `seats`, and a signature once, in `signatures`.
+
+`test/ValidatorApprovalVectors.t.sol` checks the file. `check.py` and `compare.py` do not read it.
 
 ## Labels without a contract test
 

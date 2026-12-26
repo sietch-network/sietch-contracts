@@ -8,6 +8,7 @@ import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/Reentrancy
 import {IRootContract} from "./interfaces/IRootContract.sol";
 import {DepositRecord} from "./lib/DepositRecord.sol";
 import {PinnedCode} from "./lib/PinnedCode.sol";
+import {SanctionsQuestion} from "./lib/SanctionsQuestion.sol";
 
 /// @title  SietchVault
 /// @notice Holds one asset of one generation (SIE-258). One contract for token vaults and
@@ -16,8 +17,6 @@ import {PinnedCode} from "./lib/PinnedCode.sol";
 ///         here changes the deposit fee or the cap after deployment: the votes that do come
 ///         with SIE-416. Deposit fees and pack payments are only counted here and stay in
 ///         the vault: sending them to the fee pot comes with SIE-415.
-///         It must not be deployed before it asks the list contract about depositors
-///         (SIE-414).
 ///         It has no owner, no proxy, no upgrade, no receive, no fallback and no call that
 ///         runs several calls in one. `deposit` is its only payable function.
 contract SietchVault is ReentrancyGuardTransient {
@@ -116,6 +115,12 @@ contract SietchVault is ReentrancyGuardTransient {
     error DepositBelowMinimum(uint96 credited, uint96 minimum);
     /// `usersMoney` is what users' money would be with this deposit.
     error DepositAboveCap(uint256 usersMoney, uint96 cap);
+    /// The list contract answers that the direct caller or the sender of the transaction is
+    /// sanctioned (SIE-258 rule 19).
+    error AddressListed(address account);
+    /// The list contract gave no valid answer about the direct caller or the sender of the
+    /// transaction (SIE-258 rule 20).
+    error NoValidAnswerAbout(address account);
 
     /// @dev Reverts with an error of `PinnedCode` unless the verifier holds exactly the
     ///      code with the expected hash.
@@ -141,6 +146,8 @@ contract SietchVault is ReentrancyGuardTransient {
     ///         amount too (SIE-258 rule 24). A token vault takes `amount` from the caller,
     ///         who has approved it. What is credited is worked out from what arrived, never
     ///         from `amount`.
+    ///         Refused unless the list contract answers "not listed" about the direct caller
+    ///         and about the sender of the transaction (SIE-258 rules 19 and 20).
     /// @param keyRoot The note's key root.
     /// @param spendHash The hash of the note's spend secret.
     /// @param randomness The note's randomness.
@@ -166,6 +173,12 @@ contract SietchVault is ReentrancyGuardTransient {
         if (fee > highestFee) revert DepositFeeAboveHighestAccepted(fee, highestFee);
         (uint64 credits, uint96 packPayment) = _priceOfPacks(packs, highestCreditPrice);
 
+        // The direct caller, then the sender of the transaction, also when they are one
+        // address (SIE-258 rule 19). Nobody else is asked about and nobody is exempt.
+        // Asked last before the money moves: from here to the transfer the vault only reads,
+        // so nothing can change the list in between.
+        _refuseUnlessNotListed(msg.sender);
+        _refuseUnlessNotListed(tx.origin);
         uint96 received = _take(amount, packPayment);
 
         // Rounded down (SIE-258 rule 4). It is not above `received`, so it fits.
@@ -284,6 +297,15 @@ contract SietchVault is ReentrancyGuardTransient {
         uint256 packPayment = credits * price;
         if (packPayment > type(uint96).max) revert PackPaymentTooLarge(packPayment);
         return (uint64(credits), uint96(packPayment));
+    }
+
+    /// Asks the list contract about `account` and refuses unless it answers "not listed"
+    /// (SIE-258 rule 20). Reverts with an error of `SanctionsQuestion` if too little gas is
+    /// left to ask.
+    function _refuseUnlessNotListed(address account) private view {
+        SanctionsQuestion.Answer answer = SanctionsQuestion.ask(LIST_CONTRACT, account);
+        if (answer == SanctionsQuestion.Answer.Listed) revert AddressListed(account);
+        if (answer != SanctionsQuestion.Answer.NotListed) revert NoValidAnswerAbout(account);
     }
 
     /// Checks the ETH sent, takes the tokens of a token vault and returns what arrived for

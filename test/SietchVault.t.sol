@@ -404,9 +404,9 @@ contract SietchVaultTest is Test {
         // lists below allow exactly one ABI.
         assertEq(functions, 5);
         assertEq(events, 1);
-        assertEq(errors, 16);
+        assertEq(errors, 19);
         assertEq(constructors, 1);
-        assertEq(entries, 23);
+        assertEq(entries, 26);
     }
 
     // Nothing may move one of these entries or add one without saying so. The fee and the
@@ -548,8 +548,9 @@ contract SietchVaultTest is Test {
         return "not allowed";
     }
 
-    /// The errors of the pinned code, of the two OpenZeppelin parts and of `deposit`. Any
-    /// other name gives a text that no error has.
+    /// The errors of the pinned code, of the two OpenZeppelin parts and of `deposit`, the
+    /// last three for the sanctions list (SIE-414). Any other name gives a text that no
+    /// error has.
     function allowedErrorTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "NoCode")) return "address;";
         if (same(name, "DelegatedAccount")) return "address;";
@@ -567,6 +568,9 @@ contract SietchVaultTest is Test {
         if (same(name, "AmountReceivedTooLarge")) return "uint256;";
         if (same(name, "DepositBelowMinimum")) return "uint96;uint96;";
         if (same(name, "DepositAboveCap")) return "uint256;uint96;";
+        if (same(name, "AddressListed")) return "address;";
+        if (same(name, "NoValidAnswerAbout")) return "address;";
+        if (same(name, "TooLittleGasForQuestion")) return "uint256;uint256;";
         return "not allowed";
     }
 

@@ -9,9 +9,11 @@ import {MockUSDT} from "../src/mocks/MockUSDT.sol";
 import {CallbackToken} from "./utils/CallbackToken.sol";
 import {FeeOnTransferToken} from "./utils/FeeOnTransferToken.sol";
 import {FeePotStandIn} from "./utils/FeePotStandIn.sol";
+import {OddListStandIn} from "./utils/OddListStandIn.sol";
 import {RootContractStandIn} from "./utils/RootContractStandIn.sol";
 import {SanctionsListStandIn} from "./utils/SanctionsListStandIn.sol";
 import {ShrinkingToken} from "./utils/ShrinkingToken.sol";
+import {SlowListStandIn} from "./utils/SlowListStandIn.sol";
 
 /// Called by the token that calls back. It counts the calls and can refuse.
 contract CallbackTarget {
@@ -114,6 +116,66 @@ contract StandInsTest is Test {
         // An interface that declared a bool would revert here instead of reading 2.
         standIn.setAnswer(alice, 2);
         assertEq(list.isSanctioned(alice), 2);
+    }
+
+    function test_the_odd_list_contract_answers_or_reverts_with_the_bytes_a_test_sets() public {
+        OddListStandIn list = new OddListStandIn();
+        bytes memory question = abi.encodeCall(ISanctionsList.isSanctioned, (alice));
+
+        (bool answered, bytes memory answer) = address(list).staticcall(question);
+        assertTrue(answered);
+        assertEq(answer, "");
+
+        list.answerWith(hex"0102030405");
+        (answered, answer) = address(list).staticcall(question);
+        assertTrue(answered);
+        assertEq(answer, hex"0102030405");
+
+        list.revertWith(hex"0a0b0c");
+        (answered, answer) = address(list).staticcall(question);
+        assertFalse(answered);
+        assertEq(answer, hex"0a0b0c");
+    }
+
+    function test_the_odd_list_contract_answers_100000_zero_bytes_within_the_gas_of_the_question()
+        public
+    {
+        OddListStandIn list = new OddListStandIn();
+        list.answerWithZeros(100_000);
+
+        (bool answered, bytes memory answer) = address(list).staticcall{gas: 100_000}(
+            abi.encodeCall(ISanctionsList.isSanctioned, (alice))
+        );
+
+        assertTrue(answered);
+        assertEq(answer.length, 100_000);
+        assertEq(keccak256(answer), keccak256(new bytes(100_000)));
+    }
+
+    function test_the_odd_list_contract_uses_up_all_the_gas_it_is_sent() public {
+        OddListStandIn list = new OddListStandIn();
+        list.useUpGas();
+        bytes memory question = abi.encodeCall(ISanctionsList.isSanctioned, (alice));
+
+        uint256 before = gasleft();
+        (bool answered, bytes memory answer) = address(list).staticcall{gas: 100_000}(question);
+        uint256 used = before - gasleft();
+
+        assertFalse(answered);
+        assertEq(answer, "");
+        assertGe(used, 100_000);
+    }
+
+    function test_the_slow_list_contract_answers_1_with_100000_gas_and_fails_with_50_less() public {
+        SlowListStandIn list = new SlowListStandIn();
+        bytes memory question = abi.encodeCall(ISanctionsList.isSanctioned, (alice));
+
+        (bool answered, bytes memory answer) = address(list).staticcall{gas: 100_000}(question);
+        assertTrue(answered);
+        assertEq(answer, bytes.concat(bytes32(uint256(1))));
+
+        (answered,) = address(list).staticcall{gas: 99_950}(question);
+        assertFalse(answered);
     }
 
     function test_the_fee_pot_accepts_ether_until_it_is_told_to_refuse() public {

@@ -17,7 +17,12 @@ INPUTS = "inputs.json"
 # Cases that wait until both programs know them. None of the files need be there. The
 # tests of both programs work out inputs-next.json, so cases that a program does not know
 # yet wait in the other files.
-WAITING_INPUTS = ("inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json")
+WAITING_INPUTS = (
+    "inputs-next.json",
+    "inputs-round-2b.json",
+    "inputs-events-calls.json",
+    "inputs-reserves.json",
+)
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
 
@@ -29,7 +34,6 @@ LOWEST_GENERATION = 0x8000
 LATER_ROUNDS = frozenset(
     """
     0x0203 0x0204
-    0x050f 0x0510 0x0511
     0x0701 0x0702
     0x0801 0x0802 0x0803 0x0804 0x0805 0x0806 0x0807
     0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
@@ -52,7 +56,7 @@ ACTION_CODES = tuple(
     """.split()
 )
 # Labels whose length varies and that still need a case one byte short and one long.
-VARYING_WITH_LENGTH_CASES = frozenset({"0x0303", "0x050d", "0x050e", "0xff03"})
+VARYING_WITH_LENGTH_CASES = frozenset({"0x0303", "0x050d", "0x050e", "0x0510", "0xff03"})
 # Hex fields that may have any length, so one byte less or more in them is no wrong length.
 VARYING_HEX_FIELDS = frozenset({"networkName"})
 
@@ -85,12 +89,44 @@ ENTRY_KINDS = ("2", "3", "4", "5", "6")
 KIND_WITH_TWO_RECORDS = "5"
 RECORD_KINDS = {"2": "claim", "1": "request"}
 
+# The three messages of a SIETCH reserve (ADR-113 point 3), each with the fields of a good
+# case: those of the common head, then its own. A message also names the one before it, in
+# exactly one of the two fields of HASH_BEFORE.
+RESERVE_HEAD = (
+    "interfaceVersion",
+    "networkHash",
+    "generation",
+    "reserve",
+    "sequenceNumber",
+    "endTime",
+)
+RESERVE_FIELDS = {
+    "0x050f": (*RESERVE_HEAD, "amount", "keyRoot", "spendSecretHash", "randomness", "keyIndex"),
+    "0x0510": (*RESERVE_HEAD, "newKeys"),
+    "0x0511": (*RESERVE_HEAD, "unitsPerCredit"),
+}
+HASH_BEFORE = ("previousMessageHash", "messageBefore")
+RESERVE_LABELS = "label 0x050f, 0x0510 or 0x0511"
+# The label of the new keys, and the field with its list of keys. A message holds the number
+# of its keys, which the programs count. Only a refused case gives it, in `numberOfKeys`.
+NEW_KEYS = "0x0510"
+KEY_LIST = "newKeys"
+# The two kinds of refused reserve message in ADR-113: one that cannot be decoded, and one
+# that is decoded and invalid. A refused case of the three labels names its kind in `failure`.
+FAILURES = ("undecodable", "invalid")
+
 REASONS = frozenset(
     """
     length leftover unknown-code version position deposit-number share-zero amount
     fee-above-share digits order message-not-zero signature path line-count seats padding
+    previous-hash seat-keys
     """.split()
 )
+# The reasons that only some labels have, each with those labels and their words in a message.
+REASON_LABELS = {
+    "previous-hash": (RESERVE_FIELDS.keys(), RESERVE_LABELS),
+    "seat-keys": ({"0x0503"}, "label 0x0503"),
+}
 # The fields that name the fault of a refused case of a name, each with its reason. Such
 # a case has exactly one of them.
 FAULT_FIELDS = {
@@ -110,11 +146,11 @@ HEX_FIELDS = frozenset(
     dataHash depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash
     extraBytes feePot firstMarker firstNewKey interfaceVersion key keyPath keyRoot
     lastSietchBlockHash leaf leanSphincsKey lineId linkKey listContract marker
-    nameAndKeysHash networkName newAddress newOracleContract newRootContract newSetHash
-    nextSetHash node noteHash noteLeaf noteTreeRoot number oldKey oldMarker1 oldMarker2
-    oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap parentRootHash
-    payAddress payHash payerSecret publicKey randomNumber randomness receiver
-    requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
+    nameAndKeysHash networkHash networkName newAddress newOracleContract newRootContract
+    newSetHash nextSetHash node noteHash noteLeaf noteTreeRoot number oldKey oldMarker1
+    oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap parentRootHash
+    payAddress payHash payerSecret previousMessageHash publicKey randomNumber randomness
+    receiver requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
     sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
     spendSecretHash stateHashBefore taggingBlockHash token value votingKeyMlDsa
     votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
@@ -125,16 +161,17 @@ NUMBER_FIELDS = frozenset(
     actionNumber addressNumber age alreadyTaken amount amountCredited amountReceived
     answer archiveWeiADay asset batchNumber cancelledActionNumber chainId
     currentQuickNumber currentRestartNumber dataLength date dayMade deadline
-    depositNumber endDate entryKind ethereumBlockNumber ethereumBlockTime feeCharged
+    depositNumber endDate endTime entryKind ethereumBlockNumber ethereumBlockTime feeCharged
     feeCredits fileDate filedAt firstSeat gasDeposit generation highestDepositCovered
     highestFeeAccepted holdActionNumber index keyIndex keyType kind landingPart
     lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
     lengthInSeconds level lineEWeiADay lineIndex messageNumber missingBytes newCap
-    newFee newGeneration notesInTree numberOfLines outputIndex payoutTip place position
-    queue quickFee recordLength recordNumber reference requestNumber restartNumber
-    revealBlock revealTime rootHeight route sealTime seat secondSeat share sibling
-    sietchBlockNumber taggingBlockNumber tokenAmount updateNumber validatorWeiADay vault
-    version watcherWeiADay weiPerCredit withdrawalAge
+    newFee newGeneration notesInTree numberOfKeys numberOfLines outputIndex payoutTip place
+    position queue quickFee recordLength recordNumber reference requestNumber reserve
+    restartNumber revealBlock revealTime rootHeight route sealTime seat secondSeat
+    sequenceNumber share sibling sietchBlockNumber taggingBlockNumber tokenAmount
+    unitsPerCredit updateNumber validatorWeiADay vault version watcherWeiADay weiPerCredit
+    withdrawalAge
     """.split()
 )
 # The fields that change a path by key, each with the one key that it holds.
@@ -145,6 +182,8 @@ KEY_PATH_FIELDS = {
     "zeroSibling": "sibling",
 }
 TREES_BY_KEY = frozenset({"0x0402", "0x0404"})
+# Fields that stand at the top of an input and in no object below it.
+TOP_ONLY = KEY_PATH_FIELDS.keys() | ONLY_IN_A_NAME | {"numberOfKeys"}
 GROUP_FIELDS = frozenset(
     {
         "additions",
@@ -152,6 +191,7 @@ GROUP_FIELDS = frozenset(
         "changedSibling",
         "leaves",
         "lines",
+        "newKeys",
         "nodes",
         "pathOf",
         "removals",
@@ -168,7 +208,7 @@ LABEL_NUMBER = re.compile(r"0x[0-9a-f]{4}")
 
 LABEL_KEYS = ["number", "name", "hash", "length"]
 CASE_KEYS = ["id", "label", "input"]
-OPTIONAL_CASE_KEYS = ["refused", "madeFrom", "forbidden"]
+OPTIONAL_CASE_KEYS = ["refused", "failure", "madeFrom", "forbidden"]
 EXPECTED_VALUES = frozenset({"bytes", "result", "signed"})
 
 
@@ -252,17 +292,47 @@ def check_fields(fields: dict, forbidden: dict, file: str):
             check_sample_value(name, value, forbidden)
         elif name == "changedByte":
             check_changed_byte(value)
+        elif name == "messageBefore":
+            check_message_before(value, forbidden, file)
         elif name in GROUP_FIELDS:
             group = value if isinstance(value, list) else [value]
             if not all(isinstance(item, dict) for item in group):
                 raise Refused(f"field {name} is not an object or a list of objects")
             for item in group:
                 for below in item:
-                    if below in KEY_PATH_FIELDS or below in ONLY_IN_A_NAME:
+                    if below in TOP_ONLY:
                         raise Refused(f"field {below} does not stand at the top of the input")
                 check_fields(item, forbidden, file)
         else:
             raise Refused(f"unknown field {name}")
+
+
+def check_hash_before(fields: dict):
+    if sum(name in fields for name in HASH_BEFORE) != 1:
+        raise Refused(f"a reserve message has exactly one of {' and '.join(HASH_BEFORE)}")
+
+
+def check_message_before(held, forbidden: dict, file: str):
+    """The message before, given whole because its hash is a worked-out value: its label
+    and the fields of a good case of that label. It may hold the message before it again."""
+    if not isinstance(held, dict):
+        raise Refused("field messageBefore is not an object")
+    fields = dict(held)
+    label = fields.pop("messageLabel", None)
+    if not isinstance(label, str) or label not in RESERVE_FIELDS:
+        raise Refused(
+            f"messageBefore has the messageLabel {label!r}, "
+            f"which is none of {', '.join(RESERVE_FIELDS)}"
+        )
+    check_fields(fields, forbidden, file)
+    check_hash_before(fields)
+    where = f"messageBefore of label {label}"
+    for name in RESERVE_FIELDS[label]:
+        if name not in fields:
+            raise Refused(f"{where} has no field {name}")
+    for name in fields:
+        if name not in RESERVE_FIELDS[label] and name not in HASH_BEFORE:
+            raise Refused(f"{where} has the field {name}, which that message does not have")
 
 
 def check_changed_byte(held):
@@ -335,6 +405,19 @@ def check_fault_fields(case: dict):
         raise Refused("field extraBytes holds no byte")
 
 
+def check_failure(case: dict):
+    wanted = case["label"] in RESERVE_FIELDS and "refused" in case
+    if "failure" not in case:
+        if wanted:
+            raise Refused("the key failure is missing")
+        return
+    if not wanted:
+        raise Refused(f"failure is only for a refused case of {RESERVE_LABELS}")
+    failure = case["failure"]
+    if not isinstance(failure, str) or failure not in FAILURES:
+        raise Refused(f"unknown failure {failure!r}")
+
+
 def check_case(case: dict, lengths: dict, file: str):
     for key in case:
         if key in EXPECTED_VALUES:
@@ -351,6 +434,11 @@ def check_case(case: dict, lengths: dict, file: str):
         reason = case["refused"]
         if not isinstance(reason, str) or reason not in REASONS:
             raise Refused(f"unknown refusal reason {reason!r}")
+        if reason in REASON_LABELS:
+            labels, words = REASON_LABELS[reason]
+            if label not in labels:
+                raise Refused(f"the reason {reason} is only for a case of {words}")
+    check_failure(case)
     forbidden = case.get("forbidden", {})
     if not isinstance(forbidden, dict) or not all(
         name in ("chainId", "generation") and matches(DECIMAL, value)
@@ -360,6 +448,10 @@ def check_case(case: dict, lengths: dict, file: str):
     if not isinstance(case["input"], dict):
         raise Refused("input is not an object")
     check_fields(case["input"], forbidden, file)
+    if label in RESERVE_FIELDS:
+        check_hash_before(case["input"])
+    if "numberOfKeys" in case["input"] and not (label == NEW_KEYS and "refused" in case):
+        raise Refused(f"field numberOfKeys is only for a refused case of label {NEW_KEYS}")
     check_key_path_fields(case)
     code = case["input"].get("actionCode")
     if label == ACTION and "refused" not in case and code not in ACTION_CODES:
@@ -554,18 +646,33 @@ def origin_problems(cases: list) -> list[str]:
     return found
 
 
+def values_of(fields: dict, names: set) -> list:
+    """The values of these fields. The list of new keys counts with each key in it."""
+    found = []
+    for name in names:
+        held = fields[name]
+        if name != KEY_LIST:
+            found.append(held)
+            continue
+        found += [entry.get("key") for entry in (held if isinstance(held, list) else [held])]
+    return found
+
+
 def equal_value_problems(cases: list, lengths: dict) -> list[str]:
     """Layouts where a program could swap two fields and no good case would show it."""
     found = []
-    for name, _, own in layouts(cases, lengths):
+    for name, label, own in layouts(cases, lengths):
         good = [case["input"] for case in own if "refused" not in case]
-        for kind, known in (("number", NUMBER_FIELDS), ("hex", HEX_FIELDS)):
-            names = set().union(*(known & fields.keys() for fields in good))
+        # A reserve message is asked for every field of its label, and for the hash of the
+        # message before: a good case that gives that message does not show where it stands.
+        asked = {*RESERVE_FIELDS[label], HASH_BEFORE[0]} if label in RESERVE_FIELDS else set()
+        for kind, known in (("number", NUMBER_FIELDS), ("hex", HEX_FIELDS | {KEY_LIST})):
+            names = set().union(known & asked, *(known & fields.keys() for fields in good))
             if len(names) < 2:
                 continue
             if not any(
                 names <= fields.keys()
-                and len({fields[name] for name in names}) == len(names)
+                and len(set(values := values_of(fields, names))) == len(values)
                 for fields in good
             ):
                 found.append(f"{name} has no good case with all its {kind} fields different")
@@ -598,8 +705,9 @@ def listed_problems(cases, given: list) -> list[str]:
     found = []
     for case, origin in zip(cases, given):
         differing = [key for key in ("label", "input") if case.get(key) != origin[key]]
-        if ("refused" in case, case.get("refused")) != ("refused" in origin, origin.get("refused")):
-            differing.append("refused")
+        for key in ("refused", "failure"):
+            if (key in case, case.get(key)) != (key in origin, origin.get(key)):
+                differing.append(key)
         found += [
             f"case {origin['id']}: field {key} is not that of inputs.json" for key in differing
         ]

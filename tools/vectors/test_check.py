@@ -65,6 +65,8 @@ def vectors_for(inputs: dict) -> dict:
         case = {key: given[key] for key in ("id", "label", "input") if key in given}
         if "refused" in given:
             case["refused"] = given["refused"]
+            if "failure" in given:
+                case["failure"] = given["failure"]
         else:
             case["result"] = "0x00"
         cases.append(case)
@@ -146,6 +148,8 @@ class Made(unittest.TestCase):
         # The cases of the ten names, which the check asks of every folder. They wait in
         # inputs-events-calls.json, so inputs.json keeps its five cases. None: no such file.
         self.events = {"interfaceVersion": "0x0100", "cases": made_up_named_cases()}
+        # None: there is no inputs-reserves.json.
+        self.reserves = None
 
     def case(self, identifier: str) -> dict:
         return next(case for case in self.inputs["cases"] if case["id"] == identifier)
@@ -161,6 +165,8 @@ class Made(unittest.TestCase):
             (self.folder / "inputs-round-2b.json").write_text(json.dumps(self.round))
         if self.events is not None:
             (self.folder / "inputs-events-calls.json").write_text(json.dumps(self.events))
+        if self.reserves is not None:
+            (self.folder / "inputs-reserves.json").write_text(json.dumps(self.reserves))
 
     def found(self) -> list[str]:
         self.write()
@@ -1321,6 +1327,16 @@ class EventsAndCallsFile(RoundFile):
         return self.events
 
 
+class ReservesFile(RoundFile):
+    """inputs-reserves.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-reserves.json"
+
+    def new_cases(self, *cases) -> dict:
+        self.reserves = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.reserves
+
+
 class KeyPathFields(Made):
     """The fields that change the path of a tree by key."""
 
@@ -2290,6 +2306,854 @@ class TheCommittedEventsAndCalls(unittest.TestCase):
             with self.subTest(case["id"]):
                 faults = [name for name in FAULT_FIELDS if name in case["input"]]
                 self.assertEqual(len(faults), 1 if "refused" in case else 0)
+
+
+# SIE-553, "Form": the three messages of a SIETCH reserve with the fields of each, here
+# with made-up values of which no two are equal. A good case has the fields of the common
+# head and its own. The hash of the message before stands in one of two fields.
+RESERVE_LABELS = ["0x050f", "0x0510", "0x0511"]
+RESERVE_HEAD = {
+    "interfaceVersion": "0x0100",
+    "networkHash": "0x1011",
+    "generation": "32768",
+    "reserve": "3",
+    "sequenceNumber": "7",
+    "previousMessageHash": "0x2021",
+    "endTime": "900",
+}
+RESERVE_OWN = {
+    "0x050f": {
+        "amount": "5",
+        "keyRoot": "0x3031",
+        "spendSecretHash": "0x4041",
+        "randomness": "0x5051",
+        "keyIndex": "9",
+    },
+    "0x0510": {"newKeys": [{"key": "0x6061"}, {"key": "0x7071"}]},
+    "0x0511": {"unitsPerCredit": "11"},
+}
+ONE_HASH = "a reserve message has exactly one of previousMessageHash and messageBefore"
+ONLY_RESERVES = "label 0x050f, 0x0510 or 0x0511"
+
+
+def reserve_message(number: str) -> dict:
+    """The fields of a good message of this label."""
+    return copy.deepcopy({**RESERVE_HEAD, **RESERVE_OWN[number]})
+
+
+def message_before(number: str) -> dict:
+    """The same message as `messageBefore` holds it."""
+    return {"messageLabel": number, **reserve_message(number)}
+
+
+def naming(fields: dict, held: dict) -> dict:
+    """These fields with the message before itself in place of its hash."""
+    named = {name: value for name, value in fields.items() if name != "previousMessageHash"}
+    return {**named, "messageBefore": held}
+
+
+def made_up_reserve_cases() -> list:
+    """What the check asks of the three labels: of each a good case, and the same one byte
+    short and one byte long, in a key of the list for 0x0510. The good case has the label
+    number as its id."""
+    cases = []
+    for number in RESERVE_LABELS:
+        good = reserve_message(number)
+        cases.append({"id": number, "label": number, "input": good})
+        lengths = (("short", "0x10", "0x70"), ("long", "0x101112", "0x707172"))
+        for word, network_hash, key in lengths:
+            fields = copy.deepcopy(good)
+            if number == "0x0510":
+                fields["newKeys"][1]["key"] = key
+            else:
+                fields["networkHash"] = network_hash
+            cases.append(
+                {
+                    "id": f"{number}-{word}",
+                    "label": number,
+                    "input": fields,
+                    "refused": "length",
+                    "failure": "undecodable",
+                    "madeFrom": number,
+                }
+            )
+    return cases
+
+
+class Reserves(Made):
+    """The made-up cases of the three reserve messages, in the file where they wait."""
+
+    def setUp(self):
+        super().setUp()
+        self.labels += [label("0x050f", "198"), label("0x0510", None), label("0x0511", "100")]
+        self.reserves = {"interfaceVersion": "0x0100", "cases": made_up_reserve_cases()}
+
+    def message(self, identifier: str) -> dict:
+        return next(case for case in self.reserves["cases"] if case["id"] == identifier)
+
+    def remove(self, *identifiers: str):
+        self.reserves["cases"] = [
+            case for case in self.reserves["cases"] if case["id"] not in identifiers
+        ]
+
+    def change(self, identifier: str, alter):
+        """Alters the input of a good case and of the refused cases made from it."""
+        for case in self.reserves["cases"]:
+            if identifier in (case["id"], case.get("madeFrom")):
+                alter(case["input"])
+
+    def add(self, number: str, fields: dict):
+        """A further good case m."""
+        self.reserves["cases"].append({"id": "m", "label": number, "input": fields})
+
+    def refuse(
+        self,
+        origin: str,
+        reason: str = "length",
+        failure: str | None = "undecodable",
+        **change,
+    ) -> dict:
+        """A refused case z: the input of `origin` with `change`."""
+        good = self.message(origin)
+        case = {
+            "id": "z",
+            "label": good["label"],
+            "input": {**copy.deepcopy(good["input"]), **change},
+            "refused": reason,
+            "madeFrom": origin,
+        }
+        if failure is not None:
+            case["failure"] = failure
+        self.reserves["cases"].append(case)
+        return case
+
+
+class TheThreeReserveLabels(Reserves):
+    """They have cases now, so each needs a good one, one a byte short and one a byte long."""
+
+    def test_the_labels_and_fields_of_the_check_are_those_of_the_issue(self):
+        self.assertEqual(list(check.RESERVE_FIELDS), RESERVE_LABELS)
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                wanted = set(reserve_message(number)) - {"previousMessageHash"}
+                self.assertEqual(set(check.RESERVE_FIELDS[number]), wanted)
+                self.assertEqual(len(check.RESERVE_FIELDS[number]), len(wanted))
+
+    def test_the_made_up_cases_pass(self):
+        self.assertEqual(self.found(), [])
+
+    def test_a_label_without_a_case(self):
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                self.remove(number, f"{number}-short", f"{number}-long")
+                self.assert_only(f"label {number} has no good case")
+
+    def test_without_the_short_or_the_long_case(self):
+        for number in RESERVE_LABELS:
+            for word in ("short", "long"):
+                with self.subTest(number, word=word):
+                    self.setUp()
+                    self.remove(f"{number}-{word}")
+                    self.assert_only(
+                        f"label {number} has no refused case that is one byte too {word}"
+                    )
+
+    def test_two_keys_of_the_list_each_one_byte_off_do_not_count(self):
+        self.message("0x0510-short")["input"]["newKeys"][0]["key"] = "0x60"
+        self.assert_only("label 0x0510 has no refused case that is one byte too short")
+
+    def test_a_number_of_keys_is_no_case_one_byte_short_or_long(self):
+        for word in ("short", "long"):
+            with self.subTest(word):
+                self.setUp()
+                self.remove(f"0x0510-{word}")
+                self.refuse("0x0510", numberOfKeys="1")
+                self.assert_only(
+                    f"label 0x0510 has no refused case that is one byte too {word}"
+                )
+
+    def test_a_byte_less_or_more_inside_the_message_before_does_not_count(self):
+        # The message before is hashed, and its hash has 32 bytes whatever the message has.
+        for word, value in (("short", "0x10"), ("long", "0x101112")):
+            with self.subTest(word):
+                self.setUp()
+                self.remove(f"0x0511-{word}")
+                self.add("0x0511", naming(reserve_message("0x0511"), message_before("0x050f")))
+                held = {**message_before("0x050f"), "networkHash": value}
+                self.refuse("m", messageBefore=held)
+                self.assert_only(
+                    f"label 0x0511 has no refused case that is one byte too {word}"
+                )
+
+
+class Failure(Reserves):
+    """`failure` stands beside `refused` in every refused case of the three labels, and in
+    no other case."""
+
+    ELSEWHERE = f"failure is only for a refused case of {ONLY_RESERVES}"
+
+    def test_each_of_the_two_values_passes(self):
+        for value in ("undecodable", "invalid"):
+            with self.subTest(value):
+                self.message("0x050f-short")["failure"] = value
+                self.assertEqual(self.found(), [])
+
+    def test_a_refused_case_without_it(self):
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                del self.message(f"{number}-long")["failure"]
+                self.assert_only(f"case {number}-long: the key failure is missing")
+
+    def test_another_value(self):
+        for value in ("decoded", "Invalid", "length", "", None, True, ["invalid"]):
+            with self.subTest(value):
+                self.message("0x050f-short")["failure"] = value
+                self.assert_only(f"case 0x050f-short: unknown failure {value!r}")
+
+    def test_in_a_good_case_of_the_three_labels(self):
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                self.message(number)["failure"] = "invalid"
+                self.assert_only(f"case {number}: {self.ELSEWHERE}")
+
+    def test_in_a_refused_case_of_another_label(self):
+        self.case("b")["failure"] = "undecodable"
+        self.assert_only(f"case b: {self.ELSEWHERE}")
+
+    def test_in_a_good_case_of_another_label(self):
+        self.case("e")["failure"] = "invalid"
+        self.assert_only(f"case e: {self.ELSEWHERE}")
+
+    def test_in_a_refused_case_of_a_name(self):
+        short = next(c for c in self.events["cases"] if c["id"] == "Deposited-short")
+        short["failure"] = "undecodable"
+        self.assert_only(f"case Deposited-short: {self.ELSEWHERE}")
+
+
+class HashOfTheMessageBefore(Reserves):
+    """A reserve message gives the hash of the message before it, or that message itself:
+    its label and the fields of a good case of that label."""
+
+    def held(self, held):
+        """A good case m of 0x0511 that gives this as the message before it."""
+        self.add("0x0511", naming(reserve_message("0x0511"), held))
+
+    def test_the_message_itself_passes(self):
+        for number in RESERVE_LABELS:
+            for before in RESERVE_LABELS:
+                with self.subTest(number, before=before):
+                    self.setUp()
+                    self.add(number, naming(reserve_message(number), message_before(before)))
+                    self.assertEqual(self.found(), [])
+
+    def test_a_message_before_that_holds_the_one_before_it_passes(self):
+        second = naming(message_before("0x0511"), message_before("0x050f"))
+        self.add("0x0510", naming(reserve_message("0x0510"), second))
+        self.assertEqual(self.found(), [])
+
+    def test_neither_of_the_two(self):
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                fields = reserve_message(number)
+                del fields["previousMessageHash"]
+                self.add(number, fields)
+                self.assert_only(f"case m: {ONE_HASH}")
+
+    def test_both(self):
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                fields = reserve_message(number)
+                self.add(number, {**fields, "messageBefore": message_before("0x050f")})
+                self.assert_only(f"case m: {ONE_HASH}")
+
+    def test_neither_inside_the_message_before(self):
+        held = message_before("0x050f")
+        del held["previousMessageHash"]
+        self.held(held)
+        self.assert_only(f"case m: {ONE_HASH}")
+
+    def test_both_inside_the_message_before(self):
+        self.held({**message_before("0x050f"), "messageBefore": message_before("0x0511")})
+        self.assert_only(f"case m: {ONE_HASH}")
+
+    def test_neither_two_messages_before(self):
+        first = message_before("0x050f")
+        del first["previousMessageHash"]
+        self.held(naming(message_before("0x0510"), first))
+        self.assert_only(f"case m: {ONE_HASH}")
+
+    def test_a_message_before_that_is_not_an_object(self):
+        for held in ("0x2021", [message_before("0x050f")], None, 7):
+            with self.subTest(held):
+                self.setUp()
+                self.held(held)
+                self.assert_only("case m: field messageBefore is not an object")
+
+    def test_without_its_label(self):
+        held = message_before("0x050f")
+        del held["messageLabel"]
+        self.held(held)
+        self.assert_only(
+            "case m: messageBefore has the messageLabel None, "
+            "which is none of 0x050f, 0x0510, 0x0511"
+        )
+
+    def test_with_another_label(self):
+        for other in ("0x0101", "0x0503", "0x050F", "0x050f ", "Deposited", 1295, ["0x050f"]):
+            with self.subTest(other):
+                self.setUp()
+                self.held({**message_before("0x050f"), "messageLabel": other})
+                self.assert_only(
+                    f"case m: messageBefore has the messageLabel {other!r}, "
+                    "which is none of 0x050f, 0x0510, 0x0511"
+                )
+
+    def test_without_a_field_of_its_message(self):
+        for number in RESERVE_LABELS:
+            for name in set(reserve_message(number)) - {"previousMessageHash"}:
+                with self.subTest(number, field=name):
+                    self.setUp()
+                    held = message_before(number)
+                    del held[name]
+                    self.held(held)
+                    self.assert_only(
+                        f"case m: messageBefore of label {number} has no field {name}"
+                    )
+
+    def test_with_a_field_of_another_message(self):
+        others = {
+            "0x050f": {"unitsPerCredit": "11"},
+            "0x0510": {"amount": "5"},
+            "0x0511": {"newKeys": [{"key": "0x6061"}]},
+        }
+        for number, other in others.items():
+            [name] = other
+            with self.subTest(number):
+                self.setUp()
+                self.held({**message_before(number), **other})
+                self.assert_only(
+                    f"case m: messageBefore of label {number} has the field {name}, "
+                    "which that message does not have"
+                )
+
+    def test_with_a_field_that_names_a_fault(self):
+        faults = {
+            "extraBytes": "0xff",
+            "missingBytes": "1",
+            "recordLength": "202",
+            "changedByte": {"offset": "31", "value": "0x01"},
+        }
+        for name, value in faults.items():
+            with self.subTest(name):
+                self.setUp()
+                self.held({**message_before("0x050f"), name: value})
+                self.assert_only(
+                    f"case m: messageBefore of label 0x050f has the field {name}, "
+                    "which that message does not have"
+                )
+
+    def test_with_a_number_of_keys(self):
+        self.held({**message_before("0x0510"), "numberOfKeys": "2"})
+        self.assert_only(
+            "case m: messageBefore of label 0x0510 has the field numberOfKeys, "
+            "which that message does not have"
+        )
+
+    def test_with_an_unknown_field(self):
+        self.held({**message_before("0x050f"), "endTim": "900"})
+        self.assert_only("case m: unknown field endTim")
+
+    def test_a_generation_below_0x8000_inside_it(self):
+        self.held({**message_before("0x050f"), "generation": "32767"})
+        self.assert_only("case m: generation 32767 is below 32768")
+
+    def test_a_generation_below_0x8000_two_messages_before(self):
+        first = {**message_before("0x050f"), "generation": "32767"}
+        self.held(naming(message_before("0x0510"), first))
+        self.assert_only("case m: generation 32767 is below 32768")
+
+    def test_a_value_in_another_form_inside_it(self):
+        forms = {
+            "reserve": (3, "field reserve is not decimal text"),
+            "networkHash": ("0xAB", "field networkHash is not 0x and lower-case hex bytes"),
+        }
+        for name, (value, message) in forms.items():
+            with self.subTest(name):
+                self.setUp()
+                self.held({**message_before("0x050f"), name: value})
+                self.assert_only(f"case m: {message}")
+
+    def test_a_worked_out_value_inside_it(self):
+        for name in ("bytes", "result", "signed"):
+            with self.subTest(name):
+                self.setUp()
+                self.held({**message_before("0x050f"), name: "0x22"})
+                self.assert_only(f"case m: {name} is not allowed in inputs-reserves.json")
+
+    def test_a_message_label_outside_it(self):
+        self.add("0x0511", message_before("0x0511"))
+        self.assert_only("case m: unknown field messageLabel")
+
+
+class NumberOfKeys(Reserves):
+    """`numberOfKeys` stands only in a refused case of 0x0510, at the top of its input."""
+
+    ONLY = "field numberOfKeys is only for a refused case of label 0x0510"
+
+    def test_in_a_refused_case_of_new_keys_passes(self):
+        for count in ("0", "1", "3", "255"):
+            with self.subTest(count):
+                self.setUp()
+                self.refuse("0x0510", numberOfKeys=count)
+                self.assertEqual(self.found(), [])
+
+    def test_in_a_good_case_of_new_keys(self):
+        self.add("0x0510", {**reserve_message("0x0510"), "numberOfKeys": "2"})
+        self.assert_only(f"case m: {self.ONLY}")
+
+    def test_in_a_case_of_another_reserve_message(self):
+        for number in ("0x050f", "0x0511"):
+            with self.subTest(number):
+                self.setUp()
+                self.refuse(number, numberOfKeys="2")
+                self.assert_only(f"case z: {self.ONLY}")
+
+    def test_in_a_case_of_another_label(self):
+        for identifier in ("a", "b"):
+            with self.subTest(identifier):
+                self.setUp()
+                self.case(identifier)["input"]["numberOfKeys"] = "2"
+                self.assert_only(f"case {identifier}: {self.ONLY}")
+
+    def test_below_the_top_of_the_input(self):
+        case = self.refuse("0x0510")
+        case["input"]["newKeys"][0]["numberOfKeys"] = "2"
+        self.assert_only("case z: field numberOfKeys does not stand at the top of the input")
+
+    def test_in_another_form(self):
+        for value in (2, "02", "0x02"):
+            with self.subTest(value):
+                self.setUp()
+                self.refuse("0x0510", numberOfKeys=value)
+                self.assert_only("case z: field numberOfKeys is not decimal text")
+
+
+class TheTwoNewReasons(Reserves):
+    """`previous-hash` is a reason of the three reserve messages, `seat-keys` one of the
+    validator set 0x0503."""
+
+    def setUp(self):
+        super().setUp()
+        # A validator set of two seats, and the same with one key of one seat zero.
+        self.labels.append(label("0x0503", None))
+        seats = [
+            {"leanSphincsKey": "0x0011", "slhDsaKey": "0x2233"},
+            {"leanSphincsKey": "0x4455", "slhDsaKey": "0x6677"},
+        ]
+        one_zero = copy.deepcopy(seats)
+        one_zero[1]["slhDsaKey"] = "0x0000"
+        self.inputs["cases"] += [
+            {"id": "s", "label": "0x0503", "input": {"seats": seats}},
+            {
+                "id": "t",
+                "label": "0x0503",
+                "input": {"seats": one_zero},
+                "refused": "seat-keys",
+                "madeFrom": "s",
+            },
+        ]
+
+    def test_previous_hash_in_each_of_the_three_labels_passes(self):
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                self.refuse(number, "previous-hash", "invalid", previousMessageHash="0x0000")
+                self.assertEqual(self.found(), [])
+
+    def test_seat_keys_in_a_validator_set_passes(self):
+        self.assertEqual(self.found(), [])
+
+    def test_previous_hash_in_a_case_of_another_label(self):
+        for identifier in ("b", "t"):
+            with self.subTest(identifier):
+                self.setUp()
+                self.case(identifier)["refused"] = "previous-hash"
+                self.assert_only(
+                    f"case {identifier}: the reason previous-hash is only for a case of "
+                    f"{ONLY_RESERVES}"
+                )
+
+    def test_seat_keys_in_a_case_of_another_label(self):
+        self.case("b")["refused"] = "seat-keys"
+        self.assert_only("case b: the reason seat-keys is only for a case of label 0x0503")
+
+    def test_seat_keys_in_a_reserve_message(self):
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                self.message(f"{number}-short")["refused"] = "seat-keys"
+                self.assert_only(
+                    f"case {number}-short: the reason seat-keys is only for a case of "
+                    "label 0x0503"
+                )
+
+    def test_a_seat_keys_case_with_a_failure(self):
+        self.case("t")["failure"] = "invalid"
+        self.assert_only(f"case t: {Failure.ELSEWHERE}")
+
+
+class EqualValuesOfReserves(Reserves):
+    """A good case with all its fields different is asked over every field of the label,
+    with the hash of the message before and with each key of the list."""
+
+    def lacks(self, number: str, kind: str) -> str:
+        return f"label {number} has no good case with all its {kind} fields different"
+
+    def test_two_equal_keys_in_the_list(self):
+        self.change("0x0510", lambda fields: fields["newKeys"][0].update(key="0x7071"))
+        self.assert_only(self.lacks("0x0510", "hex"))
+
+    def test_a_key_of_the_list_equal_to_another_field(self):
+        self.change("0x0510", lambda fields: fields["newKeys"][0].update(key="0x1011"))
+        self.assert_only(self.lacks("0x0510", "hex"))
+
+    def test_one_good_case_with_all_keys_different_is_enough(self):
+        self.change("0x0510", lambda fields: fields["newKeys"][0].update(key="0x7071"))
+        self.add("0x0510", reserve_message("0x0510"))
+        self.assertEqual(self.found(), [])
+
+    def test_a_good_case_without_the_list_does_not_count(self):
+        self.change("0x0510", lambda fields: fields["newKeys"][0].update(key="0x7071"))
+        fields = reserve_message("0x0510")
+        del fields["newKeys"]
+        self.add("0x0510", fields)
+        self.assert_only(self.lacks("0x0510", "hex"))
+
+    def test_the_only_good_case_gives_the_message_before(self):
+        # Then no good case shows where the hash stands among the other values.
+        def alter(fields: dict):
+            del fields["previousMessageHash"]
+            fields["messageBefore"] = message_before("0x050f")
+
+        for number in RESERVE_LABELS:
+            with self.subTest(number):
+                self.setUp()
+                self.change(number, alter)
+                self.assert_only(self.lacks(number, "hex"))
+
+    def test_a_hash_equal_to_another_field(self):
+        self.change("0x0511", lambda fields: fields.update(previousMessageHash="0x0100"))
+        self.assert_only(self.lacks("0x0511", "hex"))
+
+    def test_the_only_good_case_lacks_a_number_of_its_label(self):
+        self.change("0x0511", lambda fields: fields.pop("endTime"))
+        self.assert_only(self.lacks("0x0511", "number"))
+
+    def test_two_equal_numbers(self):
+        self.change("0x050f", lambda fields: fields.update(keyIndex="7"))
+        self.assert_only(self.lacks("0x050f", "number"))
+
+
+class OneChangeInAReserveMessage(Reserves):
+    """A refused case differs from its good case in one field, also where that field is
+    the message before, the list of keys or the added number of keys."""
+
+    WRONG = "case z: the input is not that of 'm' with one change"
+
+    def setUp(self):
+        super().setUp()
+        self.add("0x0510", naming(reserve_message("0x0510"), message_before("0x050f")))
+
+    def test_one_field_beside_the_message_before_passes(self):
+        self.refuse("m", "version", "invalid", interfaceVersion="0x000a")
+        self.assertEqual(self.found(), [])
+
+    def test_a_change_inside_the_message_before_alone_passes(self):
+        held = {**message_before("0x050f"), "amount": "6"}
+        self.refuse("m", "previous-hash", "invalid", messageBefore=held)
+        self.assertEqual(self.found(), [])
+
+    def test_a_change_inside_the_message_before_and_one_beside_it(self):
+        held = {**message_before("0x050f"), "amount": "6"}
+        self.refuse("m", "version", "invalid", interfaceVersion="0x000a", messageBefore=held)
+        self.assert_only(self.WRONG)
+
+    def test_the_hash_in_place_of_the_message_before(self):
+        case = self.refuse("m", "previous-hash", "invalid", previousMessageHash="0x0000")
+        del case["input"]["messageBefore"]
+        self.assert_only(self.WRONG)
+
+    def test_an_added_number_of_keys_passes(self):
+        self.refuse("m", numberOfKeys="1")
+        self.assertEqual(self.found(), [])
+
+    def test_an_added_number_of_keys_beside_a_changed_key(self):
+        case = self.refuse("m", numberOfKeys="1")
+        case["input"]["newKeys"][0]["key"] = "0x6062"
+        self.assert_only(self.WRONG)
+
+    def test_two_changed_keys_of_the_list_are_one_changed_field(self):
+        case = self.refuse("m", "order", "invalid")
+        case["input"]["newKeys"].reverse()
+        self.assertEqual(self.found(), [])
+
+    def test_a_changed_key_beside_another_field(self):
+        case = self.refuse("m", "order", "invalid", reserve="4")
+        case["input"]["newKeys"].reverse()
+        self.assert_only(self.WRONG)
+
+
+class FailureInThePublishedFile(Made):
+    """sietch-vectors.json names the failure of a refused case as inputs.json does."""
+
+    def setUp(self):
+        super().setUp()
+        self.labels += [label("0x050f", "198"), label("0x0510", None), label("0x0511", "100")]
+        self.inputs["cases"] += made_up_reserve_cases()
+        self.vectors = copy.deepcopy(vectors_for(self.inputs))
+
+    def published(self, identifier: str) -> dict:
+        return next(c for c in self.vectors["cases"] if c["id"] == identifier)
+
+    def assert_differs(self, identifier: str):
+        self.assert_only(
+            f"sietch-vectors.json: case {identifier}: field failure is not that of inputs.json"
+        )
+
+    def test_the_file_that_belongs_to_the_inputs_passes(self):
+        self.assertEqual(self.published("0x050f-short")["failure"], "undecodable")
+        self.assertEqual(self.found(), [])
+
+    def test_another_failure(self):
+        self.published("0x050f-short")["failure"] = "invalid"
+        self.assert_differs("0x050f-short")
+
+    def test_a_refused_case_without_its_failure(self):
+        del self.published("0x0510-long")["failure"]
+        self.assert_differs("0x0510-long")
+
+    def test_a_failure_that_inputs_json_does_not_have(self):
+        for identifier in ("b", "e", "0x0511"):
+            with self.subTest(identifier):
+                self.setUp()
+                self.published(identifier)["failure"] = "invalid"
+                self.assert_differs(identifier)
+
+    def test_null_as_a_failure_that_inputs_json_does_not_have(self):
+        self.published("b")["failure"] = None
+        self.assert_differs("b")
+
+
+ZERO_KEYS = {"leanSphincsKey": "0x" + "00" * 40, "slhDsaKey": "0x" + "00" * 32}
+# ADR-113 point 3, the bytes of each hex value of the three messages.
+RESERVE_BYTES = {
+    "interfaceVersion": 2,
+    "networkHash": 32,
+    "previousMessageHash": 32,
+    "keyRoot": 32,
+    "spendSecretHash": 32,
+    "randomness": 32,
+    "key": 32,
+}
+# ADR-113, "Vectors of SIE-232": no case uses a number of the reserved pay range.
+PAY_RANGE = range(2**40, 2**40 + 2**39)
+# SIE-553, "Form" and "Cases": the failure that goes with each reason of these cases.
+FAILURES = {"length": "undecodable", "previous-hash": "invalid"}
+
+
+def values_in(held) -> list:
+    """Every text below this value with the name of its field, in the order of the file."""
+    if isinstance(held, dict):
+        found = []
+        for name, value in held.items():
+            if isinstance(value, (dict, list)):
+                found += values_in(value)
+            else:
+                found.append((name, value))
+        return found
+    return [pair for item in held for pair in values_in(item)]
+
+
+class TheCommittedReserveCases(unittest.TestCase):
+    """The cases of SIE-553, while they wait and once they stand in inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-reserves.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.by_id = {case["id"]: case for case in cases}
+        self.cases = [case for case in cases if case["label"] in RESERVE_LABELS]
+        self.seats = [case for case in cases if case.get("refused") == "seat-keys"]
+
+    def good(self, number: str) -> list[dict]:
+        return [
+            case["input"]
+            for case in self.cases
+            if case["label"] == number and "refused" not in case
+        ]
+
+    def refused(self, reason: str, number: str | None = None) -> list[dict]:
+        return [
+            case
+            for case in self.cases
+            if case.get("refused") == reason and number in (None, case["label"])
+        ]
+
+    def patterns(self, number: str) -> list[dict]:
+        """The good cases that give the hash of the message before as a pattern, and in
+        which no number equals another and no hex value another."""
+
+        def all_differ(fields: dict) -> bool:
+            values = values_in(fields)
+            numbers = [value for name, value in values if name not in RESERVE_BYTES]
+            hexes = [value for name, value in values if name in RESERVE_BYTES]
+            return len(set(numbers)) == len(numbers) and len(set(hexes)) == len(hexes)
+
+        return [
+            fields
+            for fields in self.good(number)
+            if fields.get("previousMessageHash", ZERO_HASH) != ZERO_HASH and all_differ(fields)
+        ]
+
+    def test_each_label_has_a_good_case_with_a_pattern_and_all_values_different(self):
+        for number in ("0x050f", "0x0510"):
+            with self.subTest(number):
+                patterns = self.patterns(number)
+                self.assertTrue(patterns)
+                for fields in patterns:
+                    self.assertGreater(int(fields["sequenceNumber"]), 1)
+                    self.assertNotEqual(fields["reserve"], "0")
+        self.assertIn(5, [len(fields["newKeys"]) for fields in self.patterns("0x0510")])
+        # Only reserve 0 may send a fee rate.
+        [rate] = self.patterns("0x0511")
+        self.assertEqual((rate["reserve"], rate["sequenceNumber"]), ("0", "2"))
+
+    def test_the_sample_values(self):
+        for case in self.cases:
+            for name, value in values_in(case["input"]):
+                with self.subTest(case["id"], field=name):
+                    if name == "generation":
+                        self.assertGreaterEqual(int(value), 32768)
+                    if name == "reserve":
+                        self.assertLess(int(value), 2**15)
+                    if name == "sequenceNumber":
+                        self.assertLess(int(value), 2**32)
+                    if name == "amount":
+                        self.assertGreaterEqual(int(value), 1)
+                    if name == "unitsPerCredit":
+                        # SIE-267 rule 44: never below 0.001 SIETCH or above 10,000.
+                        self.assertGreaterEqual(int(value), 10**15)
+                        self.assertLessEqual(int(value), 10**22)
+
+    def test_no_number_of_the_reserved_pay_range(self):
+        for case in self.cases + self.seats:
+            for name, value in values_in(case["input"]):
+                if not value.startswith("0x"):
+                    with self.subTest(case["id"], field=name):
+                        self.assertNotIn(int(value), PAY_RANGE)
+
+    def test_the_lengths_of_the_hex_values_of_a_good_case(self):
+        for number in RESERVE_LABELS:
+            for fields in self.good(number):
+                for name, value in values_in(fields):
+                    if name in RESERVE_BYTES:
+                        with self.subTest(number, field=name):
+                            self.assertEqual(len(value), 2 + 2 * RESERVE_BYTES[name])
+
+    def test_a_byte_short_and_a_byte_long(self):
+        for number in RESERVE_LABELS:
+            changes = []
+            for case in self.refused("length", number):
+                if "numberOfKeys" in case["input"]:
+                    continue
+                before = values_in(self.by_id[case["madeFrom"]]["input"])
+                after = values_in(case["input"])
+                self.assertEqual(len(before), len(after))
+                [(old, new)] = [(a, b) for a, b in zip(before, after) if a != b]
+                # The same field, and in 0x0510 a key of the list.
+                self.assertEqual(old[0], new[0])
+                self.assertEqual(old[0] == "key", number == "0x0510")
+                changes.append((len(new[1]) - len(old[1])) // 2)
+            with self.subTest(number):
+                self.assertEqual(sorted(changes), [-1, 1])
+
+    def test_the_numbers_of_keys(self):
+        found = []
+        for case in self.cases:
+            if "numberOfKeys" not in case["input"]:
+                continue
+            good = self.by_id[case["madeFrom"]]["input"]
+            count = case["input"]["numberOfKeys"]
+            self.assertEqual(case["input"], {**good, "numberOfKeys": count})
+            self.assertEqual((case["label"], case["refused"]), ("0x0510", "length"))
+            found.append((count, len(good["newKeys"])))
+        self.assertEqual(sorted(found), [("255", 5), ("5", 4), ("5", 6)])
+
+    def chain(self) -> list[dict]:
+        """The three messages of reserve 0: payment 1, fee rate 2 and new keys 3."""
+        [first] = [
+            fields
+            for fields in self.good("0x050f")
+            if fields.get("previousMessageHash") == ZERO_HASH
+        ]
+        [second] = [fields for fields in self.good("0x0511") if "messageBefore" in fields]
+        [third] = [fields for fields in self.good("0x0510") if "messageBefore" in fields]
+        return [first, second, third]
+
+    def test_the_chain_of_reserve_0(self):
+        first, second, third = self.chain()
+        for number, fields in enumerate((first, second, third), start=1):
+            with self.subTest(number):
+                self.assertEqual((fields["reserve"], fields["sequenceNumber"]), ("0", str(number)))
+                self.assertEqual(fields["networkHash"], first["networkHash"])
+                self.assertEqual(fields["generation"], first["generation"])
+        self.assertEqual(second["messageBefore"], {"messageLabel": "0x050f", **first})
+        self.assertEqual(third["messageBefore"], {"messageLabel": "0x0511", **second})
+
+    def test_the_two_hashes_that_cannot_be_right(self):
+        [not_zero] = self.refused("previous-hash", "0x050f")
+        [zero] = self.refused("previous-hash", "0x0511")
+        self.assertEqual(len(self.refused("previous-hash")), 2)
+        first = self.chain()[0]
+        wrong = not_zero["input"]["previousMessageHash"]
+        self.assertEqual(self.by_id[not_zero["madeFrom"]]["input"], first)
+        self.assertEqual(not_zero["input"], {**first, "previousMessageHash": wrong})
+        self.assertEqual(len(wrong), 66)
+        self.assertNotEqual(wrong, ZERO_HASH)
+        good = self.by_id[zero["madeFrom"]]["input"]
+        self.assertIn(good, self.patterns("0x0511"))
+        self.assertEqual(zero["input"], {**good, "previousMessageHash": ZERO_HASH})
+
+    def test_every_refused_case_has_the_failure_of_its_reason(self):
+        refused = [case for case in self.cases if "refused" in case]
+        self.assertEqual({case["refused"] for case in refused}, set(FAILURES))
+        for case in refused:
+            with self.subTest(case["id"]):
+                self.assertEqual(case["failure"], FAILURES[case["refused"]])
+
+    def test_two_seats_with_one_zero_key(self):
+        full = self.by_id["validator-set-full"]["input"]["seats"]
+        found = []
+        for case in self.seats:
+            with self.subTest(case["id"]):
+                self.assertEqual(case["label"], "0x0503")
+                self.assertEqual(case["madeFrom"], "validator-set-full")
+                self.assertNotIn("failure", case)
+                self.assertEqual(list(case["input"]), ["seats"])
+                seats = case["input"]["seats"]
+                self.assertEqual(len(seats), len(full))
+                [number] = [n for n, seat in enumerate(seats) if seat != full[n]]
+                [key] = [name for name in ZERO_KEYS if seats[number][name] != full[number][name]]
+                self.assertEqual(seats[number], {**full[number], key: ZERO_KEYS[key]})
+                found.append((number, key))
+        self.assertEqual(sorted(key for _, key in found), sorted(ZERO_KEYS))
+        self.assertEqual(len({number for number, _ in found}), 2)
 
 
 if __name__ == "__main__":

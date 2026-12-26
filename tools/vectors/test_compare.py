@@ -14,6 +14,8 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
+import compare
+
 
 ROOT = Path(__file__).resolve().parents[2]
 NODE_MODULES = ROOT / "tools" / "vectors" / "b" / "node_modules"
@@ -443,6 +445,64 @@ class BothProgramsAlike(Replayed):
 
     def test_an_output_that_is_not_json(self):
         self.assert_both(b"{", "output: cannot be read (JSONDecodeError)")
+
+
+class FailureOfAnOutput(unittest.TestCase):
+    """An output names the failure of a refused case as the inputs do. No program is run:
+    the cases are made up, with a good one, a refused one that has a failure and one that
+    has none."""
+
+    GIVEN = [
+        {"id": "good", "label": "0x0511", "input": {"reserve": "0"}},
+        {
+            "id": "with",
+            "label": "0x0511",
+            "input": {"reserve": "1"},
+            "refused": "length",
+            "failure": "undecodable",
+            "madeFrom": "good",
+        },
+        {
+            "id": "without",
+            "label": "0x0101",
+            "input": {"keyIndex": "0"},
+            "refused": "length",
+            "madeFrom": "good",
+        },
+    ]
+
+    def found(self, identifier: str | None = None, alter=None) -> list[str]:
+        """What is wrong with the output that follows from the cases, one case altered."""
+        cases = [
+            {**self.GIVEN[0], "bytes": "0x00", "result": "0x00"},
+            {key: self.GIVEN[1][key] for key in ("id", "label", "input", "refused", "failure")},
+            {key: self.GIVEN[2][key] for key in ("id", "label", "input", "refused")},
+        ]
+        for case in cases:
+            if case["id"] == identifier:
+                alter(case)
+        output = render({"interfaceVersion": "0x0100", "cases": cases})
+        return compare.output_problems(output, self.GIVEN)
+
+    def assert_differs(self, identifier: str, alter):
+        self.assertEqual(
+            self.found(identifier, alter),
+            [f"case {identifier}: field failure is not that of inputs.json"],
+        )
+
+    def test_the_failure_of_the_inputs_passes(self):
+        self.assertEqual(self.found(), [])
+
+    def test_another_failure(self):
+        self.assert_differs("with", lambda case: case.update(failure="invalid"))
+
+    def test_a_refused_case_without_its_failure(self):
+        self.assert_differs("with", lambda case: case.pop("failure"))
+
+    def test_a_failure_that_the_inputs_do_not_have(self):
+        for identifier in ("without", "good"):
+            with self.subTest(identifier):
+                self.assert_differs(identifier, lambda case: case.update(failure="invalid"))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,6 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
-| `inputs-events-calls.json` | Inputs of the cases of six events, the sanctions question and three calls, which wait until both programs know them. No test of a program reads it yet |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
@@ -318,11 +317,9 @@ The last four are for the map of a path by key, so only for trees by key. Each s
 
 ## Waiting cases
 
-A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. Until both know it, it waits in a waiting file, in the same form and with the same fields. `check.py` checks the cases of all the files together: an `id` is used once in all of them, `madeFrom` may name a case of another file, and the cases of all of them cover the labels. `compare.py` runs no program on a waiting file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and the waiting file goes.
+A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. Until both know it, it waits in a waiting file, in the same form and with the same fields. `check.py` checks the cases of all the files together: an `id` is used once in all of them, `madeFrom` may name a case of another file, and the cases of all of them cover the labels and the names. `compare.py` runs no program on a waiting file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and the waiting file goes.
 
 The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so only cases that both programs can already work out may wait there. Cases with a label that a program does not know yet need a waiting file of their own, which no test of a program reads yet and whose name `check.py` knows.
-
-`inputs-events-calls.json` is that file for the ten names of "Events, the sanctions question and calls".
 
 ## Output of a program
 
@@ -336,35 +333,34 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 | Good, of a name | `bytes`: the event data, the question or the input of the call. For an event then `topic`: its first topic. There is no `result` |
 | Refused, of a name | `bytes`: the faulty data, then `refused`. So core and the contracts can read the faulty bytes from the file |
 
-The two rows for a name are the form that SIE-534 and SIE-535 build into the programs.
-
 A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
 
 A good case of `0x0501`, `0x0502`, `0x0504` to `0x0509`, `0x050b`, `0x050c`, `0x050e`, `0xff01` and `0xff02` also has `signed`, directly after `result`: the 40 signed bytes of ADR-101 section 9. No file of inputs holds it. `0x050d` and `0xff03` have none, because nobody signs them.
 
 ## sietch-vectors.json
 
-One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSON with an indent of 2 spaces and a final newline. `cases` is the common output of the two programs. `counts` is an object from label number to the number of its cases, good and refused together, as decimal text. It names only the labels that have a case, in ascending order.
+One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSON with an indent of 2 spaces and a final newline. `cases` is the common output of the two programs. `counts` is an object from label number or name to the number of its cases, good and refused together, as decimal text. It holds only those that have a case, in the ascending order of their text: the numbers, then the names that start with a capital letter, then the other names.
 
 `test/Vectors.t.sol` counts the cases in this file and compares them with `counts`. It is no test of any label.
 
 ## Labels without a contract test
 
-`test/untested-labels.json` lists every label of `labels.json` that no contract test covers (SIE-232 rule 22), each under one of two headings. A new label goes on the list in the change that adds it.
+`test/untested-labels.json` lists every label of `labels.json` that no contract test covers (SIE-232 rule 22), each under one of two headings. A new label goes on the list in the change that adds it. The ten names of "Events, the sanctions question and calls" are treated like labels, and what follows says "label" for them too. Each name is an event, the question or a call of a contract, so no name may stand under `never`.
 
 | Heading | An entry | Meaning |
 | --- | --- | --- |
-| `not yet` | The label number and the issue that builds its test, such as `SIE-260` | A contract builds or reads these bytes, or may do so |
+| `not yet` | The label number or name and the issue that builds its test, such as `SIE-260` | A contract builds or reads these bytes, or may do so |
 | `never` | The label number and a reason of one sentence | No deployed contract reads or writes these bytes |
 
 In doubt a label stands under `not yet`. That only holds up mainnet, while a wrong `never` hides a hash that no test compares with the contract.
 
-A test of a label reads its cases with `vectorCases("0x0108")` from `test/utils/VectorCases.sol`, with the label as a literal string. The helper gives the text of `sietch-vectors.json` and the cases of that label, each with `id`, `at`, `hashed`, `result`, `path` and `refused`. `hashed` is the `bytes` of the case, and `at` is its place in the file: `string.concat(at, ".input.keyRoot")` is the path of one field of its input. A value that the case does not have is empty, and a label without a case reverts. The test works the bytes out with code from `src/`, or reads their fields with it, and compares the result with the case. A search cannot see that, so the reviewer judges it.
+A test of a label reads its cases with `vectorCases("0x0108")` from `test/utils/VectorCases.sol`, with the label number or name as a literal string. The helper gives the text of `sietch-vectors.json` and the cases of that label, each with `id`, `at`, `hashed`, `result`, `path` and `refused`. `hashed` is the `bytes` of the case, and `at` is its place in the file: `string.concat(at, ".input.keyRoot")` is the path of one field of its input. A value that the case does not have is empty, and a label without a case reverts. The test works the bytes out with code from `src/`, or reads their fields with it, and compares the result with the case. A search cannot see that, so the reviewer judges it.
 
 `python3 -B tools/vectors/label_tests.py` checks the list. It reads text only and starts no program. It fails if:
 
-* a label of `labels.json` has neither such a call in a Solidity file under `test/` nor a place on the list, or has both
-* the list names a label that is not in `labels.json`, or names a label twice
+* a label of `labels.json` or a name has neither such a call in a Solidity file under `test/` nor a place on the list, or has both
+* the list names a label that is neither in `labels.json` nor one of the ten names, or names a label twice
+* a name stands under `never`
 * a label under `never` stands in the code of a Solidity file under `src/` as a number, such as `0x050f`, `0x050F` or `0x05_0f`, or as a `hex` string of its two bytes, such as `hex"050f"`, `hex'050F'` or `hex"05_0f"`. A longer number or `hex` string that holds the label is not found
 * an entry under `not yet` has no issue of the form `SIE-<number>`, or an entry under `never` has no reason
 * `vectorCases` stands in a Solidity file under `test/` in any other way than in a call with one label as a literal string, or in its own declaration

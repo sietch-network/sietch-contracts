@@ -137,3 +137,31 @@ contract VectorCasesTest is Test, VectorCases {
         vectorCases(label);
     }
 }
+
+/// @dev A contract of its own: one function more in the contract above changes the gas that
+/// .gas-snapshot holds for its tests.
+contract VectorCasesOfANameTest is Test, VectorCases {
+    // A name in place of a label number: a good case, and a refused one with its faulty bytes.
+    string internal constant MADE_UP_NAME = '{"counts":{"payExit":"2"},"cases":['
+        '{"id":"whole","label":"payExit","input":{"marker":"0x07"},"bytes":"0x0a0b0c"},'
+        '{"id":"short","label":"payExit","input":{"marker":"0x07","missingBytes":"1"},'
+        '"bytes":"0x0a0b","refused":"length"}' "]}";
+
+    function test_a_good_case_of_a_name_gives_its_bytes_alone() public view {
+        VectorCase memory good = casesOf(MADE_UP_NAME, "payExit")[0];
+
+        assertEq(good.id, "whole");
+        assertEq(good.hashed, hex"0a0b0c");
+        assertEq(good.result, "");
+        assertEq(good.refused, "");
+    }
+
+    function test_a_refused_case_of_a_name_gives_its_bytes_and_its_reason() public view {
+        VectorCase memory refused = casesOf(MADE_UP_NAME, "payExit")[1];
+
+        assertEq(refused.id, "short");
+        assertEq(refused.hashed, hex"0a0b");
+        assertEq(refused.result, "");
+        assertEq(refused.refused, "length");
+    }
+}

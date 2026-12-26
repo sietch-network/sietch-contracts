@@ -37,7 +37,17 @@
     "0x0602": "SIE-260",
     "0x0702": "SIE-256",
     "0x0912": "SIE-311",
-    "0xff01": "SIE-311"
+    "0xff01": "SIE-311",
+    "Deposited": "SIE-416",
+    "RootRejected": "SIE-264",
+    "RootVoided": "SIE-260",
+    "RootDelayed": "SIE-264",
+    "PayoutRefused": "SIE-259",
+    "ExitEntry": "SIE-263",
+    "isSanctioned": "SIE-416",
+    "refundDeposit": "SIE-263",
+    "payExit": "SIE-351",
+    "collectDepositFee": "SIE-416"
   },
   "never": {
     "0x0102": "A contract is given only the hash of a spend secret, inside a note: no call of ADR-101 section 10 takes the secret.",

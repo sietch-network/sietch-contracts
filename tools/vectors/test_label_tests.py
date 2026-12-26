@@ -16,6 +16,20 @@ ROOT = CHECK.parents[2]
 LIST = "test/untested-labels.json"
 LABELS = "vectors/labels.json"
 NO_LITERAL = "vectorCases is not called with one label as a literal string"
+# The ten names of vectors/README.md, typed here and not imported from check.py, so that a
+# name that is missing from the check is seen.
+NAMES = (
+    "Deposited",
+    "RootRejected",
+    "RootVoided",
+    "RootDelayed",
+    "PayoutRefused",
+    "ExitEntry",
+    "isSanctioned",
+    "refundDeposit",
+    "payExit",
+    "collectDepositFee",
+)
 
 
 def solidity(*lines: str) -> str:
@@ -24,8 +38,14 @@ def solidity(*lines: str) -> str:
     return "\n".join([*head, *lines, ""])
 
 
+def reading(*names: str) -> str:
+    """A made-up Solidity file that reads the cases of each of `names`."""
+    return solidity(*(f'cases = vectorCases("{name}");' for name in names))
+
+
 class Made(unittest.TestCase):
-    """A made-up tree: 0x0101 has a test, 0x0108 is under "not yet", 0x050f under "never"."""
+    """A made-up tree: 0x0101 and the ten names have a test, 0x0108 is under "not yet",
+    0x050f under "never"."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -37,7 +57,10 @@ class Made(unittest.TestCase):
             "never": {"0x050f": "No contract knows this label."},
         }
         # Path to text or bytes. It may replace the two JSON files, and None leaves one out.
-        self.files = {"test/Note.t.sol": solidity('cases = vectorCases("0x0101");')}
+        self.files = {
+            "test/Note.t.sol": solidity('cases = vectorCases("0x0101");'),
+            "test/Names.t.sol": reading(*NAMES),
+        }
 
     def write(self):
         labels = [
@@ -319,6 +342,66 @@ class Calls(Made):
             "cases = myvectorCases(label);", "cases = vectorCasesOf(label);"
         )
         self.assert_only(self.UNTESTED)
+
+
+class TheTenNames(Made):
+    def without_a_call_of(self, name: str):
+        self.files["test/Names.t.sol"] = reading(*(other for other in NAMES if other != name))
+
+    def test_each_neither_tested_nor_on_the_list(self):
+        del self.files["test/Names.t.sol"]
+        self.assertCountEqual(
+            self.found(),
+            [f"label {name} has no test and does not stand on the list" for name in NAMES],
+        )
+
+    def test_one_neither_tested_nor_on_the_list(self):
+        self.without_a_call_of("Deposited")
+        self.assert_only("label Deposited has no test and does not stand on the list")
+
+    def test_one_tested_and_under_not_yet(self):
+        self.listed["not yet"]["Deposited"] = "SIE-416"
+        self.assert_only("label Deposited has a test and stands on the list")
+
+    def test_all_tested_and_none_on_the_list(self):
+        self.assertEqual(self.found(), [])
+
+    def test_one_under_not_yet_and_not_tested(self):
+        self.without_a_call_of("payExit")
+        self.listed["not yet"]["payExit"] = "SIE-351"
+        self.assertEqual(self.found(), [])
+
+    def test_a_literal_that_is_close_to_a_name(self):
+        self.without_a_call_of("RootRejected")
+        for literal in ("rootRejected", "rootrejected", "RootRejected "):
+            with self.subTest(literal=literal):
+                self.files["test/Close.t.sol"] = reading(literal)
+                self.assertEqual(
+                    self.found(),
+                    [
+                        f'test/Close.t.sol:3: vectorCases is called with "{literal}", '
+                        "which is not in vectors/labels.json",
+                        "label RootRejected has no test and does not stand on the list",
+                    ],
+                )
+
+    def test_the_command_for_mainnet_with_a_name_under_not_yet(self):
+        self.without_a_call_of("ExitEntry")
+        self.listed["not yet"]["ExitEntry"] = "SIE-263"
+        self.assertEqual(
+            self.found(mainnet=True),
+            [
+                'label 0x0108 is still under "not yet", for SIE-260',
+                'label ExitEntry is still under "not yet", for SIE-263',
+            ],
+        )
+
+    def test_a_name_under_never(self):
+        self.without_a_call_of("isSanctioned")
+        self.listed["never"]["isSanctioned"] = "No contract knows this name."
+        self.assert_only(
+            'label isSanctioned is under "never", but a contract reads or writes every name'
+        )
 
 
 class TheHelpersOwnTests(Made):

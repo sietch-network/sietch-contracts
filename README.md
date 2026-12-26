@@ -77,9 +77,12 @@ git submodule update --init --recursive
 
 The file holds the numbers of Foundry v1.10.0, the version in `.github/workflows/check.yml`. With another version, `make build`, `make check` and `make gas` can write numbers that turn the check red.
 
-`tools/gas-snapshot.py` writes the file, and `python3 tools/gas-snapshot.py --check` compares with it. It calls `forge snapshot` without the tests named `test_the_abi_...` or `test_the_storage_layout_...`. Those read a build file under `out/` into memory, and its length depends on the file numbers solc gives the sources, so their gas can change when a source file is added elsewhere. `forge test` still runs them in full.
+`tools/gas-snapshot.py` writes the file, and `python3 tools/gas-snapshot.py --check` compares with it. It calls `forge snapshot` without the tests named `test_the_abi_...`, `test_the_storage_layout_...` or `testFuzz_...`. `forge test` still runs all of them in full.
 
-A new test that reads a file under `out/` reads it in its own body, is `public` or `external`, and has a name that starts with one of those two prefixes. Before it calls forge, the program refuses a path into `out/` anywhere else under `test/`, and such a name on a test that reads nothing there.
+- The `test_the_abi_` and `test_the_storage_layout_` tests read a build file under `out/` into memory. Its length depends on the file numbers solc gives the sources, so their gas can change when a source file is added elsewhere.
+- The gas of a `testFuzz_` test depends on the inputs Forge draws. Those change with other test files and with the number of processor threads, so two machines can't compare it.
+
+A new test that reads a file under `out/` reads it in its own body, is `public` or `external`, and has a name that starts with one of the first two prefixes. A `public` or `external` test with a parameter has a name that starts with `testFuzz_`, and one without a parameter does not. Before it calls forge, the program refuses a path into `out/` anywhere else under `test/`, such a name on a test that reads nothing there, and a test name that breaks the rule about parameters.
 
 ## ABI files
 

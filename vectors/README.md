@@ -7,7 +7,6 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
-| `inputs-round-2b.json` | Inputs of the cases of round 2b, which wait until both programs know their labels. No test of a program reads it yet |
 | `inputs-events-calls.json` | Inputs of the cases of six events, the sanctions question and three calls, which wait until both programs know them. No test of a program reads it yet |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
@@ -321,7 +320,7 @@ The last four are for the map of a path by key, so only for trees by key. Each s
 
 A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. Until both know it, it waits in a waiting file, in the same form and with the same fields. `check.py` checks the cases of all the files together: an `id` is used once in all of them, `madeFrom` may name a case of another file, and the cases of all of them cover the labels. `compare.py` runs no program on a waiting file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and the waiting file goes.
 
-The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so only cases that both programs can already work out may wait there. Cases with a label that a program does not know yet need a waiting file of their own, which no test of a program reads yet and whose name `check.py` knows. `inputs-round-2b.json` is that file for round 2b: the actions `0x0508`, the labels `0x050b` to `0x050e` and `0xff01` to `0xff03`, and three more cases of `0x0303` and `0x0602`. The change that teaches a program these labels also makes the tests of that program work out this file.
+The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so only cases that both programs can already work out may wait there. Cases with a label that a program does not know yet need a waiting file of their own, which no test of a program reads yet and whose name `check.py` knows.
 
 `inputs-events-calls.json` is that file for the ten names of "Events, the sanctions question and calls".
 

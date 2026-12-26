@@ -60,16 +60,18 @@ type Range = { min: bigint; max: bigint; reason: string };
 // A value that is not one text of the input: the fields of the input it is made of, and how they
 // are read. Every stop happens in `read`, and the function that comes back refuses or gives the bytes.
 type Made = { of: string[]; read: (fields: Fields, where: string) => () => Uint8Array };
-// `only` is the one value that a hex field may have. `most` is the largest number that the ADR
-// allows where it names no refusal: a larger one stops the program.
+// `only` holds the values that a hex field may have. `most` is the largest number that the ADR
+// allows where it names no refusal: a larger one stops the program. So does a value that has the
+// bytes of its field and of which `ruledOut` says that the ADR rules it out without a refusal.
 type Field = {
   name: string;
   bytes: number;
   hex?: true;
-  only?: { value: string; reason: string };
+  only?: { values: string[]; reason: string };
   range?: Range;
   known?: Range;
   most?: bigint;
+  ruledOut?: (value: bigint) => boolean;
   made?: Made;
 };
 
@@ -90,9 +92,14 @@ const node = [hex("child0"), hex("child1"), hex("child2"), hex("child3")];
 const noteVersion = code("version", 1, 1n, 1n, "version");
 
 // Section 0 point 7: the interface version is 0x0100. A draft had another one.
-const interfaceVersion: Field = { ...hex("interfaceVersion", 2), only: { value: "0x0100", reason: "version" } };
+const interfaceVersion: Field = { ...hex("interfaceVersion", 2), only: { values: ["0x0100"], reason: "version" } };
 const chainId = number("chainId", 32);
 const generation = number("generation", 2);
+// Section 9: a pay address and a token are never zero, and the first message and update have number 1.
+const neverZero = (field: Field): Field => ({ ...field, ruledOut: (value) => value === 0n });
+// Section 9: the start of a day in UTC, which 86,400 divides.
+const day = (name: string): Field => ({ ...number(name, 8), ruledOut: (value) => value % 86400n !== 0n });
+const linkKey = hex("linkKey", 2592);
 
 // Section 5: a tag and a line differ in their first hash alone.
 const lineOrTag = (firstHash: string): Field[] => [
@@ -162,9 +169,119 @@ const noteOfDeposit: Made = {
   },
 };
 
-// Typed from sections 2 to 7, 9 and 12 of the interface ADR: the fields after the label, in the
-// order they are packed, each with its bytes. Numbers are big-endian. The markers of 0x0107 are
-// put in order in reader. The bytes of the lines in 0x0303 are those of one line.
+// Section 9: the node name is Keccak-256 of label 0x0806 and the link key.
+const nodeName: Made = {
+  of: ["linkKey"],
+  read: (fields, where) => {
+    const read = part(linkKey, fields.linkKey, where);
+    return () => keccak256(concat([labelBytes("0x0806"), read()]));
+  },
+};
+
+// Section 9: the addresses of a list, 20 bytes each and rising, so that none stands twice.
+const addresses = (name: string): Made => ({
+  of: [name],
+  read: (fields) => {
+    const list = listOf(fields[name], name).map((entry) => partsOf([hex("address", 20)], entry, name).read);
+    return () => {
+      const read = list.flatMap((entry) => entry());
+      if (read.some((address, i) => i > 0 && toNumber(read[i - 1]) >= toNumber(address))) throw new Refused("order");
+      return concat(read);
+    };
+  },
+});
+
+// Section 9: a list update counts its additions and its removals in 2 bytes each.
+const countOf = (name: string): Made => ({
+  of: [name],
+  read: (fields) => {
+    const count = listOf(fields[name], name).length;
+    if (count >= 2 ** 16) throw new Stop(`the number of ${name} does not fit 2 bytes`);
+    return () => bigEndian(BigInt(count), 2);
+  },
+});
+
+// Section 9: the network name is ASCII and has 1 to 255 bytes. Its length stands before it.
+function nameOf(fields: Fields, where: string): () => Uint8Array {
+  const name = hexOf(fields.networkName, "networkName", where);
+  if (name.some((byte) => byte > 0x7f)) throw new Stop(`networkName in ${where} is not ASCII`);
+  return () => {
+    if (name.length < 1 || name.length > 255) throw new Refused("length");
+    return name;
+  };
+}
+const networkName: Made = { of: ["networkName"], read: nameOf };
+const nameLength: Made = {
+  of: ["networkName"],
+  read: (fields, where) => {
+    const read = nameOf(fields, where);
+    return () => Uint8Array.of(read().length);
+  },
+};
+
+// Section 9 names the twelve codes that work at once. 0x000e can name only a vote with one of
+// the other codes, which wait and mark their number.
+const atOnce = [0x0001n, 0x0002n, 0x0003n, 0x0004n, 0x0006n, 0x0008n, 0x0009n, 0x000en, 0x0010n, 0x0011n, 0x0013n, 0x001an];
+const cancelledActionCode: Field = {
+  ...hex("cancelledActionCode", 2),
+  ruledOut: (code) => atOnce.includes(code) || !Object.hasOwn(actions, "0x" + code.toString(16).padStart(4, "0")),
+};
+
+// Typed from section 9 of the interface ADR, and from point 4 of ADR-113 for 0x001c: the own
+// values of an action, one row for each of the 27 codes. They follow the fields that all actions
+// share. 0x0018 is retired and has no row.
+export const actions: Record<string, Field[]> = {
+  "0x0001": [number("lengthInSeconds", 8)],
+  "0x0002": [],
+  "0x0003": [number("holdActionNumber", 8)],
+  "0x0004": [],
+  "0x0005": [],
+  "0x0006": [],
+  "0x0007": [],
+  "0x0008": [hex("rootHash")],
+  "0x0009": [number("currentRestartNumber", 8), number("currentQuickNumber", 8)],
+  "0x000a": [number("newGeneration", 2), hex("newRootContract", 20)],
+  "0x000b": [number("seat", 2), hex("oldKey"), hex("backupKey")],
+  "0x000c": [number("firstSeat", 2), hex("firstNewKey"), number("secondSeat", 2), hex("secondNewKey")],
+  "0x000d": [],
+  "0x000e": [cancelledActionCode, number("cancelledActionNumber", 8)],
+  "0x000f": [hex("newSetHash")],
+  "0x0010": [],
+  "0x0011": [],
+  "0x0012": [number("newFee", 2)],
+  "0x0013": [amountOf("weiPerCredit")],
+  "0x0014": [amountOf("validatorWeiADay"), amountOf("watcherWeiADay"), amountOf("archiveWeiADay"), amountOf("lineEWeiADay"), hex("paidSeatsMap", 4)],
+  "0x0015": [hex("address", 20)],
+  "0x0016": [neverZero(hex("token", 20)), number("tokenAmount", 32)],
+  "0x0017": [hex("address", 20)],
+  "0x0019": [{ name: "place", bytes: 1, most: 4n }, hex("newAddress", 20)],
+  "0x001a": [hex("address", 20), number("updateNumber", 8)],
+  "0x001b": [hex("newOracleContract", 20), hex("codeHash")],
+  "0x001c": [amountOf("newCap")],
+};
+
+// The README's extraBytes: bytes that follow the last value of an action. The length of an
+// action follows from its code, so one byte there makes it wrong.
+const extraBytes: Field = {
+  name: "extraBytes",
+  bytes: 0,
+  made: {
+    of: ["extraBytes"],
+    read: (fields, where) => {
+      const extra = hexOf(fields.extraBytes, "extraBytes", where);
+      return () => {
+        if (extra.length > 0) throw new Refused("length");
+        return extra;
+      };
+    },
+  },
+};
+
+// Typed from sections 2 to 7, 9 and 12 of the interface ADR, and from SIE-311 rule 16 for
+// 0xff01: the fields after the label, in the order they are packed, each with its bytes. Numbers
+// are big-endian. The markers of 0x0107 are put in order in reader. The bytes of the lines in
+// 0x0303 are those of one line, the bytes of a list of addresses those of one address, and the
+// bytes of the network name those of its shortest. 0x0508 has the fields that all actions share.
 export const layouts: Record<string, Field[]> = {
   "0x0101": [
     hex("keyRoot"),
@@ -258,7 +375,51 @@ export const layouts: Record<string, Field[]> = {
   ],
   "0x0506": [interfaceVersion, chainId, generation, number("restartNumber", 8), number("sietchBlockNumber", 8), hex("sietchBlockHash")],
   "0x0507": [interfaceVersion, chainId, hex("rootContract", 20), generation, hex("rootHash")],
+  "0x0508": [
+    interfaceVersion,
+    chainId,
+    hex("contract", 20),
+    generation,
+    { ...hex("actionCode", 2), only: { values: Object.keys(actions), reason: "unknown-code" } },
+    number("actionNumber", 8),
+    number("endDate", 8),
+  ],
   "0x0509": [interfaceVersion, chainId, hex("contract", 20), generation, number("actionNumber", 8)],
+  "0x050b": [
+    interfaceVersion,
+    chainId,
+    hex("rootContract", 20),
+    generation,
+    hex("newSetHash"),
+    { name: "seat", bytes: 2, most: 19n },
+    { name: "nodeName", bytes: 32, made: nodeName },
+    hex("votingKeyMlDsa", 2592),
+    hex("votingKeySlhDsa", 64),
+    linkKey,
+  ],
+  "0x050c": [
+    interfaceVersion,
+    chainId,
+    hex("feePot", 20),
+    generation,
+    hex("slhDsaKey"),
+    neverZero(hex("payAddress", 20)),
+    neverZero(number("messageNumber", 8)),
+  ],
+  "0x050d": [{ name: "addresses", bytes: 20, made: addresses("addresses") }],
+  "0x050e": [
+    interfaceVersion,
+    chainId,
+    hex("listContract", 20),
+    neverZero(number("updateNumber", 8)),
+    day("fileDate"),
+    day("dayMade"),
+    hex("stateHashBefore"),
+    { name: "numberOfAdditions", bytes: 2, made: countOf("additions") },
+    { name: "numberOfRemovals", bytes: 2, made: countOf("removals") },
+    { name: "additions", bytes: 20, made: addresses("additions") },
+    { name: "removals", bytes: 20, made: addresses("removals") },
+  ],
   "0x0601": [
     generation,
     depositNumber,
@@ -292,33 +453,49 @@ export const layouts: Record<string, Field[]> = {
     number("sealTime", 8),
     number("revealBlock", 8),
     number("revealTime", 8),
-    number("gasDeposit", 12),
+    amountOf("gasDeposit"),
     hex("rootHash"),
   ],
   "0x0901": [hex("seed"), number("generation", 2), number("addressNumber", 8), number("keyIndex", 2)],
   "0x0902": [hex("seed"), number("generation", 2), number("addressNumber", 8)],
   "0x0903": [hex("payerSecret")],
+  "0xff01": [interfaceVersion, chainId, number("seat", 2), code("keyType", 1, 1n, 2n), hex("publicKey"), number("date", 8)],
+  "0xff02": [interfaceVersion, code("kind", 1, 1n, 5n), hex("randomNumber"), hex("nameAndKeysHash")],
+  "0xff03": [
+    { name: "nameLength", bytes: 1, made: nameLength },
+    { name: "networkName", bytes: 1, made: networkName },
+    hex("bridgeKey", 40),
+    hex("backupBridgeKey"),
+    hex("votingKeyMlDsa", 2592),
+    hex("votingKeySlhDsa", 64),
+    linkKey,
+    hex("ethereumAccount", 20),
+  ],
 };
 
 // A number with a range is refused outside it, however large it is. Any other number that does
 // not fit its field stops the program: it is never wrapped and never cut. A code or a version
 // that fits its field and does not exist is refused.
 function part(field: Field, value: unknown, where: string): () => Uint8Array {
+  const { only, range, most, ruledOut } = field;
+  const stopIfRuledOut = (given: bigint): void => {
+    if (ruledOut?.(given)) throw new Stop(`${field.name} in ${where} is a value that the ADR rules out`);
+  };
   if (field.hex) {
     const bytes = hexOf(value, field.name, where);
-    const { only } = field;
+    if (bytes.length === field.bytes) stopIfRuledOut(toNumber(bytes));
     return () => {
       if (bytes.length !== field.bytes) throw new Refused("length");
-      if (only !== undefined && toHex(bytes) !== only.value) throw new Refused(only.reason);
+      if (only !== undefined && !only.values.includes(toHex(bytes))) throw new Refused(only.reason);
       return bytes;
     };
   }
-  const { range, most } = field;
   const given = numberOf(value, field.name, where);
   if (range === undefined && given >= 2n ** BigInt(8 * field.bytes)) {
     throw new Stop(`${field.name} in ${where} does not fit ${field.bytes} bytes`);
   }
   if (most !== undefined && given > most) throw new Stop(`${field.name} in ${where} is above ${most}`);
+  stopIfRuledOut(given);
   const limit = range ?? field.known;
   return () => {
     if (limit !== undefined && (given < limit.min || given > limit.max)) throw new Refused(limit.reason);
@@ -347,10 +524,34 @@ function lineRules(fields: Fields): void {
   }
 }
 
+// The fields of an action are those that all actions share, then the row of its code, then
+// extraBytes where the input has it. A code without a row, also one of another length, has the
+// shared fields alone, and the field of the code refuses it.
+function fieldsFor(label: string, input: unknown, where: string): Field[] {
+  if (label !== "0x0508") return layouts[label];
+  const fields = objectOf(input, where);
+  const code = fields.actionCode;
+  const own = typeof code === "string" && Object.hasOwn(actions, code) ? actions[code] : [];
+  return [...layouts[label], ...own, ...(Object.hasOwn(fields, "extraBytes") ? [extraBytes] : [])];
+}
+
+const zeroAddress = "0x" + "00".repeat(20);
+const zeroHash = "0x" + "00".repeat(32);
+
+// Section 9: action 0x001b with zero for both values takes the oracle away, and only one zero is
+// refused. The README has no reason for it, so it stops the program. Each of the two has the
+// bytes of its field here: with other bytes the length is wrong.
+function oneZero({ actionCode, newOracleContract, codeHash }: Fields): boolean {
+  if (actionCode !== "0x001b") return false;
+  const whole = (newOracleContract as string).length === zeroAddress.length && (codeHash as string).length === zeroHash.length;
+  return whole && (newOracleContract === zeroAddress) !== (codeHash === zeroHash);
+}
+
 // Reads the fields of a label. Every stop happens here, before any refusal. The function that
 // comes back refuses, or gives the bytes that are hashed, label included.
 export function reader(label: string, input: unknown, where: string): () => Uint8Array {
-  const parts = partsOf(layouts[label], input, where);
+  const parts = partsOf(fieldsFor(label, input, where), input, where);
+  if (label === "0x0508" && oneZero(parts.fields)) throw new Stop(`only one of newOracleContract and codeHash in ${where} is zero`);
   return () => {
     const read = parts.read();
     if (label === "0x0107") {

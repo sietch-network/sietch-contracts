@@ -8,9 +8,10 @@ export type Worked = { bytes?: string; result: string; keyIndex?: string; signed
 // Bytes read from SHAKE256, typed from section 12 of the interface ADR.
 const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
 
-// The messages that are signed, typed from sections 3, 4 and 9 of the interface ADR. Both schemes
-// sign 40 bytes: ASCII SIETCH, the label of the message and the Keccak-256 of the full message.
-const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509"];
+// The messages that are signed, typed from sections 3, 4 and 9 of the interface ADR, and from the
+// README for 0xff01. Both schemes sign 40 bytes: ASCII SIETCH, the label of the message and the
+// Keccak-256 of the full message. Nobody signs a first list 0x050d or the name and keys 0xff03.
+const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508", "0x0509", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02"];
 const signedBytes = (label: string, hash: Uint8Array): Uint8Array => concat([Buffer.from("SIETCH", "ascii"), labelBytes(label), hash]);
 
 // Works out one case from its label and input alone. A refusal is a result. A case that cannot

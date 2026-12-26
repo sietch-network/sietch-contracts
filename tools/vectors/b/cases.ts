@@ -1,9 +1,10 @@
 import { keccak256, shake256 } from "./hashes.ts";
 import { labels } from "./labels.ts";
 import { concat, labelBytes, layouts, reader, Refused, Stop, toHex, toNumber } from "./layouts.ts";
+import { names, workOutName, type WorkedName } from "./names.ts";
 import { isZero, treeReader, trees, zero } from "./trees.ts";
 
-export type Worked = { bytes?: string; result: string; keyIndex?: string; signed?: string; path?: string } | { refused: string };
+export type Worked = { bytes?: string; result: string; keyIndex?: string; signed?: string; path?: string } | { refused: string } | WorkedName;
 
 // Bytes read from SHAKE256, typed from section 12 of the interface ADR.
 const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
@@ -15,8 +16,10 @@ const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507"
 const signedBytes = (label: string, hash: Uint8Array): Uint8Array => concat([Buffer.from("SIETCH", "ascii"), labelBytes(label), hash]);
 
 // Works out one case from its label and input alone. A refusal is a result. A case that cannot
-// be worked out throws a Stop.
+// be worked out throws a Stop. An event, the sanctions question and a call have their name in
+// place of a label number.
 export function workOut(label: unknown, input: unknown): Worked {
+  if (typeof label === "string" && Object.hasOwn(names, label)) return workOutName(label, input);
   const known = labels.find((own) => own.number === label);
   if (known === undefined) throw new Stop(`unknown label ${String(label)}`);
   const { number, hash } = known;

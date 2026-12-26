@@ -1,0 +1,1769 @@
+{
+  "interfaceVersion": "0x0100",
+  "cases": [
+    {
+      "id": "root-landed-normal",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600"
+      }
+    },
+    {
+      "id": "root-landed-repeat",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "chainId": "31337",
+        "dataHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "dataLength": "0",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "3",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "0",
+        "parentRootHash": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+        "requestAnswersRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "restartNumber": "3",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "8",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "time": "1798300000"
+      }
+    },
+    {
+      "id": "root-confirmed-one-seat",
+      "label": "RootConfirmed",
+      "input": {
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x04"
+      }
+    },
+    {
+      "id": "root-confirmed-five-seats",
+      "label": "RootConfirmed",
+      "input": {
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x1f"
+      }
+    },
+    {
+      "id": "backup-switched",
+      "label": "BackupSwitched",
+      "input": {
+        "restartNumber": "72623859790382856"
+      }
+    },
+    {
+      "id": "vote-passed-hold",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0002",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x04",
+        "watcherSeats": "0x11",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798100000",
+        "lapsesAt": "0",
+        "endsAt": "1798143200"
+      }
+    },
+    {
+      "id": "vote-passed-longer-hold",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200"
+      }
+    },
+    {
+      "id": "vote-passed-at-once",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0008",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "rootHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798120000",
+        "lapsesAt": "0",
+        "endsAt": "0"
+      }
+    },
+    {
+      "id": "vote-passed-notice",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0015",
+        "actionNumber": "1234567890123456789",
+        "address": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "chainId": "31337",
+        "contract": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1800692000",
+        "lapsesAt": "1800951200",
+        "endsAt": "0"
+      }
+    },
+    {
+      "id": "vote-passed-validators",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x001b",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "codeHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "contract": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "newOracleContract": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x000e07ff",
+        "takesEffectAt": "1798964000",
+        "lapsesAt": "1799223200",
+        "endsAt": "0"
+      }
+    },
+    {
+      "id": "vote-passed-watchers",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x000c",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "firstNewKey": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "firstSeat": "1",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "secondNewKey": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "secondSeat": "3",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1799309600",
+        "lapsesAt": "1799568800",
+        "endsAt": "0"
+      }
+    },
+    {
+      "id": "root-landed-normal-one-byte-short",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "missingBytes": "1"
+      },
+      "refused": "length",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-one-byte-long",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "extraBytes": "0xff"
+      },
+      "refused": "length",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-confirmed-one-seat-one-byte-short",
+      "label": "RootConfirmed",
+      "input": {
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x04",
+        "missingBytes": "1"
+      },
+      "refused": "length",
+      "madeFrom": "root-confirmed-one-seat"
+    },
+    {
+      "id": "root-confirmed-one-seat-one-byte-long",
+      "label": "RootConfirmed",
+      "input": {
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x04",
+        "extraBytes": "0xff"
+      },
+      "refused": "length",
+      "madeFrom": "root-confirmed-one-seat"
+    },
+    {
+      "id": "backup-switched-one-byte-short",
+      "label": "BackupSwitched",
+      "input": {
+        "restartNumber": "72623859790382856",
+        "missingBytes": "1"
+      },
+      "refused": "length",
+      "madeFrom": "backup-switched"
+    },
+    {
+      "id": "backup-switched-one-byte-long",
+      "label": "BackupSwitched",
+      "input": {
+        "restartNumber": "72623859790382856",
+        "extraBytes": "0xff"
+      },
+      "refused": "length",
+      "madeFrom": "backup-switched"
+    },
+    {
+      "id": "vote-passed-longer-hold-one-byte-short",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "missingBytes": "1"
+      },
+      "refused": "length",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-one-byte-long",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "extraBytes": "0xff"
+      },
+      "refused": "length",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "root-landed-normal-byte-0-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "0",
+          "value": "0x01"
+        }
+      },
+      "refused": "root-hash",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-31-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "31",
+          "value": "0x01"
+        }
+      },
+      "refused": "root-hash",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-691-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "691",
+          "value": "0x01"
+        }
+      },
+      "refused": "root-hash",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-32-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-64-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "64",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-87-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "87",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-96-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "96",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-125-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "125",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-692-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "692",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-703-is-0x01",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "703",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-63-is-0x61",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "63",
+          "value": "0x61"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-126-is-0x03",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "126",
+          "value": "0x03"
+        }
+      },
+      "refused": "length",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-landed-normal-byte-127-is-0x35",
+      "label": "RootLanded",
+      "input": {
+        "blobChain": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "chainId": "31337",
+        "dataHash": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "dataLength": "253952",
+        "depositTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "ethereumBlockHash": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "generation": "32768",
+        "highestDepositCovered": "9001",
+        "interfaceVersion": "0x0100",
+        "kind": "1",
+        "lastNormalRequestAnswered": "420",
+        "lastReopenedPlaceAnswered": "11",
+        "lastSietchBlockHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "lastSietchBlockNumber": "86400",
+        "nextSetHash": "0x68696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384858687",
+        "noteTreeRoot": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "notesInTree": "1000000",
+        "numberOfLines": "37",
+        "parentRootHash": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "requestAnswersRoot": "0x38393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051525354555657",
+        "restartNumber": "2",
+        "rootContract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "rootHeight": "7",
+        "signingSetHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "spendLabelTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "withdrawalLinesRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "time": "1798003600",
+        "changedByte": {
+          "offset": "127",
+          "value": "0x35"
+        }
+      },
+      "refused": "length",
+      "madeFrom": "root-landed-normal"
+    },
+    {
+      "id": "root-confirmed-one-seat-byte-32-is-0x01",
+      "label": "RootConfirmed",
+      "input": {
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x04",
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-confirmed-one-seat"
+    },
+    {
+      "id": "root-confirmed-one-seat-byte-62-is-0x01",
+      "label": "RootConfirmed",
+      "input": {
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x04",
+        "changedByte": {
+          "offset": "62",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "root-confirmed-one-seat"
+    },
+    {
+      "id": "backup-switched-byte-0-is-0x01",
+      "label": "BackupSwitched",
+      "input": {
+        "restartNumber": "72623859790382856",
+        "changedByte": {
+          "offset": "0",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "backup-switched"
+    },
+    {
+      "id": "backup-switched-byte-23-is-0x01",
+      "label": "BackupSwitched",
+      "input": {
+        "restartNumber": "72623859790382856",
+        "changedByte": {
+          "offset": "23",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "backup-switched"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-0-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "0",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-32-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-62-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "62",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-64-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "64",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-94-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "94",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-96-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "96",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-123-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "123",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-128-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "128",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-151-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "151",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-160-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "160",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-183-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "183",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-192-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "192",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-215-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "215",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-224-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "224",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-254-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "254",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-340-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "340",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-351-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "351",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-31-is-0xc0",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "31",
+          "value": "0xc0"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-124-is-0x80",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "124",
+          "value": "0x80"
+        }
+      },
+      "refused": "seats",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-125-is-0x10",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "125",
+          "value": "0x10"
+        }
+      },
+      "refused": "seats",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-255-is-0x4c",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "255",
+          "value": "0x4c"
+        }
+      },
+      "refused": "length",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-255-is-0x3b",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "255",
+          "value": "0x3b"
+        }
+      },
+      "refused": "length",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-256-is-0x06",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "256",
+          "value": "0x06"
+        }
+      },
+      "refused": "unknown-code",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-257-is-0x07",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "257",
+          "value": "0x07"
+        }
+      },
+      "refused": "unknown-code",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-258-is-0x02",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "258",
+          "value": "0x02"
+        }
+      },
+      "refused": "version",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-259-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "259",
+          "value": "0x01"
+        }
+      },
+      "refused": "version",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-314-is-0x01",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "314",
+          "value": "0x01"
+        }
+      },
+      "refused": "unknown-code",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-315-is-0x18",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "315",
+          "value": "0x18"
+        }
+      },
+      "refused": "unknown-code",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-315-is-0x02",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "315",
+          "value": "0x02"
+        }
+      },
+      "refused": "length",
+      "madeFrom": "vote-passed-longer-hold"
+    },
+    {
+      "id": "vote-passed-longer-hold-byte-315-is-0x08",
+      "label": "VotePassed",
+      "input": {
+        "actionCode": "0x0003",
+        "actionNumber": "1234567890123456789",
+        "chainId": "31337",
+        "contract": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "endDate": "1800000000",
+        "generation": "32768",
+        "holdActionNumber": "18446744073709551614",
+        "interfaceVersion": "0x0100",
+        "ownerSeats": "0x4d",
+        "watcherSeats": "0x00",
+        "validatorSeats": "0x00000000",
+        "takesEffectAt": "1798110000",
+        "lapsesAt": "0",
+        "endsAt": "1798359200",
+        "changedByte": {
+          "offset": "315",
+          "value": "0x08"
+        }
+      },
+      "refused": "length",
+      "madeFrom": "vote-passed-longer-hold"
+    }
+  ]
+}

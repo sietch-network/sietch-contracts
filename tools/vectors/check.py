@@ -23,6 +23,7 @@ WAITING_INPUTS = (
     "inputs-events-calls.json",
     "inputs-strict-events.json",
     "inputs-reserves.json",
+    "inputs-root-vote-events.json",
 )
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
@@ -75,6 +76,10 @@ NAMES = (
     "refundDeposit",
     "payExit",
     "collectDepositFee",
+    "RootLanded",
+    "RootConfirmed",
+    "VotePassed",
+    "BackupSwitched",
 )
 DEPOSITED = "Deposited"
 # One layout for all routes, and each route has a good case. The codes are typed from the
@@ -89,6 +94,19 @@ ENTRY_KINDS = ("2", "3", "4", "5", "6")
 # `kind` of the record 0x0602.
 KIND_WITH_TWO_RECORDS = "5"
 RECORD_KINDS = {"2": "claim", "1": "request"}
+
+# The data of VotePassed holds the action 0x0508, so a good case has an action code of the
+# list. It is one layout for all codes: its equal values are asked over the fields that
+# every action has and its own, and an action's own values are asked for each code under
+# 0x0508. The list is typed, because what the good cases share gets smaller without a
+# word when a case lacks a field.
+VOTE_PASSED = "VotePassed"
+VOTE_PASSED_FIELDS = frozenset(
+    """
+    interfaceVersion chainId contract generation actionCode actionNumber endDate
+    ownerSeats watcherSeats validatorSeats takesEffectAt lapsesAt endsAt
+    """.split()
+)
 
 # The three messages of a SIETCH reserve (ADR-113 point 3), each with the fields of a good
 # case: those of the common head, then its own. A message also names the one before it, in
@@ -120,19 +138,21 @@ REASONS = frozenset(
     """
     length leftover unknown-code version position deposit-number share-zero amount
     fee-above-share digits order message-not-zero signature path line-count seats padding
-    previous-hash seat-keys
+    previous-hash seat-keys root-hash
     """.split()
 )
 # The reasons that only some labels have, each with those labels and their words in a message.
 REASON_LABELS = {
     "previous-hash": (RESERVE_FIELDS.keys(), RESERVE_LABELS),
     "seat-keys": ({"0x0503"}, "label 0x0503"),
+    "root-hash": ({"RootLanded"}, "RootLanded"),
 }
 # The fields that name the fault of a refused case of a name. Such a case has exactly one
 # of them. changedByte has its reasons in CHANGED_BYTE_REASONS, and each other field has
 # the reason length.
 FAULT_FIELDS = ("extraBytes", "missingBytes", "recordLength", "changedByte")
-# ADR-117 point 2: what a changed byte can be refused as, for each event and the question.
+# ADR-117 point 2 and ADR-118 point 3: what a changed byte can be refused as, for each
+# event and the question.
 # The three calls are not here, because their input has no fixed byte of its own.
 CHANGED_BYTE_REASONS = {
     "Deposited": ("padding", "unknown-code", "version"),
@@ -142,6 +162,10 @@ CHANGED_BYTE_REASONS = {
     "PayoutRefused": ("padding", "unknown-code"),
     "ExitEntry": ("padding", "unknown-code"),
     "isSanctioned": ("padding", "unknown-code"),
+    "RootLanded": ("padding", "length", "root-hash"),
+    "RootConfirmed": ("padding",),
+    "VotePassed": ("padding", "length", "seats", "unknown-code", "version"),
+    "BackupSwitched": ("padding",),
 }
 # extraBytes is older than the names and also stands in cases of the label 0x0508.
 ONLY_IN_A_NAME = frozenset(FAULT_FIELDS) - {"extraBytes"}
@@ -160,8 +184,8 @@ HEX_FIELDS = frozenset(
     payAddress payHash payerSecret previousMessageHash publicKey randomNumber randomness
     receiver requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
     sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
-    spendSecretHash stateHashBefore taggingBlockHash token value votingKeyMlDsa
-    votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
+    spendSecretHash stateHashBefore taggingBlockHash token validatorSeats value
+    votingKeyMlDsa votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
     """.split()
 )
 NUMBER_FIELDS = frozenset(
@@ -169,17 +193,17 @@ NUMBER_FIELDS = frozenset(
     actionNumber addressNumber age alreadyTaken amount amountCredited amountReceived
     answer archiveWeiADay asset batchNumber cancelledActionNumber chainId
     currentQuickNumber currentRestartNumber dataLength date dayMade deadline
-    depositNumber endDate endTime entryKind ethereumBlockNumber ethereumBlockTime feeCharged
-    feeCredits fileDate filedAt firstSeat gasDeposit generation highestDepositCovered
+    depositNumber endDate endsAt endTime entryKind ethereumBlockNumber ethereumBlockTime
+    feeCharged feeCredits fileDate filedAt firstSeat gasDeposit generation highestDepositCovered
     highestFeeAccepted holdActionNumber index keyIndex keyType kind landingPart
-    lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
+    lapsesAt lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
     lengthInSeconds level lineEWeiADay lineIndex messageNumber missingBytes newCap
     newFee newGeneration notesInTree numberOfKeys numberOfLines outputIndex payoutTip place
     position queue quickFee recordLength recordNumber reference requestNumber reserve
     restartNumber revealBlock revealTime rootHeight route sealTime seat secondSeat
-    sequenceNumber share sibling sietchBlockNumber taggingBlockNumber tokenAmount
-    unitsPerCredit updateNumber validatorWeiADay vault version watcherWeiADay weiPerCredit
-    withdrawalAge
+    sequenceNumber share sibling sietchBlockNumber taggingBlockNumber takesEffectAt
+    time tokenAmount unitsPerCredit updateNumber validatorWeiADay vault version
+    watcherWeiADay weiPerCredit withdrawalAge
     """.split()
 )
 # The fields that change a path by key, each with the one key that it holds.
@@ -467,10 +491,10 @@ def check_case(case: dict, lengths: dict, file: str):
         raise Refused(f"field numberOfKeys is only for a refused case of label {NEW_KEYS}")
     check_key_path_fields(case)
     code = case["input"].get("actionCode")
-    if label == ACTION and "refused" not in case and code not in ACTION_CODES:
-        raise Refused(
-            f"a good case of label {ACTION} has an action code of the list, not {code!r}"
-        )
+    coded = label in (ACTION, VOTE_PASSED)
+    if coded and "refused" not in case and code not in ACTION_CODES:
+        words = f"label {ACTION}" if label == ACTION else label
+        raise Refused(f"a good case of {words} has an action code of the list, not {code!r}")
     kind = case["input"].get("entryKind")
     if label == PAY_EXIT and "refused" not in case and kind not in ENTRY_KINDS:
         raise Refused(
@@ -680,7 +704,10 @@ def equal_value_problems(cases: list, lengths: dict) -> list[str]:
         # message before: a good case that gives that message does not show where it stands.
         asked = {*RESERVE_FIELDS[label], HASH_BEFORE[0]} if label in RESERVE_FIELDS else set()
         for kind, known in (("number", NUMBER_FIELDS), ("hex", HEX_FIELDS | {KEY_LIST})):
-            names = set().union(known & asked, *(known & fields.keys() for fields in good))
+            if label == VOTE_PASSED:
+                names = known & VOTE_PASSED_FIELDS
+            else:
+                names = set().union(known & asked, *(known & fields.keys() for fields in good))
             if len(names) < 2:
                 continue
             if not any(

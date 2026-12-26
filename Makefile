@@ -18,7 +18,7 @@ help:
 	@echo "                Fail unmarked raw bridge.withdraw calls outside the harness"
 	@echo "  abi           Export abi/*.abi.json from Foundry artifacts"
 	@echo "  signatures    Generate signatures/<selector> files for Otterscan"
-	@echo "  gas           forge snapshot (.gas-snapshot)"
+	@echo "  gas           tools/gas-snapshot.py (.gas-snapshot)"
 	@echo "  sync-abi      Copy abi/*.abi.json to sietch-core/bindings/abi/"
 	@echo "  sync-k8s      Regenerate sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml"
 	@echo "  rust-check    cargo check -p sietch-bindings + workspace check in sietch-core"
@@ -73,7 +73,7 @@ signatures:
 	@tools/sietch-abi export-signatures
 
 gas:
-	@forge snapshot
+	@python3 tools/gas-snapshot.py
 
 sync-abi:
 	@mkdir -p $(BINDINGS_ABI)

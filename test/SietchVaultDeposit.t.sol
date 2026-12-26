@@ -1124,9 +1124,11 @@ contract SietchVaultDepositTest is Test {
 
     // ---- The note against the shared vectors
 
-    // The shared vector file has nine cases with label 0x0101. Three are refused and
-    // cannot be given to the library at all: an amount of 2^96 does not fit its 12-byte
-    // type, and a key root of 31 or of 33 bytes does not fit its 32-byte type.
+    // The shared vector file has eleven cases with label 0x0101, five of them refused.
+    // Three cannot be given to the library: an amount of 2^96 does not fit its 12-byte
+    // type, and a key root of 31 or of 33 bytes does not fit its 32-byte type. Versions
+    // 0 and 2 fit its uint8: it writes the version it is given, and the vault only ever
+    // gives DepositRecord.NOTE_VERSION.
     function test_the_note_bytes_and_hash_equal_the_six_accepted_cases_of_the_shared_vectors()
         public
         view
@@ -1160,7 +1162,7 @@ contract SietchVaultDepositTest is Test {
             assertEq(keccak256(note), vm.parseJsonBytes32(file, string.concat(path, ".result")), id);
         }
         assertEq(acceptedCases, 6);
-        assertEq(refusedCases, 3);
+        assertEq(refusedCases, 5);
     }
 
     // ---- Helpers

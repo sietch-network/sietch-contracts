@@ -13,7 +13,7 @@ Shared test vectors for the interface version `0x0100`.
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json` and `inputs-events-calls.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json` and `inputs-reserves.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -46,16 +46,17 @@ An object with `interfaceVersion` and `cases`.
 | `label` | A `number` from `labels.json`, or one of the ten names under "Events, the sanctions question and calls" |
 | `input` | An object, see below |
 | `refused` | Only in a case that must be refused: the expected reason |
+| `failure` | In every refused case of `0x050f`, `0x0510` and `0x0511` and in no other case: `undecodable` or `invalid`, see "Messages of a SIETCH reserve" |
 | `madeFrom` | In every case with `refused` and in no other: the `id` of a good case with the same label |
 | `forbidden` | Only in a case that tests a chain ID other than 31337 or a generation below 32768: an object with `chainId` or `generation` and that one value |
 
-A program that works out the cases finds a refusal from `label` and `input`. It never reads `refused`, `madeFrom` or `id` to get there.
+A program that works out the cases finds a refusal from `label` and `input`. It never reads `refused`, `failure`, `madeFrom` or `id` to get there.
 
 A refused input differs from the input of its `madeFrom` case in a single field, which is changed or new. The exception is a tree in which the place of `pathOf` gets another number both in `leaves` and in `pathOf`. `leaves` changes in no other way.
 
 ### Refusal reasons
 
-`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`, `padding`
+`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`, `padding`, `previous-hash`, `seat-keys`
 
 ### Fields of an input
 
@@ -68,12 +69,12 @@ A case of a node label holds either one node or a tree:
 * One node has `child0`, `child1`, `child2` and `child3`.
 * A tree has `leaves` and the fields of the next section.
 
-A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls".
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls". A case of `0x0510` with `numberOfKeys` is made in a fourth way, see "Messages of a SIETCH reserve".
 
 ### Lines, seats and values that are not given
 
 * `lines` is a list of objects, each with the fields of a line `0x0302`. It stands in `0x0303` and `0x0502`. A case of `0x0502` gives no number of lines and no hash of them: the programs work both out.
-* `seats` in `0x0503` is a list of 20 objects, each with `leanSphincsKey` and `slhDsaKey`. An empty seat is all zeros.
+* `seats` in `0x0503` is a list of 20 objects, each with `leanSphincsKey` and `slhDsaKey`. An empty seat is all zeros. A set in which a seat has exactly one zero key is refused as a whole, with the reason `seat-keys` (ADR-114).
 * A case of `0x0601` gives no note hash: the programs work it out from the other fields, as the contract does.
 
 Sietch refuses a line with more than two significant digits or with a fee above the share (reasons `digits` and `fee-above-share`). A share of 0 (`share-zero`) is refused by the contracts too (ADR-101 section 5).
@@ -232,6 +233,45 @@ The own values of an action, by its code:
 
 `0x0002`, `0x0004` to `0x0007`, `0x000d`, `0x0010` and `0x0011` have no own value.
 
+### Messages of a SIETCH reserve
+
+`0x050f`, `0x0510` and `0x0511` are the three messages of a SIETCH reserve: a payment, new keys and the SIETCH fee rate. The words are those of ADR-113 point 3, which alone says how each value is laid out. A name that a table above has keeps its form.
+
+| Name | Labels | Words of the ADR |
+| --- | --- | --- |
+| `interfaceVersion` | `0x050f`, `0x0510`, `0x0511` | Interface version |
+| `networkHash` | `0x050f`, `0x0510`, `0x0511` | Network hash `0x0807` |
+| `generation` | `0x050f`, `0x0510`, `0x0511` | Generation |
+| `reserve` | `0x050f`, `0x0510`, `0x0511` | Reserve number, below 2^15. 0 is the treasury |
+| `sequenceNumber` | `0x050f`, `0x0510`, `0x0511` | Sequence number: 1 for the first message of this reserve, then always one more. 2^32 is refused |
+| `previousMessageHash` | `0x050f`, `0x0510`, `0x0511` | Hash of the message before it |
+| `endTime` | `0x050f`, `0x0510`, `0x0511` | End time, in seconds |
+| `amount` | `0x050f` | Amount, at least 1 |
+| `keyRoot` | `0x050f` | Key root of the receiver |
+| `spendSecretHash` | `0x050f` | Hash of spend secret |
+| `randomness` | `0x050f` | Randomness |
+| `keyIndex` | `0x050f` | Key index |
+| `newKeys` | `0x0510` | The N new keys, in the order of the new list |
+| `numberOfKeys` | `0x0510`, in a refused case only | Number of keys. It must equal the N of this reserve |
+| `unitsPerCredit` | `0x0511` | SIETCH units that do the work of one credit |
+
+* `newKeys` is a list of objects, each with `key`: one of the new keys. `key` also names the place of a leaf in a tree by key, see "Trees". No label has both.
+* A case names the message before it in exactly one of two fields. `previousMessageHash` gives the hash itself, as zero bytes or as a pattern. `messageBefore` gives the message: an object with `messageLabel`, which is one of the three labels, and the fields of a good case of that label. It may hold a `messageBefore` again. The programs work out its hash. A hash that follows from another message is a worked-out value and cannot stand in a file of inputs.
+* A `messageBefore` holds what a good case of its label holds: every field that the table gives the label except `numberOfKeys`, one of the two fields for the message before it, and no other field, so none that names a fault. A generation in it is checked like any other.
+* A case of `0x0510` gives no number of keys: the programs count `newKeys`. Only a refused case has `numberOfKeys`, at the top of its input. That number then stands in the message in place of the count.
+* A case is one message alone. The map and the signatures that follow a message in a block are no part of it, and nothing in it is compared with the state of a reserve.
+
+Every refused case of the three labels says in `failure`, beside `refused`, which of the two kinds of ADR-113 it is. No other case has that key.
+
+| `failure` | Meaning |
+| --- | --- |
+| `undecodable` | The message cannot be decoded |
+| `invalid` | The message is decoded and is invalid |
+
+A message that is one byte short or long, and one whose number of keys does not fit the keys that follow, has the reason `length` and is `undecodable`. A message that names a hash which cannot be right for its number has the reason `previous-hash` and is `invalid`: number 1 with a hash that is not zero, or number 2 with a hash of zero bytes.
+
+`check.py` asks of each of the three labels a good case, a refused case that is one byte short and one that is long. `0x0510` has no fixed length and is asked for them too, the changed field being one `key` of `newKeys`. A case with `numberOfKeys` counts for neither. A good case in which all numbers differ and all hex values differ is asked of each label over every field that the table gives a good case of it: such a case has `previousMessageHash` and not `messageBefore`, and in `0x0510` each `key` counts among its hex values. `previous-hash` is a reason of these three labels only, and `seat-keys` of `0x0503` only.
+
 ### Events, the sanctions question and calls
 
 Ten things of ADR-101 section 10 have cases and no label number: the events `Deposited`, `RootRejected`, `RootVoided`, `RootDelayed`, `PayoutRefused` and `ExitEntry`, the question `isSanctioned`, and the inputs of the calls `refundDeposit`, `payExit` and `collectDepositFee`. A case holds the name in `label` in place of a number, spelled as here. `check.py` holds the ten names. `labels.json` holds none of them, because it equals the label table of the ADR.
@@ -330,12 +370,13 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 | Good | `bytes`: everything that was hashed, label included. `result`: the output of the hash function. `bytes` is left out where nothing was hashed, also for one node |
 | Good tree | `bytes` and `result` of the root, then `path` if the case has `pathOf`: the bytes of that path. `bytes` is left out where nothing was hashed |
 | Refused | `refused`: the reason that the program found |
+| Refused, of `0x050f`, `0x0510` or `0x0511` | `refused`, then `failure`: the kind that the program found, `undecodable` or `invalid` |
 | Good, of a name | `bytes`: the event data, the question or the input of the call. For an event then `topic`: its first topic. There is no `result` |
 | Refused, of a name | `bytes`: the faulty data, then `refused`. So core and the contracts can read the faulty bytes from the file |
 
 A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
 
-A good case of `0x0501`, `0x0502`, `0x0504` to `0x0509`, `0x050b`, `0x050c`, `0x050e`, `0xff01` and `0xff02` also has `signed`, directly after `result`: the 40 signed bytes of ADR-101 section 9. No file of inputs holds it. `0x050d` and `0xff03` have none, because nobody signs them.
+A good case of `0x0501`, `0x0502`, `0x0504` to `0x0509`, `0x050b`, `0x050c`, `0x050e`, `0x050f`, `0x0510`, `0x0511`, `0xff01` and `0xff02` also has `signed`, directly after `result`: the 40 signed bytes of ADR-101 section 9. No file of inputs holds it. `0x050d` and `0xff03` have none, because nobody signs them.
 
 ## sietch-vectors.json
 

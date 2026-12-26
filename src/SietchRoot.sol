@@ -72,6 +72,12 @@ contract SietchRoot is IRootContract {
         bytes32 blockHash;
     }
 
+    /// The Ethereum block of a deposit and its time, in one storage place.
+    struct DepositBlock {
+        uint64 number;
+        uint64 time;
+    }
+
     /// The bounds of the credit price, 0.000001 and 0.00002 ETH (SIE-258 rule 12).
     uint96 internal constant LOWEST_CREDIT_PRICE = 1_000_000_000_000;
     uint96 internal constant HIGHEST_CREDIT_PRICE = 20_000_000_000_000;
@@ -104,6 +110,8 @@ contract SietchRoot is IRootContract {
 
     Vault[] internal _vaults;
     mapping(address => bool) internal _isOwnVault;
+    /// What landing compares under SIE-256 rule 4. Nothing changes an entry once it is written.
+    mapping(uint64 depositNumber => DepositBlock) internal _depositBlocks;
 
     /// The vault that holds the lock during payments, or zero. A vault sets and lifts the
     /// lock within one transaction. In transient storage a lock that is not lifted ends with
@@ -181,6 +189,8 @@ contract SietchRoot is IRootContract {
         depositNumber = _lastDepositNumber + 1;
         if (depositNumber > HIGHEST_DEPOSIT_NUMBER) revert NoDepositNumberLeft();
         _lastDepositNumber = depositNumber;
+        _depositBlocks[depositNumber] =
+            DepositBlock({number: uint64(block.number), time: uint64(block.timestamp)});
     }
 
     /// @inheritdoc IRootContract

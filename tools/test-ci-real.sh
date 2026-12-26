@@ -25,8 +25,8 @@ fail() {
 # Forge 1.8.6-dev gave one test 12 gas more or less on a fresh compile than after
 # 'forge build --force', so the numbers come from the build tools/ci.sh checks.
 write_gas_snapshot() {
-    (cd "$copy" && forge build --force && forge snapshot) >"$work/snapshot.log" 2>&1 ||
-        fail "'forge snapshot' in the copy to succeed"
+    (cd "$copy" && forge build --force && python3 tools/gas-snapshot.py) >"$work/snapshot.log" 2>&1 ||
+        fail "'forge build --force' and tools/gas-snapshot.py in the copy to succeed"
 }
 
 # expect <exit status, or nonzero> [<failed step, left out when none may fail>]

@@ -175,6 +175,13 @@ expect_makefile_runs_the_same() {
         fail "the Makefile's slither target to run exactly '${want#?}'"
 }
 
+expect_makefile_gas_runs_the_program() {
+    local recipe
+    recipe=$(awk '/^gas:/ { inside = 1; next } !/^\t/ { inside = 0 } inside' "$repo/Makefile")
+    [[ "$recipe" == $'\t@python3 tools/gas-snapshot.py' ]] ||
+        fail "the Makefile's gas target to run exactly 'python3 tools/gas-snapshot.py'"
+}
+
 expect_slither_call() {
     expect_slither_arguments
     expect_own_sources_checked
@@ -215,6 +222,19 @@ run_ci true "python3 -B tools/vectors/compare.py" 1
 expect_status 1
 expect_annotation "Vector file matches both programs"
 expect_build_not_run
+
+new_case "A test of the gas program fails"
+run_ci true "python3 tools/test-gas-snapshot.py" 1
+expect_status 1
+expect_annotation "Gas snapshot"
+
+new_case "The gas numbers differ"
+run_ci true "python3 tools/gas-snapshot.py --check" 3
+expect_status 3
+expect_annotation "Gas snapshot"
+
+new_case "The Makefile's gas target"
+expect_makefile_gas_runs_the_program
 
 new_case "The explicit exit 1"
 rm "$dir/abi/SietchVerifier.abi.json"

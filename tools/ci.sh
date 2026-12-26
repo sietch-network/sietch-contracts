@@ -62,7 +62,8 @@ step "Contract tests"
 forge test
 
 step "Gas snapshot"
-forge snapshot --check
+python3 tools/test-gas-snapshot.py
+python3 tools/gas-snapshot.py --check
 
 step "sietch-abi tests"
 cargo test --locked --manifest-path tools/sietch-abi-cli/Cargo.toml

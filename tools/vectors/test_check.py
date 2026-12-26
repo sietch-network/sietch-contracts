@@ -1,5 +1,6 @@
 import copy
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,7 @@ def made_up_labels() -> list:
         label("0x0101", "4"),
         label("0x0108", "20"),  # on the list of labels without a hex field
         label("0x0109", None),
-        label("0x0501", "564"),  # on the list of later rounds
+        label("0x0508", "564"),  # on the list of later rounds
     ]
 
 
@@ -87,6 +88,8 @@ class Made(unittest.TestCase):
         self.inputs = made_up_inputs()
         # None: there is no inputs-next.json.
         self.next = None
+        # None: there is no inputs-round-2a.json.
+        self.round = None
 
     def case(self, identifier: str) -> dict:
         return next(case for case in self.inputs["cases"] if case["id"] == identifier)
@@ -98,6 +101,8 @@ class Made(unittest.TestCase):
         (self.folder / "sietch-vectors.json").write_text(json.dumps(vectors))
         if self.next is not None:
             (self.folder / "inputs-next.json").write_text(json.dumps(self.next))
+        if self.round is not None:
+            (self.folder / "inputs-round-2a.json").write_text(json.dumps(self.round))
 
     def found(self) -> list[str]:
         self.write()
@@ -143,9 +148,9 @@ class TableOfTheIssue(Made):
 
     def test_a_label_on_the_later_round_list_that_has_a_case(self):
         self.inputs["cases"].append(
-            {"id": "f", "label": "0x0501", "input": {"marker": "0x22"}}
+            {"id": "f", "label": "0x0508", "input": {"marker": "0x22"}}
         )
-        self.assert_only("label 0x0501 has a case, take it off the later-round list")
+        self.assert_only("label 0x0508 has a case, take it off the later-round list")
 
     def test_a_fixed_length_without_its_two_refused_cases(self):
         del self.inputs["cases"][1:3]
@@ -340,6 +345,14 @@ class Cases(Made):
         self.case("e")["input"]["leaves"] = [{"result": "0x22"}]
         self.assert_only("case e: result is not allowed in inputs.json")
 
+    def test_signed_in_a_case(self):
+        self.case("e")["signed"] = "0x22"
+        self.assert_only("case e: signed is not allowed in inputs.json")
+
+    def test_signed_in_an_input(self):
+        self.case("e")["input"]["signed"] = "0x22"
+        self.assert_only("case e: signed is not allowed in inputs.json")
+
     def test_a_label_that_labels_json_does_not_have(self):
         self.inputs["cases"].append(
             {"id": "f", "label": "0x9999", "input": {"marker": "0x22"}}
@@ -427,6 +440,15 @@ class ForbiddenValues(Made):
         self.case("e")["input"]["leaves"] = [{"generation": "1"}]
         self.assert_only("case e: generation 1 is below 32768")
 
+    def test_a_new_generation_of_32767(self):
+        self.case("d")["input"]["newGeneration"] = "32767"
+        self.assert_only("case d: newGeneration 32767 is below 32768")
+
+    def test_a_new_generation_of_32768_passes(self):
+        # Another generation beside it: two equal numbers would be refused for another rule.
+        self.case("d")["input"].update(generation="32769", newGeneration="32768")
+        self.assertEqual(self.found(), [])
+
     def test_forbidden_naming_another_field(self):
         self.case("e")["forbidden"] = {"marker": "0x22"}
         self.assert_only(
@@ -481,6 +503,150 @@ class Coverage(Made):
         self.assert_only(
             "label 0x0108 is on the no-hex list, but case d has a hex field"
         )
+
+
+class LengthInAList(Made):
+    """The one hex field of a length case may stand in one object of a list."""
+
+    SHORT = "label 0x0101 has no refused case that is one byte too short"
+    LONG = "label 0x0101 has no refused case that is one byte too long"
+
+    def setUp(self):
+        super().setUp()
+        seats = [
+            {"leanSphincsKey": "0x0011", "slhDsaKey": "0x2233", "asset": "100"},
+            {"leanSphincsKey": "0x4455", "slhDsaKey": "0x6677", "asset": "200"},
+        ]
+        for identifier in ("a", "b", "c"):
+            self.case(identifier)["input"] = {"seats": copy.deepcopy(seats)}
+        self.seats("b")[1]["slhDsaKey"] = "0x66"
+        self.seats("c")[0]["leanSphincsKey"] = "0x001122"
+
+    def seats(self, identifier: str) -> list:
+        return self.case(identifier)["input"]["seats"]
+
+    def test_one_changed_field_in_one_object_counts(self):
+        self.assertEqual(self.found(), [])
+
+    def test_two_changed_fields_in_one_object_do_not_count(self):
+        self.seats("b")[1]["leanSphincsKey"] = "0x4466"
+        self.assert_only(self.SHORT)
+
+    def test_two_changed_objects_do_not_count(self):
+        self.seats("b")[0]["slhDsaKey"] = "0x2244"
+        self.assert_only(self.SHORT)
+
+    def test_two_objects_each_one_byte_off_do_not_count(self):
+        self.seats("c")[1]["slhDsaKey"] = "0x667788"
+        self.assert_only(self.LONG)
+
+    def test_an_added_object_beside_the_changed_one_does_not_count(self):
+        self.seats("b").append({"slhDsaKey": "0x88"})
+        self.assert_only(self.SHORT)
+
+    def test_a_number_that_is_shorter_in_an_object_does_not_count(self):
+        # Two digits less read as "one byte" if the field name is not looked at.
+        self.case("b")["input"] = copy.deepcopy(self.case("a")["input"])
+        self.seats("b")[0]["asset"] = "1"
+        self.assert_only(self.SHORT)
+
+
+class NewLists(Made):
+    """`lines` and `seats` hold objects whose names are checked like any other."""
+
+    def test_an_unknown_field_in_an_object_of_them(self):
+        for name in ("lines", "seats"):
+            with self.subTest(name):
+                self.case("e")["input"] = {name: [{"marker": "0x22"}]}
+                self.assertEqual(self.found(), [])
+                self.case("e")["input"][name][0]["shar"] = "1"
+                self.assert_only("case e: unknown field shar")
+
+
+class TheCommittedRoundFile(unittest.TestCase):
+    """The committed files, copied, with one thing broken in the new messages."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name) / "vectors"
+        shutil.copytree(check.VECTORS, self.folder)
+        self.round = json.loads((self.folder / "inputs-round-2a.json").read_text())
+
+    def found(self, document: dict) -> list[str]:
+        (self.folder / "inputs-round-2a.json").write_text(json.dumps(document))
+        return check.problems(self.folder)
+
+    def good(self, field: str) -> list[dict]:
+        cases = [
+            case
+            for case in self.round["cases"]
+            if "refused" not in case and field in case["input"]
+        ]
+        self.assertTrue(cases, field)
+        return cases
+
+    def assert_refused(self, identifier: str, change, message: str):
+        document = copy.deepcopy(self.round)
+        change(next(c for c in document["cases"] if c["id"] == identifier)["input"])
+        self.assertEqual(self.found(document), [f"case {identifier}: {message}"])
+
+    def test_a_generation_below_0x8000(self):
+        for field in ("generation", "newGeneration"):
+            for case in self.good(field):
+                with self.subTest(case["id"], field=field):
+                    self.assert_refused(
+                        case["id"],
+                        lambda fields: fields.update({field: "32767"}),
+                        f"{field} 32767 is below 32768",
+                    )
+
+    def test_another_chain_id(self):
+        for case in self.good("chainId"):
+            with self.subTest(case["id"]):
+                self.assert_refused(
+                    case["id"],
+                    lambda fields: fields.update(chainId="1"),
+                    "chainId 1 is not 31337",
+                )
+
+    def test_both_inside_the_lists(self):
+        for name in ("lines", "seats"):
+            identifier = self.good(name)[0]["id"]
+            for field, value, message in (
+                ("generation", "32767", "generation 32767 is below 32768"),
+                ("chainId", "1", "chainId 1 is not 31337"),
+            ):
+                with self.subTest(name, field=field):
+                    self.assert_refused(
+                        identifier,
+                        lambda fields: fields[name][0].update({field: value}),
+                        message,
+                    )
+
+    def test_without_a_length_case_of_the_validator_set(self):
+        good = {c["id"]: c["input"] for c in self.good("seats")}
+        keys = ("leanSphincsKey", "slhDsaKey")
+
+        def size(seats: list) -> int:
+            return sum(len(seat[key]) for seat in seats for key in keys)
+
+        lengths = [
+            case
+            for case in self.round["cases"]
+            if case["label"] == "0x0503" and case.get("refused") == "length"
+        ]
+        self.assertEqual(len(lengths), 2)
+        for case in lengths:
+            before = size(good[case["madeFrom"]]["seats"])
+            word = "short" if size(case["input"]["seats"]) < before else "long"
+            with self.subTest(case["id"]):
+                document = copy.deepcopy(self.round)
+                document["cases"].remove(case)
+                self.assertEqual(
+                    self.found(document),
+                    [f"label 0x0503 has no refused case that is one byte too {word}"],
+                )
 
 
 class MadeFrom(Made):
@@ -703,8 +869,8 @@ class PublishedFile(Made):
         self.assert_file("counts: the number for label 0x0109 is wrong")
 
     def test_a_count_of_a_label_without_a_case(self):
-        self.vectors["counts"]["0x0501"] = "0"
-        self.assert_file("counts: the number for label 0x0501 is wrong")
+        self.vectors["counts"]["0x0508"] = "0"
+        self.assert_file("counts: the number for label 0x0508 is wrong")
 
     def test_a_case_of_the_inputs_that_is_missing(self):
         del self.vectors["cases"][4]
@@ -877,17 +1043,17 @@ class NextFile(Made):
         )
 
     def test_a_label_on_the_later_round_list(self):
-        self.new_cases(self.good("f", "0x0501"))
-        self.assert_only("label 0x0501 has a case, take it off the later-round list")
+        self.new_cases(self.good("f", "0x0508"))
+        self.assert_only("label 0x0508 has a case, take it off the later-round list")
 
     def test_bytes_and_result_in_a_case(self):
-        for name in ("bytes", "result"):
+        for name in ("bytes", "result", "signed"):
             with self.subTest(name):
                 self.new_cases({**self.good(), name: "0x22"})
                 self.assert_only(f"case f: {name} is not allowed in inputs-next.json")
 
     def test_bytes_and_result_in_an_input(self):
-        for name in ("bytes", "result"):
+        for name in ("bytes", "result", "signed"):
             with self.subTest(name):
                 self.new_cases({**self.good(), "input": {name: "0x22"}})
                 self.assert_only(f"case f: {name} is not allowed in inputs-next.json")
@@ -965,6 +1131,109 @@ class NextFileForm(Made):
     def test_zero_cases(self):
         self.next["cases"] = []
         self.assert_only("inputs-next.json: no cases")
+
+
+class RoundFile(Made):
+    """inputs-round-2a.json, the waiting file that no test of a program reads."""
+
+    NAME = "inputs-round-2a.json"
+
+    def good(self, identifier: str = "f", number: str = "0x0109") -> dict:
+        return {"id": identifier, "label": number, "input": {"marker": "0x22"}}
+
+    def refused(self, identifier: str, origin: str, fields: dict) -> dict:
+        return {
+            "id": identifier,
+            "label": "0x0109",
+            "input": fields,
+            "refused": "order",
+            "madeFrom": origin,
+        }
+
+    def new_cases(self, *cases):
+        self.round = {"interfaceVersion": "0x0100", "cases": list(cases)}
+
+    def next_cases(self, *cases):
+        self.next = {"interfaceVersion": "0x0100", "cases": list(cases)}
+
+    def assert_replaced(self, data: bytes, message: str):
+        self.write()
+        (self.folder / self.NAME).write_bytes(data)
+        self.assertEqual(check.problems(self.folder), [f"{self.NAME}: {message}"])
+
+    def test_with_one_good_case(self):
+        self.new_cases(self.good())
+        self.assertEqual(self.found(), [])
+
+    def test_an_id_that_stands_in_inputs_json_too(self):
+        self.new_cases(self.good("e"))
+        self.assert_only("case e: the id is used twice")
+
+    def test_an_id_that_stands_in_the_other_waiting_file_too(self):
+        self.next_cases(self.good("f"))
+        self.new_cases(self.good("f"))
+        self.assert_only("case f: the id is used twice")
+
+    def test_beside_the_other_waiting_file(self):
+        self.next_cases(self.good("f"))
+        self.new_cases(self.refused("g", "f", {"marker": "0x23"}))
+        self.assertEqual(self.found(), [])
+
+    def test_a_refused_case_with_two_changes(self):
+        self.new_cases(self.refused("f", "e", {"marker": "0x23", "keyIndex": "1"}))
+        self.assert_only("case f: the input is not that of 'e' with one change")
+
+    def test_a_label_whose_only_case_stands_in_it(self):
+        self.labels.append(label("0x0102", None))
+        self.assert_only("label 0x0102 has no good case")
+        self.new_cases(self.good("f", "0x0102"))
+        self.assertEqual(self.found(), [])
+
+    def test_a_label_on_the_later_round_list(self):
+        self.new_cases(self.good("f", "0x0508"))
+        self.assert_only("label 0x0508 has a case, take it off the later-round list")
+
+    def test_expected_values_in_a_case(self):
+        for name in ("bytes", "result", "signed"):
+            with self.subTest(name):
+                self.new_cases({**self.good(), name: "0x22"})
+                self.assert_only(f"case f: {name} is not allowed in {self.NAME}")
+
+    def test_a_case_without_an_id(self):
+        self.new_cases({"label": "0x0109", "input": {"marker": "0x22"}})
+        self.assert_only(f"{self.NAME}: case number 0: no id")
+
+    def test_its_case_in_the_published_file(self):
+        self.new_cases(self.good())
+        self.vectors = vectors_for({"cases": self.inputs["cases"] + self.round["cases"]})
+        self.assertIn(
+            "sietch-vectors.json: case number 5: is not in inputs.json", self.found()
+        )
+
+    def test_a_link_that_leads_nowhere(self):
+        self.write()
+        (self.folder / self.NAME).symlink_to(self.folder / "gone")
+        self.assertEqual(
+            check.problems(self.folder),
+            [f"{self.NAME}: cannot be read (FileNotFoundError)"],
+        )
+
+    def test_not_json(self):
+        self.assert_replaced(b"{", "cannot be read (JSONDecodeError)")
+
+    def test_another_key_beside_the_cases(self):
+        self.new_cases(self.good())
+        self.round["note"] = "x"
+        self.assert_only(f"{self.NAME}: the keys must be interfaceVersion, cases")
+
+    def test_another_interface_version(self):
+        self.new_cases(self.good())
+        self.round["interfaceVersion"] = "0x000a"
+        self.assert_only(f"{self.NAME}: interfaceVersion must be 0x0100")
+
+    def test_zero_cases(self):
+        self.new_cases()
+        self.assert_only(f"{self.NAME}: no cases")
 
 
 class KeyPathFields(Made):

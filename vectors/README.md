@@ -6,14 +6,15 @@ Shared test vectors for the interface version `0x0100`.
 | --- | --- |
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
-| `inputs-next.json` | Inputs of cases that wait until both programs know them. It need not be there |
+| `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
+| `inputs-round-2a.json` | Inputs of round 2a, which wait until both programs know them: lines, roots, Quick batches, approvals and records. No test of a program reads it. It need not be there |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, `inputs-next.json` if it is there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, `inputs-next.json` and `inputs-round-2a.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -68,7 +69,81 @@ A case of a node label holds either one node or a tree:
 * One node has `child0`, `child1`, `child2` and `child3`.
 * A tree has `leaves` and the fields of the next section.
 
-A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer.
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list.
+
+### Lines, seats and values that are not given
+
+* `lines` is a list of objects, each with the fields of a line `0x0302`. It stands in `0x0303` and `0x0502`. A case of `0x0502` gives no number of lines and no hash of them: the programs work both out.
+* `seats` in `0x0503` is a list of 20 objects, each with `leanSphincsKey` and `slhDsaKey`. An empty seat is all zeros.
+* A case of `0x0601` gives no note hash: the programs work it out from the other fields, as the contract does.
+
+Sietch refuses a line with more than two significant digits or with a fee above the share (reasons `digits` and `fee-above-share`). A share of 0 (`share-zero`) is refused by the contracts too (ADR-101 section 5).
+
+### Names of the bridge messages and records
+
+The words are those of ADR-101, which alone says how each value is laid out.
+
+| Name | Labels | Words of the ADR |
+| --- | --- | --- |
+| `interfaceVersion` | `0x0501`, `0x0502`, `0x0504` to `0x0507`, `0x0509` | Interface version |
+| `rootContract` | `0x0501`, `0x0502`, `0x0504`, `0x0505`, `0x0507` | Root contract address |
+| `rootHeight` | `0x0501` | Root height |
+| `parentRootHash` | `0x0501` | Parent root hash |
+| `ethereumBlockNumber` | `0x0501`, `0x0601` | Ethereum block number |
+| `ethereumBlockHash` | `0x0501` | Ethereum block hash |
+| `ethereumBlockTime` | `0x0501`, `0x0601` | Ethereum block time |
+| `lastSietchBlockNumber` | `0x0501` | Last Sietch block number |
+| `lastSietchBlockHash` | `0x0501` | Last Sietch block hash |
+| `notesInTree` | `0x0501` | Notes in the tree |
+| `noteTreeRoot` | `0x0501` | Note tree root |
+| `spendLabelTreeRoot` | `0x0501` | Spend label tree root |
+| `disputedTreeRoot` | `0x0501` | Disputed tree root |
+| `withdrawalLinesRoot` | `0x0501` | Withdrawal lines root |
+| `numberOfLines` | `0x0501` | Number of lines |
+| `requestAnswersRoot` | `0x0501` | Request answers root |
+| `lastNormalRequestAnswered` | `0x0501` | Last normal request answered |
+| `lastReopenedPlaceAnswered` | `0x0501` | Last place in the reopened queue answered |
+| `highestDepositCovered` | `0x0501` | Highest deposit number covered |
+| `depositTreeRoot` | `0x0501` | Deposit tree root |
+| `dataHash` | `0x0501` | Data hash |
+| `blobChain` | `0x0501` | Blob chain |
+| `dataLength` | `0x0501` | Data length in bytes |
+| `signingSetHash` | `0x0501`, `0x0502` | Hash of the signing validator set |
+| `nextSetHash` | `0x0501` | Hash of the next set, or zero |
+| `taggingBlockNumber` | `0x0502` | Tagging Sietch block number |
+| `taggingBlockHash` | `0x0502` | Tagging Sietch block hash |
+| `deadline` | `0x0502` | Deadline |
+| `landingPart` | `0x0502` | Landing part, in steps of 0.01% |
+| `withdrawalTag` | `0x0302` | Withdrawal tag |
+| `share` | `0x0301`, `0x0302` | Share: what this note pays out, quick fee and tip included |
+| `receiver` | `0x0301`, `0x0302`, `0x0602` | Receiver |
+| `quickFee` | `0x0301`, `0x0302` | Quick fee, 0 = never Quick |
+| `payoutTip` | `0x0301`, `0x0302` | Payout tip |
+| `changeNoteHash` | `0x0301`, `0x0302` | Change note hash, or zero |
+| `owner` | `0x0304`, `0x0602` | Owner address, owner |
+| `salt` | `0x0304` | Salt |
+| `leanSphincsKey` | `0x0503` | leanSPHINCS key |
+| `slhDsaKey` | `0x0503` | SLH-DSA key |
+| `newSetHash` | `0x0504` | New set hash |
+| `actionNumber` | `0x0504`, `0x0505`, `0x0509` | Action number |
+| `newGeneration` | `0x0505` | New generation |
+| `newRootContract` | `0x0505` | New root contract |
+| `sietchBlockNumber` | `0x0506` | Block number, of the Sietch block |
+| `sietchBlockHash` | `0x0506` | Block hash `0x0804` |
+| `rootHash` | `0x0507`, `0x0602` | Root hash, hash of the root it was shown in |
+| `contract` | `0x0509` | Contract |
+| `amountReceived` | `0x0601` | Amount received, measured |
+| `amountCredited` | `0x0601` | Amount credited |
+| `highestFeeAccepted` | `0x0601` | Highest fee accepted, in 0.01% steps |
+| `feeCharged` | `0x0601` | Fee charged, in 0.01% steps |
+| `recordNumber` | `0x0602` | Number, one count per kind |
+| `alreadyTaken` | `0x0602` | Already taken by a genuine Quick line |
+| `sealTime` | `0x0602` | Time of the seal |
+| `revealBlock` | `0x0602` | Block of the reveal |
+| `revealTime` | `0x0602` | Time of the reveal |
+| `gasDeposit` | `0x0602` | Gas deposit in wei |
+
+A line in `lines` uses the names of `0x0302`. Names that are older than this table keep their meaning: `number` is still the number of a note, `amount` in `0x0602` is the note amount, `feeCredits` in `0x0601` the credits and `version` the note version.
 
 ### Trees
 
@@ -94,9 +169,11 @@ The last four are for the map of a path by key, so only for trees by key. Each s
 * In a tree by key, the position of a place is its key, read as one big-endian number. `level` and `index` of a listed node follow from that.
 * `sibling` counts from 0 through the siblings in the order in which the path lists them. In a tree by key it counts all 384 siblings, three per level, also the zero ones that the path does not list: leaves first and lowest child first.
 
-## inputs-next.json
+## inputs-next.json and inputs-round-2a.json
 
-A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. It waits here instead, in the same form and with the same fields. `check.py` checks the cases of the two files together: an `id` is used once in both, `madeFrom` may name a case of the other file, and the cases of both cover the labels. `compare.py` runs no program on this file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and this file goes.
+A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. It waits in one of these two files instead, in the same form and with the same fields. `check.py` checks the cases of all the files together: an `id` is used once in all of them, `madeFrom` may name a case of another file, and the cases of all of them cover the labels. `compare.py` runs no program on a waiting file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and the waiting file goes.
+
+The two files differ in who reads them. The tests of both programs work out every case of `inputs-next.json` as soon as it is there, so a case can wait there only if both programs already know it. `inputs-round-2a.json` holds the cases of round 2a, which no program knows yet, and no test of a program reads it. The change that teaches a program the labels of round 2a also makes the tests of that program work out this file.
 
 ## Output of a program
 
@@ -109,6 +186,8 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 | Refused | `refused`: the reason that the program found |
 
 A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
+
+A good case of `0x0501`, `0x0502`, `0x0504` to `0x0507` and `0x0509` also has `signed`, directly after `result`: the 40 signed bytes of ADR-101 section 9. No file of inputs holds it.
 
 ## sietch-vectors.json
 
@@ -125,4 +204,4 @@ One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSO
 5. Run `python3 -B tools/vectors/compare.py --write`, then `python3 -B tools/vectors/check.py` and `python3 -B tools/vectors/published.py BASE`.
 6. Run `python3 tools/gas-snapshot.py` to write the numbers of `.gas-snapshot` again, with the Foundry version that the main `README.md` names under "Gas snapshots". The gas of every test that reads `sietch-vectors.json` grows with the file: search `test/` for its name to find them.
 
-While `inputs-next.json` exists, a case that a program does not know yet goes there, by steps 1 to 4 alone: it is checked and not published. When both programs know the cases that wait, move them to the end of `inputs.json`, remove `inputs-next.json` and go on with steps 5 and 6, all in one commit.
+A case that a program does not know yet goes into a waiting file, by steps 1 to 4 alone: it is checked and not published. When both programs know the cases that wait, move them to the end of `inputs.json`, remove the waiting file and go on with steps 5 and 6, all in one commit.

@@ -4,9 +4,11 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, test, type TestContext } from "node:test";
+import { workOut } from "./cases.ts";
 import { keccak256, shake256 } from "./hashes.ts";
 import { differenceFrom, labels } from "./labels.ts";
-import { actions, layouts, Refused } from "./layouts.ts";
+import { actions, layouts, Refused, Stop } from "./layouts.ts";
+import { names, readName } from "./names.ts";
 import { readPath } from "./trees.ts";
 
 // No assertion here may print bytes or a result that the program worked out: the log of a
@@ -14,15 +16,15 @@ import { readPath } from "./trees.ts";
 
 type Fields = Record<string, any>;
 type Case = { id: string; label: string; input: Fields; refused?: string; madeFrom?: string };
-type Worked = Case & { bytes?: string; result?: string; keyIndex?: string; signed?: string; path?: string };
+type Worked = Case & { bytes?: string; result?: string; keyIndex?: string; signed?: string; path?: string; topic?: string };
 
 const here = import.meta.dirname;
 const vectors = join(here, "../../../vectors");
 const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
-// The cases of inputs.json and, behind them, those that wait in inputs-next.json and in
-// inputs-round-2b.json while these files are there.
-const waiting = ["inputs-next.json", "inputs-round-2b.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// The cases of inputs.json and, behind them, those that wait in inputs-next.json, in
+// inputs-round-2b.json and in inputs-events-calls.json while these files are there.
+const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -599,6 +601,142 @@ function checkRefused(c: Worked, reason: string): void {
   assert.deepEqual(Object.keys(c), ["id", "label", "input", "refused"], c.id);
 }
 
+// ---- Events, the sanctions question and three calls: what the test expects, typed from
+// section 10 of the interface ADR, apart from the program's table. SIE-232 rule 10 and the README
+// say how a fault is named and which reason it has.
+
+const tenNames = ["Deposited", "RootRejected", "RootVoided", "RootDelayed", "PayoutRefused", "ExitEntry", "isSanctioned", "refundDeposit", "payExit", "collectDepositFee"];
+const isName = (label: string): boolean => tenNames.includes(label);
+
+// The first topic of an event is Keccak-256 of its name and the types of its values, as the ADR
+// declares them. No value is indexed, so an event has no other topic.
+const eventText: Record<string, string> = {
+  Deposited: "Deposited(bytes,address)",
+  RootRejected: "RootRejected(bytes32,uint64)",
+  RootVoided: "RootVoided(bytes32,uint64)",
+  RootDelayed: "RootDelayed(bytes32,uint8,uint8)",
+  PayoutRefused: "PayoutRefused(uint8,bytes32,bytes32,address)",
+  ExitEntry: "ExitEntry(bytes32,uint8,bytes32,uint96,uint64,uint64,address,address,uint64,bytes32,bytes32,bytes32,bytes32,uint8)",
+};
+// The question starts with the first 4 bytes of Keccak-256 of this text.
+const questionText = "isSanctioned(address)";
+const ascii = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, "ascii"));
+
+// One value of a name: the field of the input or what else stands there, the offset at which it
+// starts with its padding, the zero bytes in front of it and its own bytes. A value named by a
+// label number is the line or the record of that label, with the label in front.
+type Place = [name: string, offset: number, zeros: number, bytes: number];
+type NameLayout = { total: number; places: Place[] };
+const rootAndRestart: NameLayout = { total: 64, places: [["rootHash", 0, 0, 32], ["restartNumber", 32, 24, 8]] };
+const nameLayouts: Record<string, NameLayout> = {
+  // Where the record starts and its length are numbers of 32 bytes. 21 zero bytes end the data.
+  Deposited: {
+    total: 320,
+    places: [["start of the record", 0, 0, 32], ["caller", 32, 12, 20], ["length of the record", 64, 0, 32], ["0x0601", 96, 0, 203], ["", 299, 21, 0]],
+  },
+  RootRejected: rootAndRestart,
+  RootVoided: rootAndRestart,
+  RootDelayed: { total: 96, places: [["rootHash", 0, 0, 32], ["ownerSeats", 32, 31, 1], ["watcherSeats", 64, 31, 1]] },
+  PayoutRefused: { total: 128, places: [["route", 0, 31, 1], ["marker", 32, 0, 32], ["lineId", 64, 0, 32], ["receiver", 96, 12, 20]] },
+  ExitEntry: {
+    total: 448,
+    places: [
+      ["marker", 0, 0, 32],
+      ["entryKind", 32, 31, 1],
+      ["payHash", 64, 0, 32],
+      ["amount", 96, 20, 12],
+      ["age", 128, 24, 8],
+      ["filedAt", 160, 24, 8],
+      ["owner", 192, 12, 20],
+      ["receiver", 224, 12, 20],
+      ["withdrawalAge", 256, 24, 8],
+      ["oldMarker1", 288, 0, 32],
+      ["oldSpend1", 320, 0, 32],
+      ["oldMarker2", 352, 0, 32],
+      ["oldSpend2", 384, 0, 32],
+      ["vault", 416, 31, 1],
+    ],
+  },
+  isSanctioned: { total: 36, places: [["selector", 0, 0, 4], ["address", 4, 12, 20]] },
+  refundDeposit: {
+    total: 1055,
+    places: [["0x0601", 0, 0, 203], ["oneTimeKey", 203, 0, 32], ["salt", 235, 0, 32], ["keyPath", 267, 0, 768], ["receiver", 1035, 0, 20]],
+  },
+  collectDepositFee: { total: 203, places: [["0x0601", 0, 0, 203]] },
+};
+// "What payExit takes": the marker, then a line, a record 0x0602 or a deposit record, by the kind
+// of the exit entry. The kind itself is no part of the bytes.
+const afterTheMarker = (label: string, total: number): NameLayout => ({ total, places: [["marker", 0, 0, 32], [label, 32, 0, total - 32]] });
+const payExitLayouts: Record<string, NameLayout> = {
+  "2": afterTheMarker("0x0302", 194),
+  "3": afterTheMarker("0x0302", 194),
+  "4": afterTheMarker("0x0602", 257),
+  "5": afterTheMarker("0x0602", 257),
+  "6": afterTheMarker("0x0601", 235),
+};
+const payExitKinds = Object.keys(payExitLayouts);
+const nameLayoutOf = (label: string, input: Fields): NameLayout => (label === "payExit" ? payExitLayouts[input.entryKind] : nameLayouts[label]);
+
+// The offsets of the zero bytes that stand in front of a value or end the data.
+const paddingOf = (layout: NameLayout): number[] => layout.places.flatMap(([, offset, zeros]) => Array.from({ length: zeros }, (_, i) => offset + i));
+// The four events in which a padding byte that is not zero is refused.
+const refusesPadding = ["RootRejected", "RootVoided", "RootDelayed", "ExitEntry"];
+
+// The four fields that name a fault, each with the reason that the README gives for it.
+const reasonOfFault: Record<string, string> = { extraBytes: "length", missingBytes: "length", recordLength: "length", changedByte: "padding" };
+const faultFields = Object.keys(reasonOfFault);
+const withoutFault = (input: Fields): Fields => Object.fromEntries(Object.entries(input).filter(([name]) => !faultFields.includes(name)));
+
+// The good bytes of a name, from the fields of its input without a fault.
+function expectedOfName(label: string, input: Fields): Uint8Array {
+  const { total, places } = nameLayoutOf(label, input);
+  const fixed: Fields = { "start of the record": "64", "length of the record": "203", selector: hex(keccak256(ascii(questionText)).subarray(0, 4)) };
+  const bytes = new Uint8Array(total);
+  let end = 0;
+  for (const [name, offset, zeros, width] of places) {
+    assert.equal(offset, end, `${label}: ${name} follows the value before it`);
+    end = offset + zeros + width;
+    if (width === 0) continue;
+    const value: string = name.startsWith("0x") ? hex(expectedBytes(name, input)) : (fixed[name] ?? input[name]);
+    const part = fromHex(value.startsWith("0x") ? value : "0x" + BigInt(value).toString(16).padStart(2 * width, "0"));
+    assert.equal(part.length, width, `${label}: ${name} has the bytes of its value`);
+    bytes.set(part, offset + zeros);
+  }
+  assert.equal(end, total, `${label}: the values fill the length`);
+  return bytes;
+}
+
+// The good bytes with the one fault that a field of the input names.
+function withFault(good: Uint8Array, input: Fields): Uint8Array {
+  if (input.extraBytes !== undefined) return Uint8Array.from(Buffer.concat([good, fromHex(input.extraBytes)]));
+  if (input.missingBytes !== undefined) return good.slice(0, good.length - Number(input.missingBytes));
+  const faulty = Uint8Array.from(good);
+  // The length of the record is the number in the 32 bytes at offset 64 of Deposited.
+  if (input.recordLength !== undefined) faulty.set(fromHex("0x" + BigInt(input.recordLength).toString(16).padStart(64, "0")), 64);
+  if (input.changedByte !== undefined) faulty[Number(input.changedByte.offset)] = Number(input.changedByte.value);
+  return faulty;
+}
+
+// A case of a name. Good: the bytes of its layout, and the topic if it is an event. With a fault:
+// those bytes with the fault, and the reason that the README gives for the field.
+function checkName(c: Worked): void {
+  const faults = faultFields.filter((name) => Object.hasOwn(c.input, name));
+  const good = expectedOfName(c.label, withoutFault(c.input));
+  if (faults.length === 0) {
+    const text = eventText[c.label];
+    assert.ok(c.bytes === hex(good), `${c.id}: bytes`);
+    if (text !== undefined) assert.ok(c.topic === hex(keccak256(ascii(text))), `${c.id}: topic`);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", ...(text === undefined ? [] : ["topic"])], c.id);
+    return;
+  }
+  assert.equal(faults.length, 1, `${c.id}: one fault`);
+  const faulty = withFault(good, c.input);
+  assert.ok(hex(faulty) !== hex(good), `${c.id}: the fault changes the bytes`);
+  assert.ok(c.bytes === hex(faulty), `${c.id}: the bytes with the fault`);
+  assert.equal(c.refused, reasonOfFault[faults[0]], c.id);
+  assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
+}
+
 // ---- Running the program.
 
 type Ran = { status: number | null; stdout: string; stderr: string; written: string[]; text: string };
@@ -709,7 +847,9 @@ test("the test's own layouts fill each length of this round and cover every labe
   }
   assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303", "0x0508", "0x050d", "0x050e", "0xff03"]);
   assert.deepEqual(Object.keys(fixedBytes), ["0x0303", "0x0508", "0x050d", "0x050e", "0xff03"]);
-  assert.deepEqual([...new Set(given.cases.map((c) => c.label))].sort(), Object.keys(lengthOf).sort());
+  const inInputs = [...new Set(given.cases.map((c) => c.label))].sort();
+  assert.deepEqual(inInputs.filter((label) => !isName(label)), Object.keys(lengthOf).sort());
+  assert.deepEqual(inInputs.filter(isName), [...tenNames].sort());
   for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
 });
 
@@ -812,10 +952,13 @@ test("with the output path as its only argument the program works out the inputs
   assert.ok(ran.text === JSON.stringify({ interfaceVersion: "0x0100", cases }, null, 2) + "\n", "the output is that of the same cases in the merged run");
 });
 
-test("every case of both files has a result or a refusal, and the program counts them", () => {
+test("every case of the files has a result or a refusal, a case of a name has bytes and no result, and the program counts them", () => {
   assert.deepEqual([own.status, own.stderr, own.written], [0, "", ["output.json"]]);
   assert.equal(ownCases.length, given.cases.length);
-  for (const c of ownCases) assert.ok((c.result === undefined) !== (c.refused === undefined), c.id);
+  for (const c of ownCases) {
+    if (isName(c.label)) assert.ok(c.bytes !== undefined && c.result === undefined, c.id);
+    else assert.ok((c.result === undefined) !== (c.refused === undefined), c.id);
+  }
   const refused = ownCases.filter((c) => c.refused !== undefined).length;
   assert.equal(own.stdout, `${ownCases.length} cases: ${ownCases.length - refused} good, ${refused} refused\n`);
 });
@@ -838,13 +981,17 @@ test("the reason found is the one that the inputs name, and no good case is refu
   assert.equal(ownCases.length, given.cases.length);
   for (const [i, c] of ownCases.entries()) {
     assert.equal(c.refused, given.cases[i].refused, c.id);
-    if (c.refused !== undefined) checkRefused(c, c.refused);
+    if (c.refused === undefined) continue;
+    // A refused case of a name shows its faulty bytes in front of the reason.
+    if (isName(c.label)) assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
+    else checkRefused(c, c.refused);
   }
 });
 
 test("every good case has the bytes of its layout, the length of its label and the hash of those bytes", () => {
-  const cases = ownCases.filter((c) => c.refused === undefined && c.input.leaves === undefined);
-  assert.equal(cases.length, good.filter((c) => c.input.leaves === undefined).length);
+  // The good cases of a name have no hash: they are checked with the ten names below.
+  const cases = ownCases.filter((c) => c.refused === undefined && c.input.leaves === undefined && !isName(c.label));
+  assert.equal(cases.length, good.filter((c) => c.input.leaves === undefined && !isName(c.label)).length);
   for (const c of cases) {
     if (isEmptyNode(c)) {
       checkEmptyNode(c);
@@ -888,6 +1035,9 @@ test("an empty tree of each kind has a root of 32 zero bytes and no bytes that w
 });
 
 test("without refused and madeFrom and with other ids the output is the same apart from the ids", (t) => {
+  for (const fault of faultFields) {
+    assert.ok(given.cases.some((c) => isName(c.label) && Object.hasOwn(c.input, fault)), `the cases have a case of a name with ${fault}`);
+  }
   const neutral = given.cases.map(({ label, input }, i) => ({ id: `case-${i}`, label, input }));
   const ran = runOn(t, neutral);
   assert.deepEqual([ran.status, ran.stderr, ran.written], [0, "", ["output.json"]]);
@@ -1936,6 +2086,444 @@ test("a refusal is found in every field that has one", (t) => {
   for (const [i, [reason]] of refusing.entries()) checkRefused(worked[bases.length + i], reason);
 });
 
+// ---- Events, the sanctions question and three calls.
+
+const firstOfName = (label: string, entryKind?: string): Case => {
+  const found = good.find((c) => c.label === label && (entryKind === undefined || c.input.entryKind === entryKind));
+  assert.ok(found, `the inputs have a good case of ${label}${entryKind === undefined ? "" : ` with entryKind ${entryKind}`}`);
+  return plain(found.id);
+};
+// One good case for each layout of a name: the first of each name, and of payExit the first of each kind.
+const firstOfEachName = (): Case[] =>
+  tenNames.flatMap((name) => (name === "payExit" ? payExitKinds.map((kind) => firstOfName(name, kind)) : [firstOfName(name)]));
+const kindOf = (c: Case): string | undefined => (c.label === "payExit" ? c.input.entryKind : undefined);
+const nameOf = (c: Case): string => (c.label === "payExit" ? `${c.label} of kind ${c.input.entryKind}` : c.label);
+
+test("the test's own layouts of the ten names fill the lengths that the ADR gives", () => {
+  assert.equal(tenNames.length, 10);
+  assert.deepEqual([...Object.keys(nameLayouts), "payExit"].sort(), [...tenNames].sort());
+  // Section 10: 320, 64, 64, 96, 128 and 448 bytes of event data, a question of 36 bytes, and
+  // inputs of 1,055, 203 and, by the kind of the exit entry, 194, 257, 257 and 235 bytes.
+  const totals = Object.fromEntries(Object.entries(nameLayouts).map(([name, layout]) => [name, layout.total]));
+  assert.deepEqual(totals, {
+    Deposited: 320,
+    RootRejected: 64,
+    RootVoided: 64,
+    RootDelayed: 96,
+    PayoutRefused: 128,
+    ExitEntry: 448,
+    isSanctioned: 36,
+    refundDeposit: 1055,
+    collectDepositFee: 203,
+  });
+  assert.deepEqual(Object.entries(payExitLayouts).map(([kind, layout]) => [kind, layout.total]), [["2", 194], ["3", 194], ["4", 257], ["5", 257], ["6", 235]]);
+  for (const [name, { total, places }] of [...Object.entries(nameLayouts), ...Object.entries(payExitLayouts)]) {
+    let end = 0;
+    for (const [value, offset, zeros, width] of places) {
+      assert.equal(offset, end, `${name}: ${value}`);
+      // A line or a record has the length of its label.
+      if (value.startsWith("0x")) assert.equal(width, lengthOf[value], `${name}: ${value}`);
+      end = offset + zeros + width;
+    }
+    assert.equal(end, total, name);
+  }
+  // Every value of an event stands in a word of 32 bytes, apart from the record of Deposited
+  // with the zero bytes behind it, which fill 7 words.
+  for (const name of Object.keys(eventText)) {
+    for (const [value, offset, zeros, width] of nameLayouts[name].places) {
+      if (name === "Deposited" && offset >= 96) continue;
+      assert.deepEqual([offset % 32, zeros + width], [0, 32], `${name}: ${value}`);
+    }
+  }
+  assert.equal(203 + 21, 7 * 32);
+  assert.deepEqual(Object.keys(eventText), tenNames.slice(0, 6));
+  // By hand: 12 and 21 zero bytes in Deposited, 24 before a restart number, twice 31 in
+  // RootDelayed, 31 and 12 in PayoutRefused, 12 in the question, and in ExitEntry 31, 20, three
+  // times 24, twice 12 and 31. A call has none.
+  const padding = Object.fromEntries(Object.entries(nameLayouts).map(([name, layout]) => [name, paddingOf(layout).length]));
+  assert.deepEqual(padding, {
+    Deposited: 33,
+    RootRejected: 24,
+    RootVoided: 24,
+    RootDelayed: 62,
+    PayoutRefused: 43,
+    ExitEntry: 178,
+    isSanctioned: 12,
+    refundDeposit: 0,
+    collectDepositFee: 0,
+  });
+  for (const layout of Object.values(payExitLayouts)) assert.equal(paddingOf(layout).length, 0);
+});
+
+test("the program's table has the ten names and the five kinds of payExit, each with the length and the event text typed here", () => {
+  const table: Fields = names;
+  assert.deepEqual(Object.keys(table).sort(), [...tenNames].sort());
+  assert.ok(tenNames.every((name) => !labels.some((label) => label.number === name)), "no name stands in the table of the labels");
+  const rows: [name: string, row: Fields, layout: NameLayout][] = [
+    ...Object.keys(nameLayouts).map((name): [string, Fields, NameLayout] => [name, table[name], nameLayouts[name]]),
+    ...payExitKinds.map((kind): [string, Fields, NameLayout] => [`payExit ${kind}`, table.payExit.kinds[kind], payExitLayouts[kind]]),
+  ];
+  assert.deepEqual(Object.keys(table.payExit.kinds), payExitKinds);
+  for (const [name, row, layout] of rows) {
+    assert.equal(row.bytes, layout.total, name);
+    const widths = row.pieces.reduce((sum: number, piece: number | Fields) => sum + (typeof piece === "number" ? piece : piece.bytes), 0);
+    assert.equal(widths, layout.total, `${name}: the fields and the padding fill the length`);
+    assert.equal(row.event, eventText[name.split(" ")[0]], `${name}: the text of the event`);
+    assert.equal(row.paddingRefused === true, refusesPadding.includes(name), `${name}: whether a padding byte is refused`);
+  }
+});
+
+test("every good case of a name has the bytes of its layout with the length of the ADR, and a topic only if it is an event", () => {
+  const cases = ownCases.filter((c) => isName(c.label) && c.refused === undefined);
+  assert.equal(cases.length, good.filter((c) => isName(c.label)).length);
+  for (const c of cases) {
+    checkName(c);
+    assert.equal(bytesOf(c.bytes!), nameLayoutOf(c.label, c.input).total, `${c.id}: length`);
+    assert.equal(c.topic !== undefined, Object.hasOwn(eventText, c.label), `${c.id}: topic`);
+    if (c.topic !== undefined) assert.equal(bytesOf(c.topic), 32, `${c.id}: length of the topic`);
+    assert.ok(c.result === undefined && c.signed === undefined, `${c.id}: no result and no signed bytes`);
+  }
+  for (const name of tenNames) assert.ok(cases.some((c) => c.label === name), `the inputs have a good case of ${name}`);
+  // SIE-232 rule 10: one of each route, one of each row of payExit, and of ExitEntry also a cancelled claim.
+  const has = (label: string, field: string, value: string, more: Fields = {}): boolean =>
+    cases.some((c) => c.label === label && c.input[field] === value && Object.entries(more).every(([name, other]) => c.input[name] === other));
+  for (const route of ["1", "2", "3", "4", "5", "6"]) assert.ok(has("PayoutRefused", "route", route), `the inputs have a good PayoutRefused of route ${route}`);
+  for (const kind of payExitKinds) assert.ok(has("payExit", "entryKind", kind), `the inputs have a good payExit of kind ${kind}`);
+  for (const kind of ["1", "2"]) assert.ok(has("payExit", "entryKind", "5", { kind }), `the inputs have a good payExit of kind 5 with a record of kind ${kind}`);
+  for (const kind of ["0", ...payExitKinds.filter((kind) => kind !== "3")]) assert.ok(has("ExitEntry", "entryKind", kind), `the inputs have a good ExitEntry of kind ${kind}`);
+});
+
+test("the six topics differ, and each is the same for every case of its event", () => {
+  const topics = new Map<string, Set<string>>();
+  for (const c of ownCases) {
+    if (c.topic === undefined) continue;
+    topics.set(c.label, (topics.get(c.label) ?? new Set()).add(c.topic));
+  }
+  assert.deepEqual([...topics.keys()].sort(), Object.keys(eventText).sort());
+  for (const [name, found] of topics) assert.equal(found.size, 1, name);
+  assert.equal(new Set([...topics.values()].flatMap((found) => [...found])).size, 6);
+});
+
+test("RootRejected and RootVoided with the same values have the same bytes and another topic", (t) => {
+  const [rejected, voided] = [plain("root-rejected"), plain("root-voided")];
+  assert.deepEqual([rejected.label, voided.label], ["RootRejected", "RootVoided"]);
+  assert.deepEqual(rejected.input, voided.input);
+  const other = { rootHash: bytes32("5a"), restartNumber: "2" };
+  const worked = workedOut(t, [rejected, voided, { id: "rejected, other values", label: "RootRejected", input: other }, { id: "voided, other values", label: "RootVoided", input: other }]);
+  for (const c of worked) checkName(c);
+  for (const [first, second] of [worked.slice(0, 2), worked.slice(2)]) {
+    assert.ok(first.bytes === second.bytes, `${second.id}: the same bytes`);
+    assert.ok(first.topic !== second.topic, `${second.id}: another topic`);
+  }
+  assert.ok(worked[0].bytes !== worked[2].bytes && worked[0].topic === worked[2].topic, "other values give other bytes under the same topic");
+});
+
+test("every refused case of a name has the reason that the inputs name, and its bytes are those of its good case with the one fault", () => {
+  const cases = ownCases.filter((c) => isName(c.label) && c.refused !== undefined);
+  assert.equal(cases.length, given.cases.filter((c) => isName(c.label) && c.refused !== undefined).length);
+  for (const c of cases) {
+    const from = given.cases.find((other) => other.id === c.id)!;
+    assert.equal(c.refused, from.refused, c.id);
+    checkName(c);
+    // The case it was made from has the same fields without the fault, and is good.
+    const base = ownCases.find((other) => other.id === from.madeFrom);
+    assert.ok(base !== undefined && base.label === c.label && base.refused === undefined, `${c.id}: made from a good case of ${c.label}`);
+    assert.deepEqual(withoutFault(c.input), base.input, c.id);
+    assert.ok(c.bytes === hex(withFault(fromHex(base.bytes!), c.input)), `${c.id}: the bytes of ${base.id} with the fault`);
+  }
+  // SIE-232 rule 10: one byte less and one more for each name and each kind of payExit, 202 and
+  // 204 as the length of the record in Deposited, and a padding byte in the four events.
+  const has = (label: string, fault: string, value: unknown, kind?: string): boolean =>
+    cases.some((c) => c.label === label && JSON.stringify(c.input[fault]) === JSON.stringify(value) && (kind === undefined || c.input.entryKind === kind));
+  for (const base of firstOfEachName()) {
+    assert.ok(has(base.label, "missingBytes", "1", kindOf(base)), `the inputs have a ${nameOf(base)} that is one byte short`);
+    assert.ok(cases.some((c) => c.label === base.label && bytesOf(c.input.extraBytes ?? "0x") === 1 && (kindOf(base) ?? c.input.entryKind) === c.input.entryKind), `the inputs have a ${nameOf(base)} that is one byte long`);
+  }
+  for (const length of ["202", "204"]) assert.ok(has("Deposited", "recordLength", length), `the inputs have a Deposited with ${length} as the length of its record`);
+  for (const name of refusesPadding) {
+    for (const [value, offset, zeros] of nameLayouts[name].places) {
+      if (zeros === 0) continue;
+      // The first byte of the padding, and the last, which stands directly in front of the value.
+      assert.ok(cases.some((c) => c.label === name && c.input.changedByte?.offset === String(offset + zeros - 1)), `the inputs have a ${name} with the padding byte in front of ${value} changed`);
+    }
+    assert.ok(cases.some((c) => c.label === name && Number(c.input.changedByte?.offset) % 32 === 0), `the inputs have a ${name} with the first byte of a padded word changed`);
+  }
+});
+
+test("a case of a name is worked out from its label and input alone: under the id, refused and madeFrom of another case the output is the same", (t) => {
+  const ofNames = given.cases.filter((c) => isName(c.label));
+  // Each case gets what the next one has, so that a good case stands under a refused one and the other way round.
+  const exchanged = ofNames.map(({ label, input }, i) => {
+    const { id, refused, madeFrom } = ofNames[(i + 1) % ofNames.length];
+    return { id, label, input, refused, madeFrom };
+  });
+  assert.ok(exchanged.some((c, i) => c.refused !== undefined && ofNames[i].refused === undefined), "a good case under the refused and the madeFrom of another");
+  assert.ok(exchanged.some((c, i) => c.refused === undefined && ofNames[i].refused !== undefined), "a refused case without refused and madeFrom");
+  assert.ok(exchanged.some((c, i) => c.refused !== undefined && ofNames[i].refused !== undefined && c.refused !== ofNames[i].refused), "a refused case under another reason");
+  const ran = runOn(t, exchanged);
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [0, "", ["output.json"]]);
+  const worked: Worked[] = JSON.parse(ran.text).cases;
+  assert.equal(worked.length, ofNames.length);
+  for (const [i, c] of worked.entries()) {
+    const own = ownCases.find((other) => other.id === ofNames[i].id)!;
+    assert.equal(c.id, exchanged[i].id);
+    assert.ok(JSON.stringify({ ...c, id: own.id }) === JSON.stringify(own), `${own.id}: the same output under the id of ${c.id}`);
+  }
+});
+
+test("one changed byte or number in a field of a name gives other bytes at the place of that field and nowhere else", (t) => {
+  // Where the bytes hold one field: its own value, also in a line or a record, and the note hash
+  // of a deposit record for the fields that the note holds (SIE-258 rule 5).
+  const inTheNote = ["keyRoot", "spendSecretHash", "randomness", "keyIndex", "amountCredited", "asset", "feeCredits"];
+  const placesOf = (layout: NameLayout, field: string): [from: number, to: number][] =>
+    layout.places.flatMap(([name, offset, zeros, width]): [number, number][] => {
+      if (name === field) return [[offset + zeros, offset + zeros + width]];
+      if (!name.startsWith("0x")) return [];
+      return layoutOf[name]
+        .filter(([inner]) => inner === field || (name === "0x0601" && inner === "noteHash" && inTheNote.includes(field)))
+        .map(([, at, bytes]): [number, number] => [offset + at, offset + at + bytes]);
+    });
+  // Another value that the ADR allows, or none: the note version is 1 alone, the kind of an exit
+  // entry is no part of the bytes of payExit and is tried for ExitEntry below, and a forced debt
+  // takes a request record alone. One more leaves a fee or a tip with three significant digits,
+  // so each gets ten times as much, which stays below the share.
+  const otherOf = (base: Case, name: string, value: string): string | undefined => {
+    if (name === "version" || name === "entryKind") return undefined;
+    if (name === "kind") return base.input.entryKind === "5" ? "1" : undefined;
+    if (feeAndTip.includes(name)) return value + "0";
+    return value.startsWith("0x") ? otherLastDigit(value) : oneMore(value);
+  };
+  // The first good ExitEntry has no older age, so its old markers must stay zero: the sample
+  // with two old notes takes another value in every field.
+  const bases = firstOfEachName().map((base) => (base.label === "ExitEntry" ? plain("exit-entry-change-two-notes-older-age") : base));
+  const cases: Case[] = [];
+  const places: [from: number, to: number][][] = [];
+  for (const base of bases) {
+    cases.push(base);
+    places.push([]);
+    for (const [name, value] of Object.entries(base.input)) {
+      const other = otherOf(base, name, value);
+      if (other === undefined) continue;
+      cases.push(changed(base.id, `${name} changed`, (c) => (c.input[name] = other)));
+      places.push(placesOf(nameLayoutOf(base.label, base.input), name));
+    }
+  }
+  // A claim without an older age may become a forced debt without one: the kind is the last of its 32 bytes.
+  cases.push(plain("exit-entry-claim-eth-vault"), changed("exit-entry-claim-eth-vault", "entryKind changed", (c) => (c.input.entryKind = "4")));
+  places.push([], placesOf(nameLayouts.ExitEntry, "entryKind"));
+  assert.deepEqual(places.at(-1), [[63, 64]]);
+  // By hand from the tables of the ADR. A deposit record has 15 values in the inputs, of which
+  // the version stays: 14, with the caller 15 in Deposited, with four more 18 in refundDeposit,
+  // with the marker 15 in a refund. Then 2, 2, 3 and 4 in the three root events and
+  // PayoutRefused, 13 beside the kind in ExitEntry and that kind, 1 in the question, 8 in a line
+  // of each of the kinds 2 and 3, and of the 16 values of a record 15 under kind 4, where the
+  // kind of the record stays, and 16 under kind 5.
+  assert.equal(cases.length - bases.length - 1, 15 + 2 + 2 + 3 + 4 + 13 + 1 + 1 + 18 + 8 + 8 + 15 + 16 + 15 + 14);
+  const worked = workedOut(t, cases);
+  let base = worked[0];
+  for (const [i, c] of worked.entries()) {
+    checkName(c);
+    if (!c.id.includes(", ")) {
+      base = c;
+      continue;
+    }
+    assert.ok(c.id.startsWith(`${base.id}, `), c.id);
+    const [before, after] = [fromHex(base.bytes!), fromHex(c.bytes!)];
+    assert.ok(before.length === after.length, `${c.id}: as many bytes`);
+    const differing = [...before.keys()].filter((at) => before[at] !== after[at]);
+    assert.ok(places[i].length > 0, `${c.id}: the field has a place`);
+    assert.ok(differing.every((at) => places[i].some(([from, to]) => at >= from && at < to)), `${c.id}: no byte differs outside the place of the field`);
+    for (const [from, to] of places[i]) assert.ok(differing.some((at) => at >= from && at < to), `${c.id}: a byte differs from offset ${from} on`);
+    assert.ok(c.topic === base.topic, `${c.id}: the same topic`);
+  }
+});
+
+test("the kind of the exit entry is no part of the bytes of payExit: a line under kind 2 and 3, and a request record under kind 4 and 5, have the same bytes", (t) => {
+  const pairs: [id: string, kind: string][] = [["pay-exit-slow-debt", "3"], ["pay-exit-late-quick-debt", "2"], ["pay-exit-forced-debt", "5"], ["pay-exit-converted-request", "4"]];
+  const worked = workedOut(t, pairs.flatMap(([id, kind]) => [plain(id), changed(id, `under kind ${kind}`, (c) => (c.input.entryKind = kind))]));
+  for (let i = 0; i < worked.length; i += 2) {
+    const [base, other] = [worked[i], worked[i + 1]];
+    assert.notEqual(other.input.entryKind, base.input.entryKind);
+    checkName(base);
+    checkName(other);
+    assert.ok(other.bytes === base.bytes, `${other.id}: the same bytes`);
+  }
+});
+
+// Good cases of a name at the edge of a rule, each made from a good case of the inputs.
+const acceptingNames: Case[] = [
+  // A late Quick debt is a debt like a Slow one: no owner, no receiver, and its own marker as the first old one.
+  changed("exit-entry-slow-debt-older-age", "a late Quick debt", (c) => (c.input.entryKind = "3")),
+  // A debt without an older age names no old note, and a change may have one old note alone.
+  changed("exit-entry-forced-debt-older-age", "without an older age", (c) => Object.assign(c.input, { withdrawalAge: "0", oldMarker1: bytes32("00"), oldSpend1: bytes32("00") })),
+  changed("exit-entry-change-two-notes-older-age", "one old note", (c) => Object.assign(c.input, { oldMarker2: bytes32("00"), oldSpend2: bytes32("00") })),
+  // For kind 4 the largest request number fills the last 8 bytes.
+  changed("exit-entry-forced-debt-older-age", "the largest request number", (c) => (c.input.oldSpend1 = "0x" + "00".repeat(24) + "ff".repeat(8))),
+  // The largest number that each padded value holds, and 0.
+  changed("exit-entry-change-two-notes-older-age", "amount 2^96 - 1", (c) => (c.input.amount = String(two96 - 1n))),
+  ...["age", "filedAt", "withdrawalAge"].map((name) => changed("exit-entry-change-two-notes-older-age", `${name} 2^64 - 1`, (c) => (c.input[name] = String(2n ** 64n - 1n)))),
+  changed("exit-entry-change-two-notes-older-age", "vault 255", (c) => (c.input.vault = "255")),
+  changed("exit-entry-change-two-notes-older-age", "amount 0", (c) => (c.input.amount = "0")),
+  ...["0", String(2n ** 64n - 1n)].map((number) => changed("root-rejected", `restart number ${number}`, (c) => (c.input.restartNumber = number))),
+  // The line ID is zero for routes 5 and 6 only by rule: another route may have any.
+  changed("payout-refused-forced", "a zero line ID", (c) => (c.input.lineId = bytes32("00"))),
+  // A map is given as its byte, and the ADR sections of this round name no bit that must be clear.
+  ...["ownerSeats", "watcherSeats"].flatMap((name) => ["0x00", "0xff"].map((map) => changed("root-delayed", `${name} ${map}`, (c) => (c.input[name] = map)))),
+  // An address of zero bytes is an address.
+  changed("deposited", "caller zero", (c) => (c.input.caller = address20(0))),
+  changed("is-sanctioned", "address zero", (c) => (c.input.address = address20(0))),
+];
+
+test("a value of a name at the edge of a rule is worked out", (t) => {
+  const bases = [...new Set(acceptingNames.map((c) => c.id.split(", ")[0]))].map(plain);
+  const worked = workedOut(t, [...bases, ...acceptingNames]);
+  for (const c of worked) {
+    checkName(c);
+    assert.equal(c.refused, undefined, c.id);
+  }
+  for (const c of worked.slice(bases.length)) {
+    const base = worked.find((other) => other.id === c.id.split(", ")[0])!;
+    assert.ok(c.bytes !== base.bytes && bytesOf(c.bytes!) === bytesOf(base.bytes!), `${c.id}: other bytes, and as many`);
+  }
+});
+
+// Faults that the inputs have no case for. Each is one field beside the fields of a good case.
+const withFaults: Case[] = [
+  ...firstOfEachName().flatMap((base) => {
+    const { total } = nameLayoutOf(base.label, base.input);
+    return [
+      changed(base.id, "two zero bytes more", (c) => (c.input.extraBytes = "0x0000")),
+      changed(base.id, "32 bytes more", (c) => (c.input.extraBytes = bytes32("ee"))),
+      changed(base.id, "two bytes missing", (c) => (c.input.missingBytes = "2")),
+      changed(base.id, "32 bytes missing", (c) => (c.input.missingBytes = "32")),
+      changed(base.id, "every byte missing", (c) => (c.input.missingBytes = String(total))),
+    ];
+  }),
+  // "What payExit takes": 194, 257 and 235 bytes. The kind of the entry says which is right, also
+  // where the bytes have the length of another kind.
+  ...([
+    ["pay-exit-slow-debt", "extraBytes", "0x" + "00".repeat(257 - 194)],
+    ["pay-exit-slow-debt", "extraBytes", "0x" + "00".repeat(235 - 194)],
+    ["pay-exit-late-quick-debt", "extraBytes", "0x" + "00".repeat(257 - 194)],
+    ["pay-exit-forced-debt", "missingBytes", String(257 - 194)],
+    ["pay-exit-forced-debt", "missingBytes", String(257 - 235)],
+    ["pay-exit-claim", "missingBytes", String(257 - 194)],
+    ["pay-exit-claim", "missingBytes", String(257 - 235)],
+    ["pay-exit-refund", "extraBytes", "0x" + "00".repeat(257 - 235)],
+    ["pay-exit-refund", "missingBytes", String(235 - 194)],
+  ] as [string, string, string][]).map(([id, fault, value]) => changed(id, `${fault} to the length of another kind, ${value.length} characters`, (c) => (c.input[fault] = value))),
+  // Any other length of the record than 203, as a number of 32 bytes: also one whose last byte is 203.
+  ...["0", "1", "459", String(203n * 2n ** 248n), String(2n ** 256n - 1n)].map((length) => changed("deposited", `record length ${length}`, (c) => (c.input.recordLength = length))),
+  // In the four events, the first and the last zero byte in front of each padded value, with a
+  // low and with a high value.
+  ...refusesPadding.flatMap((name) =>
+    nameLayouts[name].places
+      .filter(([, , zeros]) => zeros > 0)
+      .flatMap(([value, offset, zeros]) =>
+        [[offset, "0xff"], [offset + zeros - 1, "0x80"], [offset + 1, "0x01"]].map(([at, byte]) =>
+          changed(name === "ExitEntry" ? "exit-entry-change-two-notes-older-age" : firstOfName(name).id, `byte ${at} in front of ${value} changed to ${byte}`, (c) => (c.input.changedByte = { offset: String(at), value: byte })),
+        ),
+      ),
+  ),
+  // A cancelled claim is a marker and 416 zero bytes: the padding is there as in any other entry.
+  changed("exit-entry-cancelled-claim", "a padding byte changed", (c) => (c.input.changedByte = { offset: "32", value: "0x01" })),
+];
+
+test("a fault of a name that the inputs have no case for gives the bytes with the fault and the reason of the README", (t) => {
+  // 5 for each of the 14 layouts, 9 of payExit, 5 lengths of the record, and 3 for each of the
+  // 1 + 1 + 2 + 8 padded values of the four events, then the cancelled claim.
+  assert.equal(withFaults.length, 5 * 14 + 9 + 5 + 3 * 12 + 1);
+  const bases = [...new Set(withFaults.map((c) => c.id.split(", ")[0]))].map(plain);
+  const worked = workedOut(t, [...bases, ...withFaults]);
+  for (const c of worked) checkName(c);
+  for (const c of worked.slice(0, bases.length)) assert.equal(c.refused, undefined, c.id);
+  for (const c of worked.slice(bases.length)) assert.notEqual(c.refused, undefined, c.id);
+  // With every byte missing no byte is left.
+  for (const c of worked.filter((c) => c.id.endsWith(", every byte missing"))) assert.ok(c.bytes === "0x" && c.refused === "length", c.id);
+});
+
+// ---- The reader of a name alone, on bytes. It knows the name and, for payExit, the kind of the entry.
+
+// The reason for which the reader refuses the bytes, or undefined where it takes them.
+function readerSays(c: Case, bytes: Uint8Array, kind = kindOf(c)): string | undefined {
+  try {
+    readName(c.label, bytes, kind === undefined ? undefined : BigInt(kind));
+    return undefined;
+  } catch (error) {
+    assert.ok(error instanceof Refused, `${c.id}: the reader takes the bytes or refuses them`);
+    return error.message;
+  }
+}
+const goodNames = (): Case[] => good.filter((c) => isName(c.label)).map((c) => plain(c.id));
+const withByte = (bytes: Uint8Array, at: number, value: number): Uint8Array => bytes.map((byte, i) => (i === at ? value : byte));
+
+test("the reader takes the good bytes of every name and kind, and refuses them as length with one byte less, with one more and with none", () => {
+  const cases = goodNames();
+  for (const base of firstOfEachName()) assert.ok(cases.some((c) => c.id === base.id), base.id);
+  for (const c of cases) {
+    const bytes = expectedOfName(c.label, c.input);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+    assert.equal(readerSays(c, bytes.subarray(0, bytes.length - 1)), "length", `${c.id}: one byte less`);
+    for (const more of [0x00, 0xff]) assert.equal(readerSays(c, joined(bytes, Uint8Array.of(more))), "length", `${c.id}: one byte more`);
+    assert.equal(readerSays(c, joined(bytes, new Uint8Array(32))), "length", `${c.id}: 32 bytes more`);
+    assert.equal(readerSays(c, new Uint8Array(0)), "length", `${c.id}: no bytes`);
+  }
+});
+
+test("the reader refuses each single padding byte that is not zero as padding, in the four events, and takes any other changed byte", () => {
+  const cases = goodNames().filter((c) => refusesPadding.includes(c.label));
+  for (const name of refusesPadding) assert.ok(cases.some((c) => c.label === name), name);
+  for (const c of cases) {
+    const bytes = expectedOfName(c.label, c.input);
+    const padding = paddingOf(nameLayouts[c.label]);
+    assert.ok(padding.length > 0 && padding.every((at) => bytes[at] === 0), `${c.id}: the padding is zero`);
+    for (const at of bytes.keys()) {
+      for (const value of [0x01, 0x80, 0xff]) {
+        if (bytes[at] === value) continue;
+        assert.equal(readerSays(c, withByte(bytes, at, value)), padding.includes(at) ? "padding" : undefined, `${c.id}: byte ${at} changed to ${value}`);
+      }
+    }
+  }
+});
+
+test("the reader names no refusal for a padding byte in Deposited, PayoutRefused and the question", () => {
+  const cases = goodNames().filter((c) => ["Deposited", "PayoutRefused", "isSanctioned"].includes(c.label));
+  assert.deepEqual([...new Set(cases.map((c) => c.label))], ["Deposited", "PayoutRefused", "isSanctioned"]);
+  for (const c of cases) {
+    const bytes = expectedOfName(c.label, c.input);
+    const padding = paddingOf(nameLayouts[c.label]);
+    assert.ok(padding.length > 0 && padding.every((at) => bytes[at] === 0), `${c.id}: the padding is zero`);
+    for (const at of padding) {
+      for (const value of [0x01, 0x80, 0xff]) assert.equal(readerSays(c, withByte(bytes, at, value)), undefined, `${c.id}: padding byte ${at} changed to ${value}`);
+    }
+  }
+});
+
+test("the reader refuses as length any other length of the record in Deposited than 203, read from all 32 bytes at offset 64", () => {
+  const c = plain("deposited");
+  const bytes = expectedOfName(c.label, c.input);
+  assert.ok(bytes.subarray(64, 95).every((byte) => byte === 0) && bytes[95] === 203, "the good bytes have 203 as the length of the record");
+  for (const length of [0, 1, 202, 204, 255]) assert.equal(readerSays(c, withByte(bytes, 95, length)), "length", `length ${length}`);
+  // A higher byte of the number, with 203 still in the last one.
+  for (let at = 64; at < 95; at++) {
+    for (const value of [0x01, 0xff]) assert.equal(readerSays(c, withByte(bytes, at, value)), "length", `byte ${at} of the length changed to ${value}`);
+  }
+});
+
+test("the reader takes the bytes of payExit by the kind of the entry: under a kind of another length they are refused as length", () => {
+  // "What payExit takes": 194 bytes for the kinds 2 and 3, 257 for 4 and 5, 235 for 6.
+  const sameLength = [["2", "3"], ["3", "2"], ["4", "5"], ["5", "4"]];
+  const cases = goodNames().filter((c) => c.label === "payExit");
+  assert.deepEqual([...new Set(cases.map((c) => c.input.entryKind))], payExitKinds);
+  for (const c of cases) {
+    const bytes = expectedOfName(c.label, c.input);
+    for (const kind of payExitKinds) {
+      const taken = kind === c.input.entryKind || sameLength.some(([own, other]) => own === c.input.entryKind && other === kind);
+      assert.equal(readerSays(c, bytes, kind), taken ? undefined : "length", `${c.id}: read under kind ${kind}`);
+    }
+  }
+});
+
 // ---- Stops. The unchanged case goes first, so the stop is at the changed one.
 
 const stopping: [message: string, c: Case][] = [
@@ -2212,11 +2800,236 @@ stopping.push(
   ["rootContract in input is not lower-case hex", changed("root-normal", "an address in capitals", (c) => (c.input.rootContract = c.input.rootContract.replace("a0", "A0")))],
 );
 
+// The ten names. In a case of a name only a fault field leads to a refusal: everything else that
+// is wrong stops the program.
+const noGoodBytes = (reason: string): string => `no good bytes follow from input: ${reason}`;
+const twoFaults = "more than one of extraBytes, missingBytes, recordLength and changedByte in input";
+const noPaddingByte = "changedByte in input hits no padding byte";
+const noRefusalNamed = "the ADR names no refusal for the bytes with this fault";
+// One fault of each kind that is good where it stands alone: in RootRejected, and for the length
+// of the record in Deposited.
+const oneFault: Fields = { extraBytes: "0xff", missingBytes: "1", recordLength: "202", changedByte: { offset: "32", value: "0x01" } };
+const changedByte = (offset: number | string, value = "0x01") => (c: Case): void => {
+  c.input.changedByte = { offset: String(offset), value };
+};
+const twoNotes = "exit-entry-change-two-notes-older-age";
+stopping.push(
+  // The names are spelled as in the README, and no label number stands for one.
+  ...["deposited", "Deposited(bytes,address)", "PAYEXIT", "toString"].map((label): [string, Case] => [`unknown label ${label}`, changed("deposited", `the label ${label}`, (c) => (c.label = label))]),
+  // An unknown field, in each name and each kind of payExit.
+  ...firstOfEachName().map((base): [string, Case] => ["unknown field colour in input", changed(base.id, "unknown field", (c) => colour(c.input))]),
+  ["unknown field colour in input", changed("root-rejected-short", "unknown field in a case that would be refused", (c) => colour(c.input))],
+  ["input is not an object", changed("root-rejected", "input is a list", (c) => (c.input = []))],
+  // A field of another name, and a value that the program works out.
+  ["unknown field caller in input", changed("collect-deposit-fee", "the caller of Deposited", (c) => (c.input.caller = address20(1)))],
+  ["unknown field kind in input", changed("pay-exit-refund", "the kind of a record beside a deposit record", (c) => (c.input.kind = "1"))],
+  ["unknown field oneTimeKey in input", changed("pay-exit-slow-debt", "the first hash of a tag beside a line", (c) => (c.input.oneTimeKey = bytes32("21")))],
+  ["unknown field noteHash in input", changed("deposited", "the note hash given", (c) => (c.input.noteHash = bytes32("01")))],
+  ["unknown field topic in input", changed("root-rejected", "the topic given", (c) => (c.input.topic = bytes32("01")))],
+  ["unknown field selector in input", changed("is-sanctioned", "the selector given", (c) => (c.input.selector = "0x01020304"))],
+  // A missing field. The kind of the entry says what payExit takes, so nothing is read without it.
+  ["field caller is missing in input", changed("deposited", "without its caller", (c) => delete c.input.caller)],
+  ["field entryKind is missing in input", changed("pay-exit-slow-debt", "without the kind of the entry", (c) => delete c.input.entryKind)],
+  ["field marker is missing in input", changed("pay-exit-refund", "without its marker", (c) => delete c.input.marker)],
+  ["field marker is missing in input", changed("pay-exit-claim", "without its marker", (c) => delete c.input.marker)],
+  // More than one fault field. Each of the two is good alone.
+  ...([
+    ["root-rejected", "extraBytes", "missingBytes"],
+    ["root-rejected", "extraBytes", "changedByte"],
+    ["root-rejected", "missingBytes", "changedByte"],
+    ["deposited", "extraBytes", "recordLength"],
+    ["deposited", "missingBytes", "recordLength"],
+  ] as [string, string, string][]).map(([id, first, second]): [string, Case] => [
+    twoFaults,
+    changed(id, `${first} and ${second}`, (c) => Object.assign(c.input, { [first]: oneFault[first], [second]: oneFault[second] })),
+  ]),
+  // A fault field where the README does not have it: the length of the record outside Deposited,
+  // and a changed byte in a call, which has no padding.
+  ["recordLength stands in a case of RootRejected", changed("root-rejected", "a length of the record", (c) => (c.input.recordLength = "202"))],
+  ["recordLength stands in a case of collectDepositFee", changed("collect-deposit-fee", "a length of the record", (c) => (c.input.recordLength = "202"))],
+  ...["refund-deposit", "pay-exit-slow-debt", "pay-exit-forced-debt", "pay-exit-refund", "collect-deposit-fee"].map((id): [string, Case] => [
+    `changedByte stands in a case of ${plain(id).label}`,
+    changed(id, "a changed byte", changedByte(0)),
+  ]),
+  // A fault that changes nothing, or that cannot be made.
+  ["extraBytes in input has no byte", changed("root-rejected", "extra bytes without a byte", (c) => (c.input.extraBytes = "0x"))],
+  ["extraBytes in input has no byte", changed("pay-exit-refund", "extra bytes without a byte", (c) => (c.input.extraBytes = "0x"))],
+  ["missingBytes in input is 0", changed("root-rejected", "no byte missing", (c) => (c.input.missingBytes = "0"))],
+  // Section 10: RootRejected has 64 bytes and the question 36.
+  ["missingBytes in input is more than the bytes that are there", changed("root-rejected", "65 bytes missing", (c) => (c.input.missingBytes = "65"))],
+  ["missingBytes in input is more than the bytes that are there", changed("is-sanctioned", "2^64 bytes missing", (c) => (c.input.missingBytes = String(2n ** 64n)))],
+  ["recordLength in input is the length of the record", changed("deposited", "203 as the length of the record", (c) => (c.input.recordLength = "203"))],
+  ["recordLength in input does not fit 32 bytes", changed("deposited", "2^256 as the length of the record", (c) => (c.input.recordLength = String(2n ** 256n)))],
+  ["offset in changedByte is outside the data", changed("root-rejected", "the byte behind the last", changedByte(64))],
+  ["offset in changedByte is outside the data", changed(twoNotes, "the byte behind the last", changedByte(448))],
+  ["offset in changedByte is outside the data", changed("root-delayed", "a byte far behind the last", changedByte(String(2n ** 64n)))],
+  ["value in changedByte is the value that the byte has", changed("root-rejected", "a padding byte changed to zero", changedByte(32, "0x00"))],
+  ["value in changedByte is not one byte", changed("root-rejected", "a padding byte changed to two bytes", changedByte(32, "0x0101"))],
+  ["value in changedByte is not one byte", changed("root-rejected", "a padding byte changed to no byte", changedByte(32, "0x"))],
+  // A changed byte that is no padding byte: the root hash, the first and the last byte of the
+  // number, the map, the kind, and a byte of the record or of its length in Deposited.
+  ...([["root-rejected", 0], ["root-rejected", 31], ["root-rejected", 56], ["root-rejected", 63], ["root-voided", 56], ["root-delayed", 63], ["root-delayed", 95], [twoNotes, 0], [twoNotes, 63], [twoNotes, 447]] as [string, number][]).map(
+    ([id, offset]): [string, Case] => [noPaddingByte, changed(id, `byte ${offset} changed`, changedByte(offset))],
+  ),
+  ...[0, 31, 44, 64, 95, 96, 298].map((offset): [string, Case] => [noPaddingByte, changed("deposited", `byte ${offset} changed`, changedByte(offset))]),
+  ...[31, 32, 108].map((offset): [string, Case] => [noPaddingByte, changed("payout-refused-quick", `byte ${offset} changed`, changedByte(offset))]),
+  ...[0, 3, 16].map((offset): [string, Case] => [noPaddingByte, changed("is-sanctioned", `byte ${offset} changed`, changedByte(offset))]),
+  // The 24 zero bytes in front of a request number are part of the value that the input gives:
+  // neither the ADR nor SIE-232 names a refusal for them.
+  ...[320, 343].map((offset): [string, Case] => [noPaddingByte, changed("exit-entry-forced-debt-older-age", `byte ${offset} changed`, changedByte(offset))]),
+  // A changed padding byte in Deposited, PayoutRefused and the question: the ADR names no refusal for it.
+  ...[32, 43, 299, 319].map((offset): [string, Case] => [noRefusalNamed, changed("deposited", `padding byte ${offset} changed`, changedByte(offset))]),
+  ...[0, 30, 96, 107].map((offset): [string, Case] => [noRefusalNamed, changed("payout-refused-quick", `padding byte ${offset} changed`, changedByte(offset))]),
+  ...[4, 15].map((offset): [string, Case] => [noRefusalNamed, changed("is-sanctioned", `padding byte ${offset} changed`, changedByte(offset, "0xff"))]),
+  // The forms of the fault fields.
+  ["missingBytes in input is not a whole number in decimal text", changed("root-rejected", "missing bytes as a JSON number", (c) => (c.input.missingBytes = 1))],
+  ["missingBytes in input is not a whole number in decimal text", changed("root-rejected", "missing bytes with a leading zero", (c) => (c.input.missingBytes = "01"))],
+  ["extraBytes in input is not lower-case hex", changed("root-rejected", "extra bytes in capitals", (c) => (c.input.extraBytes = "0xFF"))],
+  ["recordLength in input is not a whole number in decimal text", changed("deposited", "the length of the record in hex", (c) => (c.input.recordLength = "0xca"))],
+  ["changedByte is not an object", changed("root-rejected", "a changed byte as text", (c) => (c.input.changedByte = "32"))],
+  ["field value is missing in changedByte", changed("root-rejected", "a changed byte without its value", (c) => (c.input.changedByte = { offset: "32" }))],
+  ["field offset is missing in changedByte", changed("root-rejected", "a changed byte without its offset", (c) => (c.input.changedByte = { value: "0x01" }))],
+  ["unknown field colour in changedByte", changed("root-rejected", "unknown field in a changed byte", (c) => (c.input.changedByte = { offset: "32", value: "0x01", colour: "1" }))],
+  ["offset in changedByte is not a whole number in decimal text", changed("root-rejected", "the offset as a JSON number", (c) => (c.input.changedByte = { offset: 32, value: "0x01" }))],
+  ["value in changedByte is not lower-case hex", changed("root-rejected", "the value in capitals", changedByte(32, "0xFF"))],
+  // An unknown route and an unknown kind of an exit entry. ExitEntry has 0 for a cancelled claim, payExit has not.
+  ...["0", "7", "255"].map((route): [string, Case] => [ruledOut("route"), changed("payout-refused-quick", `route ${route}`, (c) => (c.input.route = route))]),
+  ...["1", "7", "255"].map((kind): [string, Case] => [ruledOut("entryKind"), changed("exit-entry-claim-eth-vault", `entry kind ${kind}`, (c) => (c.input.entryKind = kind))]),
+  ...["0", "1", "7", String(2n ** 64n)].map((kind): [string, Case] => [ruledOut("entryKind"), changed("pay-exit-slow-debt", `entry kind ${kind}`, (c) => (c.input.entryKind = kind))]),
+  ["entryKind in input is not a whole number in decimal text", changed("pay-exit-slow-debt", "entry kind with a leading zero", (c) => (c.input.entryKind = "02"))],
+  ["entryKind in input is not a whole number in decimal text", changed("exit-entry-claim-eth-vault", "entry kind as a JSON number", (c) => (c.input.entryKind = 5))],
+  // "What payExit takes": a forced debt has a request record, which is a record of kind 1.
+  ["kind in input is not 1 for entryKind 4", changed("pay-exit-forced-debt", "a claim record", (c) => (c.input.kind = "2"))],
+  // The layout of PayoutRefused: the line ID is zero for routes 5 and 6.
+  ...["payout-refused-exit-claim", "payout-refused-deposit-refund"].map((id): [string, Case] => [
+    "lineId in input is not zero for route 5 or 6",
+    changed(id, "a line ID", (c) => (c.input.lineId = bytes32("00").slice(0, -1) + "1")),
+  ]),
+  // The layout of ExitEntry and the points under it. Each case breaks one of them alone.
+  ["a value behind the marker in input is not zero for entryKind 0", changed("exit-entry-cancelled-claim", "an age", (c) => (c.input.age = "1"))],
+  ["a value behind the marker in input is not zero for entryKind 0", changed("exit-entry-cancelled-claim", "a hash of what payExit is given", (c) => (c.input.payHash = bytes32("21")))],
+  ["vault in input is 0 for an entryKind other than 0", changed("exit-entry-claim-eth-vault", "vault 0", (c) => (c.input.vault = "0"))],
+  ...["owner", "receiver"].map((name): [string, Case] => [
+    "owner or receiver in input is not zero for entryKind 2 or 3",
+    changed("exit-entry-slow-debt-older-age", `${name} of a debt`, (c) => (c.input[name] = address20(1))),
+  ]),
+  [
+    "owner or receiver in input is not zero for entryKind 2 or 3",
+    changed("exit-entry-claim-eth-vault", "a late Quick debt with the owner and receiver of a claim", (c) => (c.input.entryKind = "3")),
+  ],
+  ["age in input is not 0 for entryKind 6", changed("exit-entry-refund", "an age", (c) => (c.input.age = "1"))],
+  ...["oldMarker1", "oldSpend1", "oldMarker2", "oldSpend2"].map((name): [string, Case] => [
+    "an old marker or line ID in input is not zero for withdrawalAge 0",
+    changed("exit-entry-claim-eth-vault", `${name} without an older age`, (c) => (c.input[name] = bytes32("00").slice(0, -1) + "1")),
+  ]),
+  ["oldSpend1 in input does not start with 24 zero bytes for entryKind 4", changed("exit-entry-forced-debt-older-age", "a request number of 9 bytes", (c) => (c.input.oldSpend1 = "0x" + "00".repeat(23) + "01" + "00".repeat(8)))],
+  ...["exit-entry-slow-debt-older-age", "exit-entry-forced-debt-older-age"].map((id): [string, Case] => [
+    "oldMarker1 in input is not the marker for a debt with an older age",
+    changed(id, "another first old marker", (c) => (c.input.oldMarker1 = otherLastDigit(c.input.oldMarker1))),
+  ]),
+  [
+    "oldMarker1 in input is not the marker for a debt with an older age",
+    changed("exit-entry-slow-debt-older-age", "a late Quick debt with another first old marker", (c) => Object.assign(c.input, { entryKind: "3", oldMarker1: otherLastDigit(c.input.oldMarker1) })),
+  ],
+  ["oldMarker1 in input is not below oldMarker2", changed(twoNotes, "the old markers in the other order", (c) => Object.assign(c.input, { oldMarker1: c.input.oldMarker2, oldMarker2: c.input.oldMarker1 }))],
+  ["oldMarker1 in input is not below oldMarker2", changed(twoNotes, "one old marker twice", (c) => (c.input.oldMarker2 = c.input.oldMarker1))],
+  // A value from which no good bytes follow, also one that a label number refuses with a reason.
+  ["route in input does not fit 1 bytes", changed("payout-refused-quick", "route 256", (c) => (c.input.route = "256"))],
+  ["amount in input does not fit 12 bytes", changed(twoNotes, "amount 2^96", (c) => (c.input.amount = String(two96)))],
+  ["restartNumber in input does not fit 8 bytes", changed("root-rejected", "restart number 2^64", (c) => (c.input.restartNumber = String(2n ** 64n)))],
+  [noGoodBytes("share-zero"), changed("pay-exit-slow-debt", "share 0 without fee and tip", (c) => Object.assign(c.input, { share: "0", quickFee: "0", payoutTip: "0" }))],
+  [noGoodBytes("fee-above-share"), changed("pay-exit-slow-debt", "share one below fee and tip", (c) => (c.input.share = String(BigInt(c.input.quickFee) + BigInt(c.input.payoutTip) - 1n)))],
+  [noGoodBytes("digits"), changed("pay-exit-late-quick-debt", "quick fee 101", (c) => (c.input.quickFee = "101"))],
+  [noGoodBytes("amount"), changed("pay-exit-slow-debt", "share 2^96", (c) => (c.input.share = String(two96)))],
+  ...["0", "3"].map((kind): [string, Case] => [noGoodBytes("unknown-code"), changed("pay-exit-claim", `a record of kind ${kind}`, (c) => (c.input.kind = kind))]),
+  [noGoodBytes("unknown-code"), changed("pay-exit-forced-debt", "a record of kind 3", (c) => (c.input.kind = "3"))],
+  [noGoodBytes("position"), changed("pay-exit-forced-debt", "position 2^34", (c) => (c.input.position = String(2n ** 34n)))],
+  ...["deposited", "refund-deposit", "pay-exit-refund", "collect-deposit-fee"].flatMap((id): [string, Case][] => [
+    [noGoodBytes("deposit-number"), changed(id, "deposit number 0", (c) => (c.input.depositNumber = "0"))],
+    [noGoodBytes("version"), changed(id, "note version 2", (c) => (c.input.version = "2"))],
+  ]),
+  [noGoodBytes("amount"), changed("deposited", "amount credited 2^96", (c) => (c.input.amountCredited = String(two96)))],
+  [noGoodBytes("length"), changed("pay-exit-refund", "a short marker", (c) => (c.input.marker = c.input.marker.slice(0, -2)))],
+  [noGoodBytes("length"), changed("root-rejected-short", "a long root hash in a case that would be refused", (c) => (c.input.rootHash += "00"))],
+  ["rootHash in input is not lower-case hex", changed("root-rejected", "the root hash in capitals", (c) => (c.input.rootHash = bytes32("EE")))],
+  ["route in input is not a whole number in decimal text", changed("payout-refused-quick", "the route in hex", (c) => (c.input.route = "0x01"))],
+  ["ownerSeats in input is not lower-case hex", changed("root-delayed", "the owner seats in decimal", (c) => (c.input.ownerSeats = "4"))],
+);
+
 for (const [message, c] of stopping) {
   test(`the program stops, names the case and writes nothing: ${c.id}`, (t) => {
     stops(runOn(t, [plain(c.id.split(", ")[0]), c]), `case ${c.id}: ${message}`);
   });
 }
+
+// What stops one case alone, without a run of the program, for the stops of a name that are
+// tried at every field and every offset. The runs above show that a stop writes nothing.
+function stopOf(c: Case): string | undefined {
+  try {
+    workOut(c.label, c.input);
+    return undefined;
+  } catch (error) {
+    assert.ok(error instanceof Stop, `${c.id}: the case is worked out or stops the program`);
+    return error.message;
+  }
+}
+
+test("a case of a name stops without any one of its fields, with a hex field of one byte less or more, and with a number above its bytes", () => {
+  let numbers = 0;
+  for (const base of [...firstOfEachName(), plain(twoNotes)]) {
+    assert.equal(stopOf(base), undefined, base.id);
+    const { places } = nameLayoutOf(base.label, base.input);
+    for (const [name, value] of Object.entries(base.input)) {
+      assert.equal(stopOf(changed(base.id, `without ${name}`, (c) => delete c.input[name])), `field ${name} is missing in input`, `${base.id} without ${name}`);
+      if (value.startsWith("0x")) {
+        for (const other of [value.slice(0, -2), value + "00"]) {
+          assert.equal(stopOf(changed(base.id, `${name} of ${bytesOf(other)} bytes`, (c) => (c.input[name] = other))), noGoodBytes("length"), `${base.id}: ${name} of ${bytesOf(other)} bytes`);
+        }
+        continue;
+      }
+      // A number of the name itself. Those of a line or a record are tried with the stops above.
+      const width = places.find(([place]) => place === name)?.[3];
+      if (width === undefined) continue;
+      numbers += 1;
+      const above = String(2n ** BigInt(8 * width));
+      assert.equal(stopOf(changed(base.id, `${name} one above the largest`, (c) => (c.input[name] = above))), `${name} in input does not fit ${width} bytes`, `${base.id}: ${name}`);
+    }
+  }
+  // By hand: the restart number of two events, the route, and in each of the two exit entries
+  // the kind, the amount, the age, the time of filing, the older age and the vault.
+  assert.equal(numbers, 2 + 1 + 2 * 6);
+});
+
+test("a changed byte is a fault at a padding byte alone: every offset of every good case of a name with padding", () => {
+  const withPadding = goodNames().filter((c) => paddingOf(nameLayoutOf(c.label, c.input)).length > 0);
+  assert.deepEqual([...new Set(withPadding.map((c) => c.label))], tenNames.slice(0, 7));
+  for (const base of withPadding) {
+    const layout = nameLayouts[base.label];
+    const padding = paddingOf(layout);
+    for (let at = 0; at < layout.total; at++) {
+      const c = changed(base.id, `byte ${at} changed`, changedByte(at));
+      if (!padding.includes(at)) assert.equal(stopOf(c), noPaddingByte, c.id);
+      else if (!refusesPadding.includes(base.label)) assert.equal(stopOf(c), noRefusalNamed, c.id);
+      else assert.equal((workOut(c.label, c.input) as Fields).refused, "padding", c.id);
+    }
+  }
+  // A call has no padding, so no byte of it can be changed.
+  const calls = goodNames().filter((c) => paddingOf(nameLayoutOf(c.label, c.input)).length === 0);
+  assert.deepEqual([...new Set(calls.map((c) => c.label))], tenNames.slice(7));
+  for (const base of calls) {
+    for (const at of [0, 31, 32, nameLayoutOf(base.label, base.input).total - 1]) {
+      assert.equal(stopOf(changed(base.id, `byte ${at} changed`, changedByte(at))), `changedByte stands in a case of ${base.label}`, `${base.id}: byte ${at}`);
+    }
+  }
+});
+
+test("the length of the record is a fault of Deposited alone", () => {
+  const others = firstOfEachName().filter((c) => c.label !== "Deposited");
+  assert.equal(others.length, 13);
+  for (const base of others) {
+    assert.equal(stopOf(changed(base.id, "a length of the record", (c) => (c.input.recordLength = "202"))), `recordLength stands in a case of ${base.label}`, base.id);
+  }
+});
 
 test("the program stops at a case without an id, at another interface version and at inputs without cases", (t) => {
   const { id, ...nameless } = plain("note-0001");

@@ -53,7 +53,7 @@ function listOf(value: unknown, name: string): unknown[] {
   return value;
 }
 
-const bigEndian = (value: bigint, bytes: number): Uint8Array =>
+export const bigEndian = (value: bigint, bytes: number): Uint8Array =>
   Uint8Array.from(Buffer.from(value.toString(16).padStart(2 * bytes, "0"), "hex"));
 
 type Range = { min: bigint; max: bigint; reason: string };
@@ -63,7 +63,7 @@ type Made = { of: string[]; read: (fields: Fields, where: string) => () => Uint8
 // `only` holds the values that a hex field may have. `most` is the largest number that the ADR
 // allows where it names no refusal: a larger one stops the program. So does a value that has the
 // bytes of its field and of which `ruledOut` says that the ADR rules it out without a refusal.
-type Field = {
+export type Field = {
   name: string;
   bytes: number;
   hex?: true;
@@ -75,8 +75,8 @@ type Field = {
   made?: Made;
 };
 
-const hex = (name: string, bytes = 32): Field => ({ name, bytes, hex: true });
-const number = (name: string, bytes: number, range?: Range): Field => ({ name, bytes, range });
+export const hex = (name: string, bytes = 32): Field => ({ name, bytes, hex: true });
+export const number = (name: string, bytes: number, range?: Range): Field => ({ name, bytes, range });
 // A code or a version: of the numbers that fit the field, only those from min to max exist.
 const code = (name: string, bytes: number, min: bigint, max: bigint, reason = "unknown-code"): Field => ({
   name,
@@ -505,7 +505,7 @@ function part(field: Field, value: unknown, where: string): () => Uint8Array {
 
 // Reads an object by a layout. Every stop happens here, before any refusal. The function that
 // comes back refuses, or gives the bytes of each field.
-function partsOf(layout: Field[], input: unknown, where: string): { fields: Fields; read: () => Uint8Array[] } {
+export function partsOf(layout: Field[], input: unknown, where: string): { fields: Fields; read: () => Uint8Array[] } {
   const fields = fieldsOf(input, where, [...new Set(layout.flatMap((field) => field.made?.of ?? [field.name]))]);
   const parts = layout.map((field) => (field.made ? field.made.read(fields, where) : part(field, fields[field.name], where)));
   return { fields, read: () => parts.map((read) => read()) };

@@ -55,6 +55,16 @@ LEVELS = {
 }
 
 
+# ADR-101 section 10: what has cases and no label number.
+EVENT_NAMES = (
+    "Deposited", "RootRejected", "RootVoided", "RootDelayed", "PayoutRefused",
+    "ExitEntry",
+)
+NAMES = EVENT_NAMES + (
+    "isSanctioned", "refundDeposit", "payExit", "collectDepositFee",
+)
+
+
 def h(byte: int) -> str:
     """32 bytes of one value, in the form of the inputs."""
     return "0x" + f"{byte:02x}" * 32
@@ -73,12 +83,16 @@ def read(name: str):
 
 
 def real_cases() -> list[dict]:
-    """The cases of inputs.json, then those that wait in the other two files.
+    """The cases of inputs.json, then those that wait in the other files.
 
     A waiting file is gone once its cases have moved to the end of inputs.json.
     """
     cases = read("inputs.json")["cases"]
-    for name in ("inputs-next.json", "inputs-round-2b.json"):
+    for name in (
+        "inputs-next.json",
+        "inputs-round-2b.json",
+        "inputs-events-calls.json",
+    ):
         if (VECTORS / name).exists():
             cases += read(name)["cases"]
     return cases
@@ -850,7 +864,9 @@ class Layouts(unittest.TestCase):
         synthetic = work_out([make_case("0x0911", LAYOUTS["0x0911"][0])])
         covered = set()
         for case in real_output() + synthetic:
-            if "bytes" not in case:
+            # A name has no entry in labels.json: test_events_calls.py holds
+            # its length.
+            if "bytes" not in case or case["label"] in NAMES:
                 continue
             covered.add(case["label"])
             with self.subTest(case["id"]):
@@ -899,7 +915,12 @@ class OneByteChanged(unittest.TestCase):
 
     def test_in_a_good_case_of_each_label(self):
         only_numbers = {"0x0108": "depositNumber", "0x0407": "requestNumber"}
-        good = [c for c in real_cases() if "refused" not in c]
+        # A name has no result. test_events_calls.py changes each of its fields.
+        good = [
+            c
+            for c in real_cases()
+            if "refused" not in c and c["label"] not in NAMES
+        ]
         good.append(make_case("0x0911", LAYOUTS["0x0911"][0]))
         pairs = {}
         for case in good:
@@ -1171,7 +1192,12 @@ class Refusals(unittest.TestCase):
         output = real_output()
         for case in output:
             with self.subTest(case["id"]):
-                self.assertNotEqual("result" in case, "refused" in case)
+                if case["label"] in NAMES:
+                    # Its bytes stand also in a refused case, and no result.
+                    self.assertTrue("bytes" in case, case["id"])
+                    self.assertTrue("result" not in case, case["id"])
+                else:
+                    self.assertNotEqual("result" in case, "refused" in case)
         refused = sum("refused" in case for case in real_cases())
         total = len(real_cases())
 
@@ -1281,7 +1307,14 @@ class Output(unittest.TestCase):
         )
         for case, source in zip(written["cases"], given):
             with self.subTest(case["id"]):
-                if "refused" in source:
+                if source["label"] in NAMES:
+                    # The form of vectors/README.md for a name.
+                    rest = ["bytes"]
+                    if "refused" in source:
+                        rest += ["refused"]
+                    elif source["label"] in EVENT_NAMES:
+                        rest += ["topic"]
+                elif "refused" in source:
                     rest = ["refused"]
                 elif "leaves" in source["input"]:
                     rest = ["bytes"] if "bytes" in case else []

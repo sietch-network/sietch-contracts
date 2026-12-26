@@ -17,7 +17,17 @@ import unittest
 REPO = Path(__file__).resolve().parent.parent
 PROGRAM = REPO / "tools" / "gas-snapshot.py"
 
-LEFT_OUT = "^(test_the_(abi|storage_layout)_|testFuzz_)"
+LEFT_OUT = "^(test_the_(abi|storage_layout)_|test_the_vectors_|testFuzz_)"
+VECTORS_ADVICE = (
+    "Read the published vector file, vectors/sietch-vectors.json, in the body of a test whose "
+    "name starts with test_the_vectors_ or of a function whose name starts with vectorCases, "
+    "and give no other test such a name."
+)
+VECTORS_ELSEWHERE = (
+    "a read of the published vector file outside the body of a test that is left out of the "
+    "gas comparison"
+)
+NO_VECTORS = "reads nothing of the published vector file in its own body"
 ADVICE = (
     "Read a file under out/ in the test itself and start its name with test_the_abi_ "
     "or test_the_storage_layout_, and give no other test such a name."
@@ -454,6 +464,295 @@ contract MadeUpTest {
         self.expect_refusal(
             f"test/MadeUp.t.sol:2: test_made_up {NEEDS_THE_PREFIX}",
             f"test/MadeUp.t.sol:3: {ELSEWHERE}",
+        )
+
+    def expect_vector_refusal(self, *problems: str) -> None:
+        """A refusal for the vector file alone: its advice and not the one on out/."""
+        self.expect_refusal(*problems, VECTORS_ADVICE, advice=False)
+
+    def test_the_vector_file_read_by_a_test_with_another_name_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function test_the_views() public view {
+        vm.readFile("vectors/sietch-vectors.json");
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_a_vectors_name_without_a_read_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function test_the_vectors_are_made_up() public view {
+        // vectorCases("0x0101");
+        vm.readFile("vectors/backup-approval.json");
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(
+            f"test/MadeUp.t.sol:2: test_the_vectors_are_made_up {NO_VECTORS}"
+        )
+
+    def test_a_vectors_test_that_reads_is_left_out_of_the_comparison(self) -> None:
+        for visibility in ("public view", "external view"):
+            with self.subTest(visibility=visibility):
+                self.log.unlink(missing_ok=True)
+
+                self.expect_pass(
+                    f"""contract MadeUpTest {{
+    function test_the_vectors_are_made_up() {visibility} {{
+        vm.readFile("vectors/sietch-vectors.json");
+    }}
+}}
+"""
+                )
+
+                self.assertIn(LEFT_OUT, self.forge_calls())
+
+    def test_the_vector_file_read_by_set_up_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function setUp() public {
+        vm.readFile("vectors/sietch-vectors.json");
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_the_vector_file_read_by_a_modifier_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    modifier withCases() {
+        vectorCases("0x0101");
+        _;
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_the_vector_file_in_a_constant_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    string constant PUBLISHED = "vectors/sietch-vectors.json";
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:2: {VECTORS_ELSEWHERE}")
+
+    def test_the_vector_file_read_by_a_helper_with_another_name_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function published() internal view returns (string memory) {
+        return vm.readFile("vectors/sietch-vectors.json");
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_the_vector_file_read_by_a_testfuzz_test_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function testFuzz_made_up(uint256 a) public view {
+        vectorCases("0x0101");
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_a_helper_named_like_a_vectors_test_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function test_the_vectors_read() internal view {
+        vectorCases("0x0101");
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_a_read_in_the_header_of_a_vectors_test_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function test_the_vectors_are_made_up()
+        public
+        withFile("vectors/sietch-vectors.json")
+    {
+        vectorCases("0x0101");
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:4: {VECTORS_ELSEWHERE}")
+
+    def test_a_read_after_a_helper_without_a_body_is_refused(self) -> None:
+        self.write(
+            """abstract contract MadeUp {
+    function vectorCasesOfMine() internal virtual;
+    string constant PUBLISHED = "vectors/sietch-vectors.json";
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_every_way_to_write_the_vector_file_is_refused(self) -> None:
+        for literal in (
+            '"vectors/sietch-vectors.json"',
+            '"./vectors/sietch-vectors.json"',
+            '"/sietch-vectors.json/"',
+            '"../vectors/sietch-vectors.json"',
+            '"sietch-vectors.json"',
+            "'vectors/sietch-vectors.json'",
+            'unicode"vectors/sietch-vectors.json"',
+        ):
+            with self.subTest(literal=literal):
+                self.write(
+                    f"""contract MadeUpTest {{
+    string constant PART = {literal};
+}}
+"""
+                )
+
+                self.expect_vector_refusal(f"test/MadeUp.t.sol:2: {VECTORS_ELSEWHERE}")
+
+    def test_a_path_that_ends_at_the_vectors_folder_is_refused(self) -> None:
+        for literal in (
+            '"vectors"',
+            '"vectors/"',
+            '"./vectors/"',
+            '"../vectors"',
+            '"vectors/."',
+            "'vectors/'",
+        ):
+            with self.subTest(literal=literal):
+                self.write(
+                    f"""contract MadeUpTest {{
+    string constant PART = {literal};
+}}
+"""
+                )
+
+                self.expect_vector_refusal(f"test/MadeUp.t.sol:2: {VECTORS_ELSEWHERE}")
+
+    def test_every_use_of_a_name_that_starts_with_vector_cases_is_refused(self) -> None:
+        for statement in (
+            'vectorCases("0x0101");',
+            'this.vectorCasesCommitted("0x0101");',
+            "function() internal read = vectorCasesAll;",
+        ):
+            with self.subTest(statement=statement):
+                self.write(
+                    f"""contract MadeUpTest {{
+    function test_made_up() public {{
+        {statement}
+    }}
+}}
+"""
+                )
+
+                self.expect_vector_refusal(f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}")
+
+    def test_a_vector_cases_helper_reads_for_a_vectors_test(self) -> None:
+        self.expect_pass(
+            """abstract contract MadeUp {
+    function vectorCasesPublished() internal view returns (string memory) {
+        return vm.readFile("vectors/sietch-vectors.json");
+    }
+
+    function vectorCasesOfMine() internal virtual;
+}
+
+contract MadeUpTest is MadeUp {
+    function test_the_vectors_are_made_up() public view {
+        vectorCasesPublished();
+    }
+}
+"""
+        )
+
+    def test_a_vector_cases_helper_called_by_another_test_is_refused(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function vectorCasesPublished() internal view returns (string memory) {
+        return vm.readFile("vectors/sietch-vectors.json");
+    }
+
+    function test_made_up() public view {
+        vectorCasesPublished();
+    }
+}
+"""
+        )
+
+        self.expect_vector_refusal(f"test/MadeUp.t.sol:7: {VECTORS_ELSEWHERE}")
+
+    def test_the_other_files_of_the_vectors_folder_pass(self) -> None:
+        self.expect_pass(
+            """import {VectorCase, VectorCases} from "./utils/VectorCases.sol";
+
+contract MadeUpTest is VectorCases {
+    string constant APPROVAL = "vectors/backup-approval.json";
+
+    function test_made_up() public view {
+        vm.readFile("vectors/backup-approval.json");
+        vm.readFile("./vectors/own-signatures.json");
+        vm.parseJson(APPROVAL, ".vectors");
+    }
+
+    function test_the_views() public view {
+        vm.readFile("vectors/nist-slh-dsa-sha2-128s.json");
+    }
+
+    function testFuzz_made_up(uint256 a) public view {
+        vm.readFile("vectors/backup-approval.json");
+    }
+}
+"""
+        )
+
+    def test_the_vector_file_only_in_comments_passes(self) -> None:
+        self.expect_pass(
+            """// vectorCases("0x0101") reads "vectors/sietch-vectors.json".
+/* "vectors/" vectorCases */
+contract MadeUpTest {
+    /// vectorCases, "vectors"
+    function test_made_up() public {}
+}
+"""
+        )
+
+    def test_the_advice_on_each_kind_follows_its_problems(self) -> None:
+        self.write(
+            """contract MadeUpTest {
+    function test_made_up() public view {
+        vm.readFile("vectors/sietch-vectors.json");
+        vm.readFile("out/A.sol/A.json");
+    }
+}
+"""
+        )
+
+        self.expect_refusal(
+            f"test/MadeUp.t.sol:4: {ELSEWHERE}",
+            ADVICE,
+            f"test/MadeUp.t.sol:3: {VECTORS_ELSEWHERE}",
+            VECTORS_ADVICE,
+            advice=False,
         )
 
 

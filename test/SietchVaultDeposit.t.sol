@@ -1129,10 +1129,7 @@ contract SietchVaultDepositTest is Test {
     // type, and a key root of 31 or of 33 bytes does not fit its 32-byte type. Versions
     // 0 and 2 fit its uint8: it writes the version it is given, and the vault only ever
     // gives DepositRecord.NOTE_VERSION.
-    function test_the_note_bytes_and_hash_equal_the_six_accepted_cases_of_the_shared_vectors()
-        public
-        view
-    {
+    function test_the_vectors_give_the_note_bytes_and_hash_of_the_six_accepted_cases() public view {
         string memory file = vm.readFile("vectors/sietch-vectors.json");
         uint256 acceptedCases;
         uint256 refusedCases;

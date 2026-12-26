@@ -6,15 +6,16 @@ Shared test vectors for the interface version `0x0100`.
 | --- | --- |
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
+| `inputs-next.json` | Inputs of cases that wait until both programs know them. It need not be there |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json` and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, `inputs-next.json` if it is there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
-`python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and `inputs.json` pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
+`python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
 `python3 -B tools/vectors/published.py BASE` checks that no published case has changed. `BASE` is the commit `main` stood at before the change. For a change that is not on `main` yet, that is `main` itself, once the branch has all of it. It compares `sietch-vectors.json`, the file with the results, and `CORRECTIONS.md` with those in `BASE`.
 
@@ -80,11 +81,22 @@ A place is named by `position`, by `depositNumber` or, in a tree by key, by `key
 | `pathOf` | An object with the place whose path is asked. The place need not be filled |
 | `shownFor` | An object with a place: the path of `pathOf`, with what stands there, is shown for this place instead |
 | `changedSibling` | `sibling` and `value`: the path of `pathOf` is shown with that sibling replaced by `value` |
+| `omittedSibling` | `sibling`: this sibling, which is not zero, is left out of the path and its bit is clear |
+| `zeroSibling` | `sibling`: this sibling is zero, but its bit is set and its 32 zero bytes are sent in its place |
+| `cutSibling` | `sibling`: the last sibling that is not zero. Its bit is set and its 32 bytes are missing |
+| `extraSibling` | `value`: these 32 bytes follow after the last sibling. The map is unchanged |
+
+The last four are for the map of a path by key, so only for trees by key. Each stands beside `pathOf`, in a refused case with the reason `path`.
 
 * For a number in `depositNumber` outside its range the reason is `deposit-number`, also where `position` or `path` might seem to fit.
 * Every place that is not in `leaves` and not under one of `nodes` is empty.
 * The leaves are at level 0. The node with `index` i at `level` l stands above the positions i times 4^l to (i + 1) times 4^l, the last one not included. A listed node covers no listed leaf and no other listed node.
-* `sibling` counts from 0 through the siblings in the order in which the path lists them.
+* In a tree by key, the position of a place is its key, read as one big-endian number. `level` and `index` of a listed node follow from that.
+* `sibling` counts from 0 through the siblings in the order in which the path lists them. In a tree by key it counts all 384 siblings, three per level, also the zero ones that the path does not list: leaves first and lowest child first.
+
+## inputs-next.json
+
+A case that a program does not know yet would stop `compare.py`, which runs both programs on `inputs.json`. It waits here instead, in the same form and with the same fields. `check.py` checks the cases of the two files together: an `id` is used once in both, `madeFrom` may name a case of the other file, and the cases of both cover the labels. `compare.py` runs no program on this file and `sietch-vectors.json` holds none of its cases. Once both programs know the cases, they move to `inputs.json` and this file goes.
 
 ## Output of a program
 
@@ -92,7 +104,7 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 
 | Case | Fields |
 | --- | --- |
-| Good | `bytes`: everything that was hashed, label included. `result`: the output of the hash function |
+| Good | `bytes`: everything that was hashed, label included. `result`: the output of the hash function. `bytes` is left out where nothing was hashed, also for one node |
 | Good tree | `bytes` and `result` of the root, then `path` if the case has `pathOf`: the bytes of that path. `bytes` is left out where nothing was hashed |
 | Refused | `refused`: the reason that the program found |
 
@@ -112,3 +124,5 @@ One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSO
 4. The first case of a label from a later round also takes the label off the list in `check.py`.
 5. Run `python3 -B tools/vectors/compare.py --write`, then `python3 -B tools/vectors/check.py` and `python3 -B tools/vectors/published.py BASE`.
 6. Update the lines of `VectorsTest` in `.gas-snapshot`: the gas of reading the file grows with it.
+
+While `inputs-next.json` exists, a case that a program does not know yet goes there, by steps 1 to 4 alone: it is checked and not published. When both programs know the cases that wait, move them to the end of `inputs.json`, remove `inputs-next.json` and go on with steps 5 and 6, all in one commit.

@@ -37,12 +37,16 @@ ROUND_LABELS = NODE_LABELS + (
     "0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503",
     "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602",
     "0x0508", "0x050b", "0x050c", "0x050d", "0x050e",
+    "0x050f", "0x0510", "0x0511",
     "0xff01", "0xff02", "0xff03",
 )
+# ADR-113 point 3: the three messages of a SIETCH reserve.
+RESERVE_LABELS = ("0x050f", "0x0510", "0x0511")
 # ADR-101 section 9: the messages that are signed.
 SIGNED_LABELS = (
     "0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509",
-    "0x0508", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02",
+    "0x0508", "0x050b", "0x050c", "0x050e", "0x050f", "0x0510", "0x0511",
+    "0xff01", "0xff02",
 )
 LEVELS = {
     "0x0104": 17,
@@ -92,6 +96,7 @@ def real_cases() -> list[dict]:
         "inputs-next.json",
         "inputs-round-2b.json",
         "inputs-events-calls.json",
+        "inputs-reserves.json",
     ):
         if (VECTORS / name).exists():
             cases += read(name)["cases"]
@@ -562,7 +567,46 @@ def name_body(fields: dict) -> bytes:
     )
 
 
+def reserve_head(fields: dict) -> bytes:
+    """ADR-113 point 3: the common head of 88 bytes, without its label."""
+    if "messageBefore" in fields:
+        before = fields["messageBefore"]
+        label = before["messageLabel"]
+        previous = keccak256(raw(label) + BODIES[label](before))
+    else:
+        previous = raw(fields["previousMessageHash"])
+    return (
+        raw(fields["interfaceVersion"]) + raw(fields["networkHash"])
+        + number(fields["generation"], 2) + number(fields["reserve"], 2)
+        + number(fields["sequenceNumber"], 8) + previous
+        + number(fields["endTime"], 8)
+    )
+
+
+def payment_body(fields: dict) -> bytes:
+    return (
+        reserve_head(fields) + number(fields["amount"], 12)
+        + raw(fields["keyRoot"]) + raw(fields["spendSecretHash"])
+        + raw(fields["randomness"]) + number(fields["keyIndex"], 2)
+    )
+
+
+def new_keys_body(fields: dict) -> bytes:
+    keys = fields["newKeys"]
+    return (
+        reserve_head(fields) + number(len(keys), 1)
+        + b"".join(raw(entry["key"]) for entry in keys)
+    )
+
+
+def fee_rate_body(fields: dict) -> bytes:
+    return reserve_head(fields) + number(fields["unitsPerCredit"], 12)
+
+
 BODIES = {
+    "0x050f": payment_body,
+    "0x0510": new_keys_body,
+    "0x0511": fee_rate_body,
     "0x0508": action_body,
     "0x050b": key_record_body,
     "0x050c": pay_address_body,
@@ -608,6 +652,8 @@ SEATS = [
     for seat in range(20)
 ]
 HEAD = {"interfaceVersion": "0x0100", "chainId": "31337"}
+# 0x01020304: below 2^32, with 4 bytes that differ.
+WIDE_SEQUENCE = "16909060"
 
 SAMPLES = {
     "0x0301": line("oneTimeKey", 0x31),
@@ -795,6 +841,27 @@ SAMPLES |= {
         "ethereumAccount": b(0xA6, 20),
     },
 }
+RESERVE_HEAD = {
+    "interfaceVersion": "0x0100", "networkHash": TWO, "generation": "32769",
+    "reserve": "515", "sequenceNumber": WIDE_SEQUENCE,
+    "previousMessageHash": ONE, "endTime": "1800000000",
+}
+SAMPLES |= {
+    "0x050f": {
+        **RESERVE_HEAD, "amount": "311917102708983781990730508",
+        "keyRoot": h(0xB1), "spendSecretHash": h(0xB2),
+        "randomness": h(0xB3), "keyIndex": "258",
+    },
+    "0x0510": {
+        **RESERVE_HEAD,
+        "newKeys": [{"key": h(byte)} for byte in (0xC1, 0xC2, 0xC3, 0xC4, 0xC5)],
+    },
+    # Only the treasury sends a fee rate.
+    "0x0511": {
+        **RESERVE_HEAD, "reserve": "0",
+        "unitsPerCredit": "1230066625199609624",
+    },
+}
 for label, sample in SAMPLES.items():
     LAYOUTS[label] = (
         sample,
@@ -885,6 +952,7 @@ class Layouts(unittest.TestCase):
 VARYING_LENGTHS = {
     "0x0303": lambda fields: 2 + 162 * len(fields["lines"]),
     "0x0508": lambda fields: ACTIONS[fields["actionCode"]][0],
+    "0x0510": lambda fields: 89 + 32 * len(fields["newKeys"]),
     "0x050d": lambda fields: 2 + 20 * len(fields["addresses"]),
     "0x050e": lambda fields: (
         116 + 20 * len(fields["additions"] + fields["removals"])
@@ -1316,6 +1384,8 @@ class Output(unittest.TestCase):
                         rest += ["topic"]
                 elif "refused" in source:
                     rest = ["refused"]
+                    if source["label"] in RESERVE_LABELS:
+                        rest += ["failure"]
                 elif "leaves" in source["input"]:
                     rest = ["bytes"] if "bytes" in case else []
                     rest += ["result"]
@@ -1358,7 +1428,7 @@ class Stops(unittest.TestCase):
         return {**LAYOUTS[label][0], **changes}
 
     def test_at_a_label_it_does_not_know(self):
-        for label in ("0x9999", "0x040A", "0x050f"):
+        for label in ("0x9999", "0x040A", "0x0701"):
             with self.subTest(label):
                 self.assert_case_stops(label, {"spendSecret": ONE})
 

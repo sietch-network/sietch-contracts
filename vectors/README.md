@@ -123,6 +123,6 @@ One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSO
 3. A new field name also goes into `tools/vectors/check.py`.
 4. The first case of a label from a later round also takes the label off the list in `check.py`.
 5. Run `python3 -B tools/vectors/compare.py --write`, then `python3 -B tools/vectors/check.py` and `python3 -B tools/vectors/published.py BASE`.
-6. Update the lines of `VectorsTest` in `.gas-snapshot`: the gas of reading the file grows with it.
+6. Run `python3 tools/gas-snapshot.py` to write the numbers of `.gas-snapshot` again, with the Foundry version that the main `README.md` names under "Gas snapshots". The gas of every test that reads `sietch-vectors.json` grows with the file: search `test/` for its name to find them.
 
 While `inputs-next.json` exists, a case that a program does not know yet goes there, by steps 1 to 4 alone: it is checked and not published. When both programs know the cases that wait, move them to the end of `inputs.json`, remove `inputs-next.json` and go on with steps 5 and 6, all in one commit.

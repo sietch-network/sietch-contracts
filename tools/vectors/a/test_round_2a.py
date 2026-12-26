@@ -12,6 +12,7 @@ from test_cases import (
     LAYOUTS,
     LINES,
     ONE,
+    RESERVE_LABELS,
     SEATS,
     SIGNED_LABELS,
     b,
@@ -71,8 +72,13 @@ class Probes(unittest.TestCase):
     def assert_refused(self, reason: str, label: str, fields: dict):
         case = self.one(label, fields)
 
-        self.assertEqual(list(case), ["id", "label", "input", "refused"])
-        self.assertEqual(case["refused"], reason)
+        expected = {"refused": reason}
+        if label in RESERVE_LABELS:
+            kind = "undecodable" if reason == "length" else "invalid"
+            expected["failure"] = kind
+        keys = ["id", "label", "input", *expected]
+        self.assertEqual(list(case), keys)
+        self.assertEqual({name: case[name] for name in expected}, expected)
 
     def assert_line_refused(self, reason: str, **changes):
         """In a line, in a tag, and in the last line of several of a batch."""

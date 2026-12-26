@@ -19,16 +19,20 @@ from table import (
     LABELS,
     LINE_LABELS,
     NAMES,
+    NEW_KEYS,
+    NEW_KEYS_AT,
     NO_SEAT,
     OWN_VALUES,
     PAY_EXIT,
     REQUEST_RECORD,
+    RESERVE_LABELS,
     ROUTES_WITHOUT_LINE,
     SANCTIONS_QUESTION,
     SANCTIONS_QUESTION_LENGTH,
     SHAKE,
     SHAKE_OUTPUT,
     SIGNED,
+    TREASURY,
     TREES,
     Bytes,
     Count,
@@ -49,6 +53,9 @@ MAP_FAULTS = {
     "cutSibling": {"sibling"},
     "extraSibling": {"value"},
 }
+# The field by which a refused case of 0x0510 gives a number of keys.
+NEW_KEYS_COUNT = "numberOfKeys"
+
 # Every field by which a path is shown other than as it is.
 FAULTS = (*MAP_FAULTS, "changedSibling", "shownFor")
 
@@ -104,7 +111,7 @@ def _case(case) -> dict:
             "a case",
             required={"id", "label", "input"},
             # Named so that they are known. Their values are never read.
-            optional=("refused", "madeFrom", "forbidden"),
+            optional=("refused", "failure", "madeFrom", "forbidden"),
         )
         label, fields = case["label"], case["input"]
         if not isinstance(label, str) or (
@@ -119,9 +126,17 @@ def _case(case) -> dict:
                 return head | _tree(label, TREES[label], fields)
             return head | _single(label, fields)
         except Refused as refused:
-            return head | {"refused": str(refused)}
+            return head | _refusal(label, str(refused))
     except Stop as stop:
         raise Stop(f"case {case.get('id')}: {stop}") from None
+
+
+def _refusal(label: str, reason: str) -> dict:
+    found = {"refused": reason}
+    if label in RESERVE_LABELS:
+        # ADR-113: only bytes that run out or are left over stop the decoder.
+        found["failure"] = "undecodable" if reason == "length" else "invalid"
+    return found
 
 
 def _object(value, what: str) -> dict:
@@ -215,6 +230,9 @@ def _field(field, fields: dict) -> bytes:
         return b"".join(written)
     if isinstance(field, Count):
         entries = _items(field.items, fields[field.items.name])
+        if field.instead in fields:
+            number = Number(field.instead, field.size)
+            return _value(number, fields[field.instead])
         return len(entries).to_bytes(field.size, "big")
     if isinstance(field, HashOf):
         values = {there: fields[here] for there, here in field.takes.items()}
@@ -261,6 +279,13 @@ def _check_action(fields: dict) -> None:
         raise Refused("length")
 
 
+def _check_seats(fields: dict) -> None:
+    """ADR-114: a seat has both keys or none."""
+    for seat in fields["seats"]:
+        if _zero(seat["leanSphincsKey"]) != _zero(seat["slhDsaKey"]):
+            raise Refused("seat-keys")
+
+
 def _layout(label: str, fields: dict) -> tuple:
     """The fields after the label. Of an action, its code says which."""
     if label in INNER:
@@ -274,6 +299,8 @@ def _layout(label: str, fields: dict) -> tuple:
 
 def _optional_names(label: str, fields: dict) -> set:
     """What an input may hold beside the fields of its layout."""
+    if label == "0x0510":
+        return {NEW_KEYS_COUNT}
     if label != "0x0508":
         return set()
     names = {"extraBytes"}
@@ -292,6 +319,8 @@ def _preimage(label: str, fields: dict) -> bytes:
         _check_action(fields)
     if label in LINE_LABELS:
         _check_line(fields)
+    if label == "0x0503":
+        _check_seats(fields)
     if label == "0x0107":
         if values[0] == values[1]:
             raise Refused("order")
@@ -330,10 +359,70 @@ def _check_names(value, layout: tuple, what: str, optional=()) -> None:
             _check_names(entry, entry_layout, f"an entry of {items.name}")
 
 
-def _single(label: str, fields) -> dict:
-    layout = _layout(label, fields)
-    _check_names(fields, layout, "input", _optional_names(label, fields))
+def _keys_fit(data: bytes) -> bool:
+    """Whether as many keys follow their number as it says, read strictly."""
+    (key,) = NEW_KEYS.fields
+    return len(data) == NEW_KEYS_AT + key.size * data[NEW_KEYS_AT - 1]
+
+
+def _reserve_message(label: str, fields, optional=()) -> bytes:
+    """A message of a SIETCH reserve, checked as one that stands alone."""
+    fields = dict(_object(fields, "input"))
+    # First, so that a name it does not know stops before a value is refused.
+    if "messageBefore" in fields:
+        if "previousMessageHash" in fields:
+            raise Stop("previousMessageHash stands beside messageBefore")
+        before = fields.pop("messageBefore")
+        fields["previousMessageHash"] = _hash_before(before, fields)
+    _check_names(fields, FIELDS[label], "input", optional)
     data = _preimage(label, fields)
+
+    if label == "0x0511" and int(fields["reserve"]) != TREASURY:
+        raise Stop("a fee rate is from reserve 0 alone")
+    # Before what makes a message invalid: it has to be decoded first.
+    if label == "0x0510":
+        if not _keys_fit(data):
+            raise Refused("length")
+        if NEW_KEYS_COUNT in fields:
+            raise Stop(f"{NEW_KEYS_COUNT} is the number of the keys")
+    if fields["interfaceVersion"] != INTERFACE_VERSION:
+        raise Refused("version")
+    # Zero bytes stand for no message before, so only number 1 has them.
+    first = int(fields["sequenceNumber"]) == 1
+    if first != _zero(fields["previousMessageHash"]):
+        raise Refused("previous-hash")
+    return data
+
+
+def _hash_before(before, fields: dict) -> str:
+    """The hash of the message that messageBefore gives, as a field holds it."""
+    before = dict(_object(before, "messageBefore"))
+    label = before.pop("messageLabel", None)
+    if label not in RESERVE_LABELS:
+        raise Stop("messageLabel does not name a message of a reserve")
+    try:
+        data = _reserve_message(label, before)
+    except Refused as refused:
+        raise Stop(f"messageBefore would be refused as {refused}") from None
+
+    def number(of: dict, name: str) -> int:
+        return _number(of.get(name), name)
+
+    if number(fields, "reserve") != number(before, "reserve"):
+        raise Stop("messageBefore is of another reserve")
+    sequence = number(fields, "sequenceNumber")
+    if number(before, "sequenceNumber") != sequence - 1:
+        raise Stop("the number of messageBefore is not one less")
+    return _hex(_hash(label, data))
+
+
+def _single(label: str, fields) -> dict:
+    optional = _optional_names(label, fields)
+    if label in RESERVE_LABELS:
+        data = _reserve_message(label, fields, optional)
+    else:
+        _check_names(fields, _layout(label, fields), "input", optional)
+        data = _preimage(label, fields)
     # The empty rule of ADR-101 section 2: such a node is zero, not a hash.
     if label in TREES and data[2:] == 4 * ZERO:
         return {"result": _hex(ZERO)}

@@ -142,6 +142,8 @@ class Count:
 
     items: Items
     size: int = 2
+    # A field by which an input may give another number to write in its place.
+    instead: str | None = None
 
 
 @dataclass(frozen=True)
@@ -207,6 +209,26 @@ SEATS = Items(
     range(20, 21),
     fields=(Bytes("leanSphincsKey", 40), Bytes("slhDsaKey")),
 )
+
+# ADR-113 point 3: the three messages of a SIETCH reserve.
+RESERVE_LABELS = ("0x050f", "0x0510", "0x0511")
+TREASURY = 0
+# Their common head, after the label.
+RESERVE_HEAD = (
+    # Any 2 bytes: another version is refused once the message has been read,
+    # so that one which cannot be decoded is not called invalid.
+    Bytes("interfaceVersion", 2),
+    Bytes("networkHash"),
+    GENERATION,
+    Number("reserve", 2, range(2**15)),
+    Number("sequenceNumber", 8, range(1, 2**32)),
+    Bytes("previousMessageHash"),
+    Number("endTime", 8),
+)
+# As many as the 1 byte of their number can say.
+NEW_KEYS = Items("newKeys", range(256), fields=(Bytes("key"),))
+# Where the keys of 0x0510 start, directly after the byte of their number.
+NEW_KEYS_AT = 89
 
 # A validator's and an owner's or watcher's seats (ADR-101 section 9, "Seats").
 VALIDATOR_SEATS = 20
@@ -299,7 +321,8 @@ AT_ONCE = (
 # The messages whose 40 signed bytes a case shows.
 SIGNED = (
     "0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508",
-    "0x0509", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02",
+    "0x0509", "0x050b", "0x050c", "0x050e", *RESERVE_LABELS, "0xff01",
+    "0xff02",
 )
 
 # Hashed inside another message. A case with one of these is not worked out.
@@ -490,6 +513,21 @@ FIELDS = {
         ADDITIONS,
         REMOVALS,
     ),
+    "0x050f": (
+        *RESERVE_HEAD,
+        # At least 1.
+        Number("amount", 12, range(1, 2**96)),
+        Bytes("keyRoot"),
+        Bytes("spendSecretHash"),
+        Bytes("randomness"),
+        Number("keyIndex", 2),
+    ),
+    "0x0510": (
+        *RESERVE_HEAD,
+        Count(NEW_KEYS, 1, instead="numberOfKeys"),
+        NEW_KEYS,
+    ),
+    "0x0511": (*RESERVE_HEAD, Number("unitsPerCredit", 12)),
     "0x0601": (
         GENERATION,
         DEPOSIT_NUMBER,

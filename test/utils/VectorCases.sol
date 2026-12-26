@@ -22,7 +22,7 @@ struct VectorCase {
 }
 
 /// @notice The one way in which a test of a label reads its cases (SIE-232 rule 22).
-/// A label is a number such as "0x0101" or one of the ten names of vectors/README.md, such
+/// A label is a number such as "0x0101" or one of the fourteen names of vectors/README.md, such
 /// as "payExit". tools/vectors/label_tests.py counts it as tested when a file under test/
 /// calls `vectorCases` with it as a literal, so a call takes nothing else.
 abstract contract VectorCases is CommonBase {

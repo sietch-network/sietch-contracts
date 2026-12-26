@@ -90,14 +90,35 @@ NAMES = [
     "refundDeposit",
     "payExit",
     "collectDepositFee",
+    "RootLanded",
+    "RootConfirmed",
+    "VotePassed",
+    "BackupSwitched",
 ]
+# SIE-610, comment of 26 December 2026: the seven fields that every action has and the six
+# own fields of `VotePassed`, here with made-up values of which no two are equal.
+VOTE_PASSED_FIELDS = {
+    "interfaceVersion": "0x0100",
+    "chainId": "31337",
+    "contract": "0xa0a1",
+    "generation": "32768",
+    "actionCode": "0x0002",
+    "actionNumber": "11",
+    "endDate": "12",
+    "ownerSeats": "0x04",
+    "watcherSeats": "0x11",
+    "validatorSeats": "0x00000000",
+    "takesEffectAt": "13",
+    "lapsesAt": "14",
+    "endsAt": "15",
+}
 # ADR-101 section 10: the route codes of `PayoutRefused` and the kinds of `payExit`.
 ROUTES = ["1", "2", "3", "4", "5", "6"]
 ENTRY_KINDS = ["2", "3", "4", "5", "6"]
 
 
 def made_up_named_cases() -> list:
-    """What the check asks of the ten names: of each a good case, the same with one byte
+    """What the check asks of the fourteen names: of each a good case, the same with one byte
     missing and with one byte more, a good case of each route, and the three of each kind
     of payExit, kind 5 with a claim record (`kind` 2) and a request record (`kind` 1)."""
     cases = []
@@ -126,6 +147,8 @@ def made_up_named_cases() -> list:
                 add(f"{name}-{kind}", name, entryKind=kind)
             add(f"{name}-5-claim", name, entryKind="5", kind="2")
             add(f"{name}-5-request", name, lengths=False, entryKind="5", kind="1")
+        elif name == "VotePassed":
+            add(name, name, **VOTE_PASSED_FIELDS)
         else:
             add(name, name)
     return cases
@@ -145,7 +168,7 @@ class Made(unittest.TestCase):
         self.next = None
         # None: there is no inputs-round-2b.json.
         self.round = None
-        # The cases of the ten names, which the check asks of every folder. They wait in
+        # The cases of the names, which the check asks of every folder. They wait in
         # inputs-events-calls.json, so inputs.json keeps its five cases. None: no such file.
         self.events = {"interfaceVersion": "0x0100", "cases": made_up_named_cases()}
         # None: there is no inputs-reserves.json.
@@ -1357,6 +1380,26 @@ class StrictEventsFile(RoundFile):
             (self.folder / self.NAME).write_text(json.dumps(self.strict))
 
 
+class RootVoteEventsFile(RoundFile):
+    """inputs-root-vote-events.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-root-vote-events.json"
+
+    def setUp(self):
+        super().setUp()
+        # None: there is no such file.
+        self.root_vote = None
+
+    def new_cases(self, *cases) -> dict:
+        self.root_vote = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.root_vote
+
+    def write(self):
+        super().write()
+        if self.root_vote is not None:
+            (self.folder / self.NAME).write_text(json.dumps(self.root_vote))
+
+
 class KeyPathFields(Made):
     """The fields that change the path of a tree by key."""
 
@@ -1727,7 +1770,7 @@ class TheCommittedCasesOfRound2b(unittest.TestCase):
 
 
 class Named(Made):
-    """The made-up cases of the ten names, in the file where they wait."""
+    """The made-up cases of the names, in the file where they wait."""
 
     def named(self, identifier: str) -> dict:
         return next(case for case in self.events["cases"] if case["id"] == identifier)
@@ -1758,16 +1801,18 @@ class Named(Made):
 
 
 class Names(Named):
-    """A label is a number of labels.json or one of the ten names."""
+    """A label is a number of labels.json or one of the fourteen names."""
 
     def add(self, name: str):
         fields = {"marker": "0x23"}
         if name == "payExit":
             fields["entryKind"] = "2"
+        elif name == "VotePassed":
+            fields.update(VOTE_PASSED_FIELDS)
         self.inputs["cases"].append({"id": "z", "label": name, "input": fields})
 
     def test_the_names_of_the_check_are_those_of_the_issue(self):
-        self.assertEqual(len(NAMES), 10)
+        self.assertEqual(len(NAMES), 14)
         self.assertEqual(sorted(check.NAMES), sorted(NAMES))
 
     def test_a_case_of_each_name_passes_in_inputs_json(self):
@@ -1816,8 +1861,8 @@ class CoverageOfNames(Named):
         "payExit with entry kind 6": "payExit-6",
     }
 
-    def test_there_are_fourteen_layouts(self):
-        self.assertEqual(len(self.LAYOUTS), 9 + len(ENTRY_KINDS))
+    def test_there_are_eighteen_layouts(self):
+        self.assertEqual(len(self.LAYOUTS), 13 + len(ENTRY_KINDS))
 
     def test_a_name_without_a_case(self):
         for name in NAMES:
@@ -1920,6 +1965,9 @@ class EqualValuesOfNames(Named):
 
     def test_two_equal_numbers(self):
         for layout, identifier in CoverageOfNames.LAYOUTS.items():
+            # VotePassed is asked over a typed list, so it has a test of its own.
+            if layout == "VotePassed":
+                continue
             with self.subTest(layout):
                 self.setUp()
                 self.put(identifier, asset="7", amount="7")
@@ -1929,6 +1977,9 @@ class EqualValuesOfNames(Named):
 
     def test_two_equal_hex_values(self):
         for layout, identifier in CoverageOfNames.LAYOUTS.items():
+            # VotePassed is asked over a typed list, so it has a test of its own.
+            if layout == "VotePassed":
+                continue
             with self.subTest(layout):
                 self.setUp()
                 self.put(identifier, leaf="0x22")
@@ -1945,6 +1996,71 @@ class EqualValuesOfNames(Named):
     def test_the_same_number_in_two_kinds_passes(self):
         self.put("payExit-2", asset="3")
         self.put("payExit-3", asset="2")
+        self.assertEqual(self.found(), [])
+
+
+class VotePassedCases(Named):
+    """A good VotePassed has an action code of the list, and its values are asked over the
+    fields that every action has and its own."""
+
+    def lacks(self, kind: str) -> str:
+        return f"VotePassed has no good case with all its {kind} fields different"
+
+    def test_two_equal_numbers(self):
+        self.put("VotePassed", lapsesAt="13")
+        self.assert_only(self.lacks("number"))
+
+    def test_two_equal_hex_values(self):
+        self.put("VotePassed", watcherSeats="0x04")
+        self.assert_only(self.lacks("hex"))
+
+    def test_two_times_that_are_equal_in_every_good_case(self):
+        self.put("VotePassed", endsAt="13")
+        self.events["cases"].append(
+            {
+                "id": "z",
+                "label": "VotePassed",
+                "input": {**VOTE_PASSED_FIELDS, "takesEffectAt": "16", "endsAt": "16"},
+            }
+        )
+        self.assert_only(self.lacks("number"))
+
+    def test_an_own_value_of_an_action_may_equal_another_value(self):
+        self.put("VotePassed", newCap="31337", rootHash="0x04")
+        self.assertEqual(self.found(), [])
+
+    def test_a_field_that_no_good_case_has(self):
+        for name, value in VOTE_PASSED_FIELDS.items():
+            # Without a code the case is refused before its values are asked.
+            if name == "actionCode":
+                continue
+            with self.subTest(name):
+                self.setUp()
+                for case in self.events["cases"]:
+                    if case["label"] == "VotePassed":
+                        del case["input"][name]
+                self.assert_only(self.lacks("hex" if value.startswith("0x") else "number"))
+
+    def test_a_good_case_with_a_code_outside_the_list(self):
+        for code in ("0x0000", "0x0018", "0x001d"):
+            with self.subTest(code):
+                self.setUp()
+                self.put("VotePassed", actionCode=code)
+                self.assert_only(
+                    "case VotePassed: a good case of VotePassed has an action code of the "
+                    f"list, not {code!r}"
+                )
+
+    def test_a_good_case_without_a_code(self):
+        del self.named("VotePassed")["input"]["actionCode"]
+        self.assertIn(
+            "case VotePassed: a good case of VotePassed has an action code of the list, "
+            "not None",
+            self.found(),
+        )
+
+    def test_a_refused_case_with_a_code_outside_the_list(self):
+        self.refuse("VotePassed", "unknown-code", changedByte={"offset": "315", "value": "0x18"})
         self.assertEqual(self.found(), [])
 
 
@@ -2229,6 +2345,74 @@ class ChangedByteReasons(Named):
                     self.assertEqual(self.found(), [])
 
 
+# SIE-610, "Check": the reasons that `changedByte` goes with, for the four events of ADR-118.
+ROOT_VOTE_BYTE_REASONS = {
+    "RootLanded": ("padding", "length", "root-hash"),
+    "RootConfirmed": ("padding",),
+    "VotePassed": ("padding", "length", "seats", "unknown-code", "version"),
+    "BackupSwitched": ("padding",),
+}
+ALL_BYTE_REASONS = ("padding", "length", "seats", "unknown-code", "version", "root-hash")
+
+
+class RootAndVoteChangedByteReasons(Named):
+    def change(self, origin: str, reason: str, value: str = "0x01"):
+        self.refuse(origin, reason, changedByte={"offset": "31", "value": value})
+
+    def test_each_allowed_pair(self):
+        for name, reasons in ROOT_VOTE_BYTE_REASONS.items():
+            for reason in reasons:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(name, reason)
+                    self.assertEqual(self.found(), [])
+
+    def test_every_other_pair(self):
+        table = {**BYTE_REASONS, **ROOT_VOTE_BYTE_REASONS}
+        for name, reasons in table.items():
+            for reason in ALL_BYTE_REASONS:
+                if reason in reasons:
+                    continue
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change("PayoutRefused-1" if name == "PayoutRefused" else name, reason)
+                    message = (
+                        "case z: the reason root-hash is only for a case of RootLanded"
+                        if reason == "root-hash"
+                        else "case z: field changedByte goes with the reason "
+                        f"{' or '.join(reasons)}, not {reason!r}"
+                    )
+                    self.assert_only(message)
+
+    def test_the_value_0x00_with_the_reason_padding(self):
+        for name in ROOT_VOTE_BYTE_REASONS:
+            with self.subTest(name):
+                self.setUp()
+                self.change(name, "padding", "0x00")
+                self.assert_only(
+                    "case z: field value of changedByte is 0x00, "
+                    "which a padding byte has already"
+                )
+
+    def test_the_value_0x00_with_the_other_reasons(self):
+        for name, reasons in ROOT_VOTE_BYTE_REASONS.items():
+            for reason in set(reasons) - {"padding"}:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(name, reason, "0x00")
+                    self.assertEqual(self.found(), [])
+
+    def test_root_hash_in_a_case_of_a_label_number(self):
+        self.case("b")["refused"] = "root-hash"
+        self.assert_only("case b: the reason root-hash is only for a case of RootLanded")
+
+    def test_root_hash_with_another_fault(self):
+        self.refuse("RootLanded", "root-hash", missingBytes="1")
+        self.assert_only(
+            "case z: field missingBytes goes with the reason length, not 'root-hash'"
+        )
+
+
 ZERO_ADDRESS = "0x" + "00" * 20
 ZERO_HASH = "0x" + "00" * 32
 
@@ -2253,6 +2437,20 @@ PADDED = {
 FAULT_FIELDS = ("extraBytes", "missingBytes", "recordLength", "changedByte")
 
 
+EVENTS_AND_CALLS_NAMES = [
+    "Deposited",
+    "RootRejected",
+    "RootVoided",
+    "RootDelayed",
+    "PayoutRefused",
+    "ExitEntry",
+    "isSanctioned",
+    "refundDeposit",
+    "payExit",
+    "collectDepositFee",
+]
+
+
 class TheCommittedEventsAndCalls(unittest.TestCase):
     """The cases of the ten names, while they wait and once they stand in inputs.json."""
 
@@ -2262,7 +2460,7 @@ class TheCommittedEventsAndCalls(unittest.TestCase):
             if (check.VECTORS / name).exists():
                 cases += json.loads((check.VECTORS / name).read_text())["cases"]
         self.by_id = {case["id"]: case for case in cases}
-        self.cases = [case for case in cases if case["label"] in NAMES]
+        self.cases = [case for case in cases if case["label"] in EVENTS_AND_CALLS_NAMES]
 
     def good(self, name: str) -> list[dict]:
         return [
@@ -2284,7 +2482,7 @@ class TheCommittedEventsAndCalls(unittest.TestCase):
         ]
 
     def test_every_name_has_a_good_case(self):
-        for name in NAMES:
+        for name in EVENTS_AND_CALLS_NAMES:
             with self.subTest(name):
                 self.assertTrue(self.good(name))
 
@@ -2369,7 +2567,7 @@ class TheCommittedEventsAndCalls(unittest.TestCase):
         self.assertEqual(sorted(records), ["1", "2"])
 
     def test_a_byte_missing_and_a_byte_more(self):
-        layouts = [(name, None) for name in NAMES if name != "payExit"]
+        layouts = [(name, None) for name in EVENTS_AND_CALLS_NAMES if name != "payExit"]
         layouts += [("payExit", kind) for kind in ENTRY_KINDS]
         for name, kind in layouts:
             with self.subTest(name, kind=kind):
@@ -2381,7 +2579,7 @@ class TheCommittedEventsAndCalls(unittest.TestCase):
         self.assertEqual(sorted(self.faults("Deposited", "recordLength")), ["202", "204"])
 
     def test_the_changed_padding_bytes(self):
-        for name in NAMES:
+        for name in EVENTS_AND_CALLS_NAMES:
             changed = self.faults(name, "changedByte")
             with self.subTest(name):
                 self.assertTrue(all(held["value"] == "0x01" for held in changed))
@@ -2461,6 +2659,185 @@ class TheCommittedStrictEventCases(unittest.TestCase):
                     and case["input"] == wanted
                 ]
                 self.assertEqual(found, [reason])
+
+
+# SIE-610, "Good cases". The fields that are not named here are those of the published
+# case in the second place, unchanged.
+ROOT_DELAYED_HASH = "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
+
+
+def vote(owners, watchers, validators, takes_effect, lapses, ends) -> dict:
+    return {
+        "ownerSeats": owners,
+        "watcherSeats": watchers,
+        "validatorSeats": validators,
+        "takesEffectAt": takes_effect,
+        "lapsesAt": lapses,
+        "endsAt": ends,
+    }
+
+
+ROOT_VOTE_GOOD_CASES = [
+    ("root-landed-normal", "RootLanded", "root-normal", {"time": "1798003600"}),
+    ("root-landed-repeat", "RootLanded", "root-repeat", {"time": "1798300000"}),
+    (
+        "root-confirmed-one-seat",
+        "RootConfirmed",
+        None,
+        {"rootHash": ROOT_DELAYED_HASH, "watcherSeats": "0x04"},
+    ),
+    (
+        "root-confirmed-five-seats",
+        "RootConfirmed",
+        None,
+        {"rootHash": ROOT_DELAYED_HASH, "watcherSeats": "0x1f"},
+    ),
+    ("backup-switched", "BackupSwitched", None, {"restartNumber": "72623859790382856"}),
+    (
+        "vote-passed-hold",
+        "VotePassed",
+        "action-0002",
+        vote("0x04", "0x11", "0x00000000", "1798100000", "0", "1798143200"),
+    ),
+    (
+        "vote-passed-longer-hold",
+        "VotePassed",
+        "action-0003",
+        vote("0x4d", "0x00", "0x00000000", "1798110000", "0", "1798359200"),
+    ),
+    (
+        "vote-passed-at-once",
+        "VotePassed",
+        "action-0008",
+        vote("0x4d", "0x00", "0x00000000", "1798120000", "0", "0"),
+    ),
+    (
+        "vote-passed-notice",
+        "VotePassed",
+        "action-0015",
+        vote("0x4d", "0x00", "0x00000000", "1800692000", "1800951200", "0"),
+    ),
+    (
+        "vote-passed-validators",
+        "VotePassed",
+        "action-001b",
+        vote("0x4d", "0x00", "0x000e07ff", "1798964000", "1799223200", "0"),
+    ),
+    (
+        "vote-passed-watchers",
+        "VotePassed",
+        "action-000c",
+        vote("0x4d", "0x00", "0x00000000", "1799309600", "1799568800", "0"),
+    ),
+]
+
+# SIE-610, "Refused cases": the case that each event's refused cases are made from, and the
+# changed bytes of it, each as offset, value and reason.
+ROOT_VOTE_CHANGED_BYTES = {
+    ("RootLanded", "root-landed-normal"): [
+        *((offset, "0x01", "root-hash") for offset in (0, 31, 691)),
+        *((offset, "0x01", "padding") for offset in (32, 64, 87, 96, 125, 692, 703)),
+        (63, "0x61", "padding"),
+        (126, "0x03", "length"),
+        (127, "0x35", "length"),
+    ],
+    ("RootConfirmed", "root-confirmed-one-seat"): [
+        (offset, "0x01", "padding") for offset in (32, 62)
+    ],
+    ("BackupSwitched", "backup-switched"): [
+        (offset, "0x01", "padding") for offset in (0, 23)
+    ],
+    ("VotePassed", "vote-passed-longer-hold"): [
+        *(
+            (offset, "0x01", "padding")
+            for offset in (
+                (0, 32, 62, 64, 94, 96, 123, 128, 151, 160, 183, 192, 215, 224, 254, 340, 351)
+            )
+        ),
+        (31, "0xc0", "padding"),
+        (124, "0x80", "seats"),
+        (125, "0x10", "seats"),
+        (255, "0x4c", "length"),
+        (255, "0x3b", "length"),
+        (256, "0x06", "unknown-code"),
+        (257, "0x07", "unknown-code"),
+        (258, "0x02", "version"),
+        (259, "0x01", "version"),
+        (314, "0x01", "unknown-code"),
+        (315, "0x18", "unknown-code"),
+        (315, "0x02", "length"),
+        (315, "0x08", "length"),
+    ],
+}
+
+
+class TheCommittedRootAndVoteCases(unittest.TestCase):
+    """The cases of the four events of ADR-118, while they wait and once they stand in
+    inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-root-vote-events.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.by_id = {case["id"]: case for case in cases}
+        names = [name for name, _ in ROOT_VOTE_CHANGED_BYTES]
+        self.cases = [case for case in cases if case["label"] in names]
+
+    def refused(self, name: str, origin: str) -> list[tuple[dict, str]]:
+        """The refused cases made from one good case, each as what it adds and its reason."""
+        good = self.by_id[origin]["input"]
+        found = []
+        for case in self.cases:
+            if case["label"] == name and case.get("madeFrom") == origin:
+                added = {key: case["input"][key] for key in case["input"].keys() - good.keys()}
+                self.assertEqual(case["input"], {**good, **added}, case["id"])
+                found.append((added, case.get("refused")))
+        return found
+
+    def test_the_good_cases(self):
+        for identifier, name, published, own in ROOT_VOTE_GOOD_CASES:
+            with self.subTest(identifier):
+                fields = self.by_id[published]["input"] if published else {}
+                case = self.by_id[identifier]
+                self.assertEqual(
+                    (case["label"], case["input"]), (name, {**fields, **own})
+                )
+                self.assertNotIn("refused", case)
+
+    def test_each_changed_byte(self):
+        for (name, origin), rows in ROOT_VOTE_CHANGED_BYTES.items():
+            found = self.refused(name, origin)
+            for offset, value, reason in rows:
+                with self.subTest(name, offset=offset, value=value):
+                    wanted = {"changedByte": {"offset": str(offset), "value": value}}
+                    self.assertEqual(
+                        [why for added, why in found if added == wanted], [reason]
+                    )
+
+    def test_one_byte_short_and_one_long(self):
+        for name, origin in ROOT_VOTE_CHANGED_BYTES:
+            with self.subTest(name):
+                found = self.refused(name, origin)
+                self.assertEqual(
+                    [why for added, why in found if added == {"missingBytes": "1"}],
+                    ["length"],
+                )
+                [(extra, why)] = [entry for entry in found if "extraBytes" in entry[0]]
+                self.assertEqual((list(extra), why), (["extraBytes"], "length"))
+                self.assertRegex(extra["extraBytes"], "^0x[0-9a-f]{2}$")
+
+    def test_no_other_case_of_the_four_names(self):
+        good = [identifier for identifier, *_ in ROOT_VOTE_GOOD_CASES]
+        self.assertEqual(
+            sorted(case["id"] for case in self.cases if "refused" not in case),
+            sorted(good),
+        )
+        # Two length cases for each event, and one for each changed byte.
+        self.assertEqual(
+            sum("refused" in case for case in self.cases),
+            sum(2 + len(rows) for rows in ROOT_VOTE_CHANGED_BYTES.values()),
+        )
 
 
 # SIE-553, "Form": the three messages of a SIETCH reserve with the fields of each, here

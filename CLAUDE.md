@@ -34,7 +34,7 @@ Quality and correctness come first, before speed and before cost. Late is accept
 - Do not push or deploy: main is pushed once a change has landed on it. Do not broadcast a transaction, or read a key, `.env` or legal file.
 - Leave nothing uncommitted for somebody to read. Submit the change, or say what stopped you.
 - Work only on issues that carry this lane's label in Linear.
-- Read `LESSONS.md` first. Add one line when a fact cost a run. Facts only, never a rule.
+- Read `LESSONS.md` and every file in `lessons/` first. When a fact cost a run, add it as a new file `lessons/<issue>.md`, such as `lessons/SIE-412.md`. Facts only, never a rule. `LESSONS.md` gets no new lines: two branches that add to it conflict.
 - A change to this file, or to a critical path, is read by a reviewer before it lands. A test removed or loosened without the issue asking for it is refused.
 - No commit message or file says which tool or model produced it.
 - Say in the change when a storage layout moves.

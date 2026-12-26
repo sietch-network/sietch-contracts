@@ -34,6 +34,12 @@ ROUND_LABELS = NODE_LABELS + (
     "0x0101", "0x0102", "0x0103", "0x0105", "0x0106", "0x0107", "0x0108",
     "0x0201", "0x0401", "0x0403", "0x0405", "0x0407", "0x0409",
     "0x0901", "0x0902", "0x0903", "0x0911",
+    "0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503",
+    "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602",
+)
+# ADR-101 section 9: the messages that are signed.
+SIGNED_LABELS = (
+    "0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509",
 )
 LEVELS = {
     "0x0104": 17,
@@ -64,13 +70,14 @@ def read(name: str):
 
 
 def real_cases() -> list[dict]:
-    """The cases of inputs.json, then those that wait in inputs-next.json.
+    """The cases of inputs.json, then those that wait in the other two files.
 
-    The second file is gone once its cases have moved to the end of the first.
+    A waiting file is gone once its cases have moved to the end of inputs.json.
     """
     cases = read("inputs.json")["cases"]
-    if (VECTORS / "inputs-next.json").exists():
-        cases += read("inputs-next.json")["cases"]
+    for name in ("inputs-next.json", "inputs-round-2a.json"):
+        if (VECTORS / name).exists():
+            cases += read(name)["cases"]
     return cases
 
 
@@ -221,6 +228,348 @@ for node_label in NODE_LABELS:
         lambda: raw(h(1)) + raw(h(2)) + raw(h(3)) + raw(h(4)),
     )
 
+
+def b(byte: int, size: int) -> str:
+    """Bytes of one value, in the form of the inputs."""
+    return "0x" + f"{byte:02x}" * size
+
+
+# The labels of round 2a, typed from ADR-101: what follows the label, for the
+# fields of an input.
+
+
+def head(fields: dict) -> bytes:
+    """Section 9: interface version and chain ID."""
+    return raw(fields["interfaceVersion"]) + number(fields["chainId"], 32)
+
+
+def line_body(fields: dict, first: str = "withdrawalTag") -> bytes:
+    """Section 5. A tag 0x0301 has the one-time key first."""
+    return (
+        raw(fields[first]) + raw(fields["marker"])
+        + number(fields["share"], 12) + number(fields["asset"], 8)
+        + raw(fields["receiver"]) + number(fields["quickFee"], 12)
+        + number(fields["payoutTip"], 12) + raw(fields["changeNoteHash"])
+    )
+
+
+def tag_body(fields: dict) -> bytes:
+    return line_body(fields, "oneTimeKey")
+
+
+def batch_body(fields: dict) -> bytes:
+    """Section 1: all lines of a batch, each with its label."""
+    return b"".join(
+        raw("0x0302") + line_body(entry) for entry in fields["lines"]
+    )
+
+
+def seal_body(fields: dict) -> bytes:
+    """Section 7."""
+    return (
+        raw(fields["oneTimeKey"]) + raw(fields["noteHash"])
+        + raw(fields["owner"]) + raw(fields["salt"])
+    )
+
+
+def root_body(fields: dict) -> bytes:
+    """Section 3."""
+    return (
+        head(fields) + raw(fields["rootContract"])
+        + number(fields["generation"], 2) + number(fields["kind"], 2)
+        + number(fields["rootHeight"], 8) + raw(fields["parentRootHash"])
+        + number(fields["restartNumber"], 8)
+        + number(fields["ethereumBlockNumber"], 8)
+        + raw(fields["ethereumBlockHash"])
+        + number(fields["ethereumBlockTime"], 8)
+        + number(fields["lastSietchBlockNumber"], 8)
+        + raw(fields["lastSietchBlockHash"])
+        + number(fields["notesInTree"], 8) + raw(fields["noteTreeRoot"])
+        + raw(fields["spendLabelTreeRoot"]) + raw(fields["disputedTreeRoot"])
+        + raw(fields["withdrawalLinesRoot"])
+        + number(fields["numberOfLines"], 8)
+        + raw(fields["requestAnswersRoot"])
+        + number(fields["lastNormalRequestAnswered"], 8)
+        + number(fields["lastReopenedPlaceAnswered"], 8)
+        + number(fields["highestDepositCovered"], 8)
+        + raw(fields["depositTreeRoot"]) + raw(fields["dataHash"])
+        + raw(fields["blobChain"]) + number(fields["dataLength"], 8)
+        + raw(fields["signingSetHash"]) + raw(fields["nextSetHash"])
+    )
+
+
+def quick_body(fields: dict) -> bytes:
+    """Section 4."""
+    return (
+        head(fields) + raw(fields["rootContract"])
+        + number(fields["generation"], 2) + number(fields["restartNumber"], 8)
+        + number(fields["batchNumber"], 8)
+        + number(fields["taggingBlockNumber"], 8)
+        + raw(fields["taggingBlockHash"]) + number(fields["deadline"], 8)
+        + raw(fields["signingSetHash"]) + number(len(fields["lines"]), 2)
+        + keccak256(raw("0x0303") + batch_body(fields))
+        + number(fields["landingPart"], 2)
+    )
+
+
+def set_body(fields: dict) -> bytes:
+    """Section 9: seats 0 to 19, both keys of one seat after the other."""
+    return b"".join(
+        raw(seat["leanSphincsKey"]) + raw(seat["slhDsaKey"])
+        for seat in fields["seats"]
+    )
+
+
+def change_body(fields: dict) -> bytes:
+    return (
+        head(fields) + raw(fields["rootContract"])
+        + number(fields["generation"], 2) + raw(fields["newSetHash"])
+        + number(fields["actionNumber"], 8)
+    )
+
+
+def generation_body(fields: dict) -> bytes:
+    return (
+        head(fields) + raw(fields["rootContract"])
+        + number(fields["generation"], 2)
+        + number(fields["newGeneration"], 2)
+        + raw(fields["newRootContract"]) + number(fields["actionNumber"], 8)
+    )
+
+
+def watched_body(fields: dict) -> bytes:
+    return (
+        head(fields) + number(fields["generation"], 2)
+        + number(fields["restartNumber"], 8)
+        + number(fields["sietchBlockNumber"], 8)
+        + raw(fields["sietchBlockHash"])
+    )
+
+
+def confirmation_body(fields: dict) -> bytes:
+    return (
+        head(fields) + raw(fields["rootContract"])
+        + number(fields["generation"], 2) + raw(fields["rootHash"])
+    )
+
+
+def veto_body(fields: dict) -> bytes:
+    return (
+        head(fields) + raw(fields["contract"])
+        + number(fields["generation"], 2) + number(fields["actionNumber"], 8)
+    )
+
+
+def note_of(record: dict) -> dict:
+    """The note of a deposit: SIE-258 rule 5 takes the amount credited."""
+    return {
+        "keyRoot": record["keyRoot"],
+        "spendSecretHash": record["spendSecretHash"],
+        "randomness": record["randomness"],
+        "keyIndex": record["keyIndex"],
+        "amount": record["amountCredited"],
+        "asset": record["asset"],
+        "feeCredits": record["feeCredits"],
+        "version": record["version"],
+    }
+
+
+def note_body(note: dict) -> bytes:
+    """Section 2."""
+    return (
+        raw(note["keyRoot"]) + raw(note["spendSecretHash"])
+        + raw(note["randomness"]) + number(note["keyIndex"], 2)
+        + number(note["amount"], 12) + number(note["asset"], 8)
+        + number(note["feeCredits"], 8) + number(note["version"], 1)
+    )
+
+
+def deposit_body(fields: dict) -> bytes:
+    """Section 6."""
+    return (
+        number(fields["generation"], 2) + number(fields["depositNumber"], 8)
+        + number(fields["asset"], 8) + raw(fields["keyRoot"])
+        + raw(fields["spendSecretHash"]) + raw(fields["randomness"])
+        + number(fields["keyIndex"], 2)
+        + number(fields["amountReceived"], 12)
+        + number(fields["amountCredited"], 12)
+        + number(fields["feeCredits"], 8) + number(fields["version"], 1)
+        + number(fields["highestFeeAccepted"], 2)
+        + number(fields["feeCharged"], 2)
+        + number(fields["ethereumBlockNumber"], 8)
+        + number(fields["ethereumBlockTime"], 8)
+        + keccak256(raw("0x0101") + note_body(note_of(fields)))
+    )
+
+
+def record_body(fields: dict) -> bytes:
+    """Section 7."""
+    return (
+        number(fields["generation"], 2) + number(fields["kind"], 1)
+        + number(fields["recordNumber"], 8) + number(fields["asset"], 8)
+        + raw(fields["marker"]) + raw(fields["noteHash"])
+        + number(fields["position"], 8) + number(fields["amount"], 12)
+        + number(fields["alreadyTaken"], 12) + raw(fields["owner"])
+        + raw(fields["receiver"]) + number(fields["sealTime"], 8)
+        + number(fields["revealBlock"], 8) + number(fields["revealTime"], 8)
+        + number(fields["gasDeposit"], 12) + raw(fields["rootHash"])
+    )
+
+
+BODIES = {
+    "0x0301": tag_body,
+    "0x0302": line_body,
+    "0x0303": batch_body,
+    "0x0304": seal_body,
+    "0x0501": root_body,
+    "0x0502": quick_body,
+    "0x0503": set_body,
+    "0x0504": change_body,
+    "0x0505": generation_body,
+    "0x0506": watched_body,
+    "0x0507": confirmation_body,
+    "0x0509": veto_body,
+    "0x0601": deposit_body,
+    "0x0602": record_body,
+}
+
+
+def line(first: str, start: int) -> dict:
+    """A line 0x0302, or with `oneTimeKey` as first the inputs of a tag."""
+    return {
+        first: h(start),
+        "marker": h(start + 1),
+        "share": "5000000",
+        "asset": WIDE,
+        "receiver": b(start + 2, 20),
+        "quickFee": "12000",
+        "payoutTip": "3400",
+        "changeNoteHash": h(start + 3),
+    }
+
+
+LINES = [line("withdrawalTag", 0x41), line("withdrawalTag", 0x51)]
+SEATS = [
+    {"leanSphincsKey": b(seat + 1, 40), "slhDsaKey": b(seat + 101, 32)}
+    for seat in range(20)
+]
+HEAD = {"interfaceVersion": "0x0100", "chainId": "31337"}
+
+SAMPLES = {
+    "0x0301": line("oneTimeKey", 0x31),
+    "0x0302": line("withdrawalTag", 0x31),
+    "0x0303": {"lines": LINES},
+    "0x0304": {
+        "oneTimeKey": ONE, "noteHash": TWO, "owner": b(0x44, 20),
+        "salt": THREE,
+    },
+    "0x0501": {
+        **HEAD,
+        "rootContract": b(0xC1, 20),
+        "generation": "32769",
+        "kind": "2",
+        "rootHeight": "101",
+        "parentRootHash": h(0x61),
+        "restartNumber": "102",
+        "ethereumBlockNumber": "103",
+        "ethereumBlockHash": h(0x62),
+        "ethereumBlockTime": "104",
+        "lastSietchBlockNumber": "105",
+        "lastSietchBlockHash": h(0x63),
+        "notesInTree": "106",
+        "noteTreeRoot": h(0x64),
+        "spendLabelTreeRoot": h(0x65),
+        "disputedTreeRoot": h(0x66),
+        "withdrawalLinesRoot": h(0x67),
+        "numberOfLines": "107",
+        "requestAnswersRoot": h(0x68),
+        "lastNormalRequestAnswered": "108",
+        "lastReopenedPlaceAnswered": "109",
+        "highestDepositCovered": "110",
+        "depositTreeRoot": h(0x69),
+        "dataHash": h(0x6A),
+        "blobChain": h(0x6B),
+        "dataLength": "111",
+        "signingSetHash": h(0x6C),
+        "nextSetHash": h(0x6D),
+    },
+    "0x0502": {
+        **HEAD,
+        "rootContract": b(0xC2, 20),
+        "generation": "32769",
+        "restartNumber": "201",
+        "batchNumber": "202",
+        "taggingBlockNumber": "203",
+        "taggingBlockHash": h(0x71),
+        "deadline": "204",
+        "signingSetHash": h(0x72),
+        "lines": LINES,
+        "landingPart": "515",
+    },
+    "0x0503": {"seats": SEATS},
+    "0x0504": {
+        **HEAD, "rootContract": b(0xC3, 20), "generation": "32769",
+        "newSetHash": ONE, "actionNumber": WIDE,
+    },
+    "0x0505": {
+        **HEAD, "rootContract": b(0xC4, 20), "generation": "32769",
+        "newGeneration": "33027", "newRootContract": b(0xC5, 20),
+        "actionNumber": WIDE,
+    },
+    "0x0506": {
+        **HEAD, "generation": "32769", "restartNumber": "301",
+        "sietchBlockNumber": "302", "sietchBlockHash": ONE,
+    },
+    "0x0507": {
+        **HEAD, "rootContract": b(0xC6, 20), "generation": "32769",
+        "rootHash": ONE,
+    },
+    "0x0509": {
+        **HEAD, "contract": b(0xC7, 20), "generation": "32769",
+        "actionNumber": WIDE,
+    },
+    "0x0601": {
+        "generation": "32769",
+        "depositNumber": "16909060",
+        "asset": WIDE,
+        "keyRoot": h(0x81),
+        "spendSecretHash": h(0x82),
+        "randomness": h(0x83),
+        "keyIndex": "258",
+        "amountReceived": "311917102708983781990730508",
+        "amountCredited": "1230066625199609624",
+        "feeCredits": "171",
+        "version": "1",
+        "highestFeeAccepted": "515",
+        "feeCharged": "260",
+        "ethereumBlockNumber": "401",
+        "ethereumBlockTime": "402",
+    },
+    "0x0602": {
+        "generation": "32769",
+        "kind": "1",
+        "recordNumber": "501",
+        "asset": WIDE,
+        "marker": h(0x91),
+        "noteHash": h(0x92),
+        "position": "4749728539",
+        "amount": "311917102708983781990730508",
+        "alreadyTaken": "1230066625199609624",
+        "owner": b(0x93, 20),
+        "receiver": b(0x94, 20),
+        "sealTime": "502",
+        "revealBlock": "503",
+        "revealTime": "504",
+        "gasDeposit": "72623859790382857",
+        "rootHash": h(0x95),
+    },
+}
+for label, sample in SAMPLES.items():
+    LAYOUTS[label] = (
+        sample,
+        lambda label=label, sample=sample: BODIES[label](sample),
+    )
+
 SHAKE_OUTPUT = {"0x0901": 32, "0x0902": 32, "0x0903": 34, "0x0911": 32}
 
 
@@ -242,6 +591,34 @@ class Layouts(unittest.TestCase):
                     digest = keccak256(data)
                 self.assertTrue(raw(case["bytes"]) == data, f"bytes of {label}")
                 self.assertTrue(raw(case["result"]) == digest, f"hash of {label}")
+                if label in SIGNED_LABELS:
+                    signed = b"SIETCH" + raw(label) + digest
+                    self.assertTrue(
+                        raw(case["signed"]) == signed, f"signed of {label}"
+                    )
+                else:
+                    self.assertTrue("signed" not in case, label)
+
+    def test_every_good_case_of_round_2a_is_laid_out_as_typed_here(self):
+        cases = [
+            case
+            for case in real_output()
+            if case["label"] in BODIES and "refused" not in case
+        ]
+        self.assertEqual({case["label"] for case in cases}, set(BODIES))
+
+        for case in cases:
+            label = case["label"]
+            with self.subTest(case["id"]):
+                data = raw(label) + BODIES[label](case["input"])
+                digest = keccak256(data)
+                self.assertTrue(raw(case["bytes"]) == data, "bytes")
+                self.assertTrue(raw(case["result"]) == digest, "hash")
+                if label in SIGNED_LABELS:
+                    signed = b"SIETCH" + raw(label) + digest
+                    self.assertTrue(raw(case["signed"]) == signed, "signed")
+                else:
+                    self.assertTrue("signed" not in case, label)
 
     def test_the_key_index_of_a_payment_is_the_first_two_bytes(self):
         (case,) = work_out([make_case("0x0903", {"payerSecret": ONE})])
@@ -260,9 +637,12 @@ class Layouts(unittest.TestCase):
                 continue
             covered.add(case["label"])
             with self.subTest(case["id"]):
-                self.assertEqual(
-                    str(len(raw(case["bytes"]))), lengths[case["label"]]
-                )
+                length = lengths[case["label"]]
+                if case["label"] == "0x0303":
+                    # labels.json names no length: the label and every line.
+                    self.assertTrue(length is None, "0x0303")
+                    length = str(2 + 162 * len(case["input"]["lines"]))
+                self.assertEqual(str(len(raw(case["bytes"]))), length)
 
         self.assertEqual(sorted(covered), sorted(ROUND_LABELS))
 
@@ -302,7 +682,16 @@ class OneByteChanged(unittest.TestCase):
                 name = only_numbers[label]
                 fields[name] = str(int(fields[name]) + 1)
             else:
-                name = sorted(k for k in fields if fields[k].startswith("0x"))[0]
+                # 0x0303 and 0x0503 hold one list and no other field.
+                lists = [v for v in fields.values() if isinstance(v, list)]
+                if len(lists) == len(fields):
+                    fields = lists[0][0]
+                # A changed interface version is refused, so it is not taken.
+                name = sorted(
+                    k for k, v in fields.items()
+                    if k != "interfaceVersion" and isinstance(v, str)
+                    and v.startswith("0x")
+                )[0]
                 fields[name] = flip(fields[name])
             pairs[label] = (case, changed)
 
@@ -673,6 +1062,8 @@ class Output(unittest.TestCase):
                     rest = ["result"]
                 elif source["label"] == "0x0903":
                     rest = ["bytes", "result", "keyIndex"]
+                elif source["label"] in SIGNED_LABELS:
+                    rest = ["bytes", "result", "signed"]
                 else:
                     rest = ["bytes", "result"]
                 self.assertEqual(list(case), ["id", "label", "input"] + rest)
@@ -702,7 +1093,7 @@ class Stops(unittest.TestCase):
         return {**LAYOUTS[label][0], **changes}
 
     def test_at_a_label_it_does_not_know(self):
-        for label in ("0x9999", "0x040A", "0x0501"):
+        for label in ("0x9999", "0x040A", "0x0508"):
             with self.subTest(label):
                 self.assert_case_stops(label, {"spendSecret": ONE})
 

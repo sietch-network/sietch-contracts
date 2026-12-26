@@ -11,10 +11,15 @@ from table import (
     FIELDS,
     INTERFACE_VERSION,
     LABELS,
+    LINE_LABELS,
     SHAKE,
     SHAKE_OUTPUT,
+    SIGNED,
     TREES,
     Bytes,
+    Count,
+    HashOf,
+    Items,
     Number,
     Tree,
 )
@@ -137,6 +142,8 @@ def _value(field: Bytes | Number, value) -> bytes:
         data = bytes.fromhex(value[2:])
         if len(data) != field.size:
             raise Refused("length")
+        if field.only is not None and data != field.only:
+            raise Refused(field.reason)
         return data
     number = _number(value, field.name)
     allowed = field.allowed
@@ -149,9 +156,56 @@ def _value(field: Bytes | Number, value) -> bytes:
     return number.to_bytes(field.size, "big")
 
 
+def _items(items: Items, value) -> list:
+    """The objects of a list, if it may have that many."""
+    entries = _list(value, items.name)
+    if len(entries) not in items.count:
+        if items.reason:
+            raise Refused(items.reason)
+        raise Stop(f"{items.name} has {len(entries)} entries")
+    return entries
+
+
+def _entry(items: Items, entry: dict) -> bytes:
+    if items.label:
+        return _preimage(items.label, entry)
+    return b"".join(_field(field, entry) for field in items.fields)
+
+
+def _field(field, fields: dict) -> bytes:
+    """What one field of a layout adds, from the input or worked out."""
+    if isinstance(field, Items):
+        entries = _items(field, fields[field.name])
+        return b"".join(_entry(field, entry) for entry in entries)
+    if isinstance(field, Count):
+        entries = _items(field.items, fields[field.items.name])
+        return len(entries).to_bytes(field.size, "big")
+    if isinstance(field, HashOf):
+        values = {there: fields[here] for there, here in field.takes.items()}
+        return _hash(field.label, _preimage(field.label, values))
+    return _value(field, fields[field.name])
+
+
+def _check_line(fields: dict) -> None:
+    """The rules of a withdrawal (ADR-101 section 5), on values that fit."""
+    share, quick_fee, tip = (
+        int(fields[name]) for name in ("share", "quickFee", "payoutTip")
+    )
+    if share == 0:
+        raise Refused("share-zero")
+    # Two significant digits of the decimal number: 79000 has them.
+    if any(len(str(fee).rstrip("0")) > 2 for fee in (quick_fee, tip)):
+        raise Refused("digits")
+    # Not cut to the 12 bytes of an amount: the sum can be above 2^96.
+    if quick_fee + tip > share:
+        raise Refused("fee-above-share")
+
+
 def _preimage(label: str, fields: dict) -> bytes:
     """The label and the fields: everything that is hashed."""
-    values = [_value(field, fields[field.name]) for field in FIELDS[label]]
+    values = [_field(field, fields) for field in FIELDS[label]]
+    if label in LINE_LABELS:
+        _check_line(fields)
     if label == "0x0107":
         if values[0] == values[1]:
             raise Refused("order")
@@ -170,14 +224,37 @@ def _hex(data: bytes) -> str:
     return "0x" + data.hex()
 
 
+def _check_names(value, layout: tuple, what: str) -> None:
+    """Every name, also in the lists, before any value can refuse the case."""
+    names, lists = set(), []
+    for field in layout:
+        if isinstance(field, HashOf):
+            names.update(field.takes.values())
+        elif isinstance(field, Count):
+            names.add(field.items.name)
+            lists.append(field.items)
+        else:
+            names.add(field.name)
+            if isinstance(field, Items):
+                lists.append(field)
+    _names(value, what, names)
+    for items in lists:
+        entry_layout = FIELDS[items.label] if items.label else items.fields
+        for entry in _list(value[items.name], items.name):
+            _check_names(entry, entry_layout, f"an entry of {items.name}")
+
+
 def _single(label: str, fields) -> dict:
-    _names(fields, "input", {field.name for field in FIELDS[label]})
+    _check_names(fields, FIELDS[label], "input")
     data = _preimage(label, fields)
     # The empty rule of ADR-101 section 2: such a node is zero, not a hash.
     if label in TREES and data[2:] == 4 * ZERO:
         return {"result": _hex(ZERO)}
     result = _hash(label, data)
     found = {"bytes": _hex(data), "result": _hex(result)}
+    if label in SIGNED:
+        # ADR-101 section 9: SIETCH, the label of the message, its hash.
+        found["signed"] = _hex(b"SIETCH" + data[:2] + result)
     if label == "0x0903":
         found["keyIndex"] = str(int.from_bytes(result[:2], "big"))
     return found

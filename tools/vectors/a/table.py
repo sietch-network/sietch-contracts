@@ -100,6 +100,10 @@ SHAKE_OUTPUT = {"0x0901": 32, "0x0902": 32, "0x0903": 34, "0x0911": 32}
 class Bytes:
     name: str
     size: int = 32
+    # The one value that exists. None: every value of this size.
+    only: bytes | None = None
+    # Why another value is refused.
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +114,42 @@ class Number:
     allowed: range | tuple | None = None
     # Why another value is refused. None: no reason is named, so the run stops.
     reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Items:
+    """A list of objects in the input, written one after the other."""
+
+    name: str
+    # How many objects there may be.
+    count: range
+    # Each object is hashed as this label, with the label in front.
+    label: str | None = None
+    # Or, without a label, is written as these fields.
+    fields: tuple = ()
+    # Why another number of objects is refused. None: the run stops.
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Count:
+    """Not given: the number of objects in a list."""
+
+    items: Items
+    size: int = 2
+
+
+@dataclass(frozen=True)
+class HashOf:
+    """Not given: the result of another label, for values of this input."""
+
+    label: str
+    # The name of a field of that label: its name in this input.
+    takes: dict
+
+
+def amount(name: str) -> Number:
+    return Number(name, 12, reason="amount")
 
 
 def position(name: str, end: int) -> Number:
@@ -124,6 +164,42 @@ DEPOSIT_NUMBER = Number("depositNumber", 8, range(1, 2**32), "deposit-number")
 GENERATION = Number("generation", 2)
 
 NODE = tuple(Bytes(f"child{child}") for child in range(4))
+
+ASSET = Number("asset", 8)
+CHAIN_ID = Number("chainId", 32)
+VERSION = Bytes(
+    "interfaceVersion",
+    2,
+    only=bytes.fromhex(INTERFACE_VERSION[2:]),
+    reason="version",
+)
+# The start of every signed message.
+HEAD = (VERSION, CHAIN_ID)
+
+# A withdrawal line and its tag, after their first hash.
+LINE = (
+    Bytes("marker"),
+    amount("share"),
+    ASSET,
+    Bytes("receiver", 20),
+    amount("quickFee"),
+    amount("payoutTip"),
+    Bytes("changeNoteHash"),
+)
+# Their share, fee and tip are held to the rules of a withdrawal.
+LINE_LABELS = ("0x0301", "0x0302")
+LINES = Items("lines", range(1, 33), label="0x0302", reason="line-count")
+
+SEATS = Items(
+    "seats",
+    range(20, 21),
+    fields=(Bytes("leanSphincsKey", 40), Bytes("slhDsaKey")),
+)
+
+# The messages whose 40 signed bytes a case shows.
+SIGNED = (
+    "0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509",
+)
 
 # The fields after the label, in their order.
 FIELDS = {
@@ -147,6 +223,15 @@ FIELDS = {
     "0x0108": (GENERATION, Number("asset", 8), DEPOSIT_NUMBER),
     "0x0201": (GENERATION, Bytes("oneTimeKey")),
     "0x0202": NODE,
+    "0x0301": (Bytes("oneTimeKey"), *LINE),
+    "0x0302": (Bytes("withdrawalTag"), *LINE),
+    "0x0303": (LINES,),
+    "0x0304": (
+        Bytes("oneTimeKey"),
+        Bytes("noteHash"),
+        Bytes("owner", 20),
+        Bytes("salt"),
+    ),
     "0x0401": (
         Bytes("marker"),
         code("kind", 1, 2, 3),
@@ -171,6 +256,136 @@ FIELDS = {
     "0x0408": NODE,
     "0x0409": (DEPOSIT_NUMBER, Bytes("noteLeaf"), position("position", 2**34)),
     "0x040a": NODE,
+    "0x0501": (
+        *HEAD,
+        Bytes("rootContract", 20),
+        GENERATION,
+        code("kind", 1, 2, 3, 4),
+        Number("rootHeight", 8),
+        Bytes("parentRootHash"),
+        Number("restartNumber", 8),
+        Number("ethereumBlockNumber", 8),
+        Bytes("ethereumBlockHash"),
+        Number("ethereumBlockTime", 8),
+        Number("lastSietchBlockNumber", 8),
+        Bytes("lastSietchBlockHash"),
+        # At most 2^34.
+        Number("notesInTree", 8, range(2**34 + 1)),
+        Bytes("noteTreeRoot"),
+        Bytes("spendLabelTreeRoot"),
+        Bytes("disputedTreeRoot"),
+        Bytes("withdrawalLinesRoot"),
+        Number("numberOfLines", 8),
+        Bytes("requestAnswersRoot"),
+        Number("lastNormalRequestAnswered", 8),
+        Number("lastReopenedPlaceAnswered", 8),
+        Number("highestDepositCovered", 8),
+        Bytes("depositTreeRoot"),
+        Bytes("dataHash"),
+        Bytes("blobChain"),
+        Number("dataLength", 8),
+        Bytes("signingSetHash"),
+        Bytes("nextSetHash"),
+    ),
+    "0x0502": (
+        *HEAD,
+        Bytes("rootContract", 20),
+        GENERATION,
+        Number("restartNumber", 8),
+        Number("batchNumber", 8),
+        Number("taggingBlockNumber", 8),
+        Bytes("taggingBlockHash"),
+        Number("deadline", 8),
+        Bytes("signingSetHash"),
+        Count(LINES),
+        HashOf("0x0303", {"lines": "lines"}),
+        # In steps of 0.01%, at most all of it.
+        Number("landingPart", 2, range(10_001)),
+    ),
+    "0x0503": (SEATS,),
+    "0x0504": (
+        *HEAD,
+        Bytes("rootContract", 20),
+        GENERATION,
+        Bytes("newSetHash"),
+        Number("actionNumber", 8),
+    ),
+    "0x0505": (
+        *HEAD,
+        Bytes("rootContract", 20),
+        GENERATION,
+        Number("newGeneration", 2),
+        Bytes("newRootContract", 20),
+        Number("actionNumber", 8),
+    ),
+    "0x0506": (
+        *HEAD,
+        GENERATION,
+        Number("restartNumber", 8),
+        Number("sietchBlockNumber", 8),
+        Bytes("sietchBlockHash"),
+    ),
+    "0x0507": (
+        *HEAD,
+        Bytes("rootContract", 20),
+        GENERATION,
+        Bytes("rootHash"),
+    ),
+    "0x0509": (
+        *HEAD,
+        Bytes("contract", 20),
+        GENERATION,
+        Number("actionNumber", 8),
+    ),
+    "0x0601": (
+        GENERATION,
+        DEPOSIT_NUMBER,
+        ASSET,
+        Bytes("keyRoot"),
+        Bytes("spendSecretHash"),
+        Bytes("randomness"),
+        Number("keyIndex", 2),
+        amount("amountReceived"),
+        amount("amountCredited"),
+        Number("feeCredits", 8),
+        Number("version", 1, (1,), "version"),
+        Number("highestFeeAccepted", 2),
+        Number("feeCharged", 2),
+        Number("ethereumBlockNumber", 8),
+        Number("ethereumBlockTime", 8),
+        # The note of the deposit holds the amount credited (SIE-258 rule 5).
+        HashOf(
+            "0x0101",
+            {
+                "keyRoot": "keyRoot",
+                "spendSecretHash": "spendSecretHash",
+                "randomness": "randomness",
+                "keyIndex": "keyIndex",
+                "amount": "amountCredited",
+                "asset": "asset",
+                "feeCredits": "feeCredits",
+                "version": "version",
+            },
+        ),
+    ),
+    "0x0602": (
+        GENERATION,
+        Number("kind", 1, (1, 2), "unknown-code"),
+        Number("recordNumber", 8),
+        ASSET,
+        Bytes("marker"),
+        Bytes("noteHash"),
+        position("position", 2**34),
+        amount("amount"),
+        amount("alreadyTaken"),
+        Bytes("owner", 20),
+        Bytes("receiver", 20),
+        Number("sealTime", 8),
+        Number("revealBlock", 8),
+        Number("revealTime", 8),
+        amount("gasDeposit"),
+        Bytes("rootHash"),
+    ),
     "0x0901": (
         Bytes("seed"),
         GENERATION,

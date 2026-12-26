@@ -563,31 +563,42 @@ class NewLists(Made):
                 self.assert_only("case e: unknown field shar")
 
 
-class TheCommittedRoundFile(unittest.TestCase):
-    """The committed files, copied, with one thing broken in the new messages."""
+# The labels of round 2a. A later round does not add to the cases broken below.
+BRIDGE_LABELS = frozenset(
+    """
+    0x0301 0x0302 0x0303 0x0304
+    0x0501 0x0502 0x0503 0x0504 0x0505 0x0506 0x0507 0x0509
+    0x0601 0x0602
+    """.split()
+)
+
+
+class TheCommittedBridgeCases(unittest.TestCase):
+    """The committed files, copied, with one thing broken in the bridge messages."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name) / "vectors"
         shutil.copytree(check.VECTORS, self.folder)
-        self.round = json.loads((self.folder / "inputs-round-2a.json").read_text())
+        self.inputs = json.loads((self.folder / "inputs.json").read_text())
+        self.bridge = [c for c in self.inputs["cases"] if c["label"] in BRIDGE_LABELS]
 
     def found(self, document: dict) -> list[str]:
-        (self.folder / "inputs-round-2a.json").write_text(json.dumps(document))
+        (self.folder / "inputs.json").write_text(json.dumps(document))
         return check.problems(self.folder)
 
     def good(self, field: str) -> list[dict]:
         cases = [
             case
-            for case in self.round["cases"]
+            for case in self.bridge
             if "refused" not in case and field in case["input"]
         ]
         self.assertTrue(cases, field)
         return cases
 
     def assert_refused(self, identifier: str, change, message: str):
-        document = copy.deepcopy(self.round)
+        document = copy.deepcopy(self.inputs)
         change(next(c for c in document["cases"] if c["id"] == identifier)["input"])
         self.assertEqual(self.found(document), [f"case {identifier}: {message}"])
 
@@ -633,7 +644,7 @@ class TheCommittedRoundFile(unittest.TestCase):
 
         lengths = [
             case
-            for case in self.round["cases"]
+            for case in self.bridge
             if case["label"] == "0x0503" and case.get("refused") == "length"
         ]
         self.assertEqual(len(lengths), 2)
@@ -641,7 +652,7 @@ class TheCommittedRoundFile(unittest.TestCase):
             before = size(good[case["madeFrom"]]["seats"])
             word = "short" if size(case["input"]["seats"]) < before else "long"
             with self.subTest(case["id"]):
-                document = copy.deepcopy(self.round)
+                document = copy.deepcopy(self.inputs)
                 document["cases"].remove(case)
                 self.assertEqual(
                     self.found(document),

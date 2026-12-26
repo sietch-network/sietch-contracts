@@ -37,6 +37,7 @@ npm ci --ignore-scripts --prefix tools/vectors/b
 
 step "Test vectors"
 python3 -B tools/vectors/check.py
+python3 -B tools/vectors/label_tests.py
 python3 -B -m unittest discover -s tools/vectors
 python3 -B -m unittest discover -s tools/vectors/a
 # node runs no test and still exits 0 when the pattern matches no file.

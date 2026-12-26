@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import { keccak256, shake256 } from "./hashes.ts";
 import { differenceFrom, labels } from "./labels.ts";
+import { Refused } from "./layouts.ts";
+import { readPath } from "./trees.ts";
 
 // No assertion here may print bytes or a result that the program worked out: the log of a
 // run is public. Such values are compared with assert.ok and a message that names the case.
@@ -17,7 +19,10 @@ type Worked = Case & { bytes?: string; result?: string; keyIndex?: string; path?
 const here = import.meta.dirname;
 const vectors = join(here, "../../../vectors");
 const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
-const given: { interfaceVersion: string; cases: Case[] } = JSON.parse(readFileSync(join(vectors, "inputs.json"), "utf8"));
+const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
+// The cases of inputs.json and, behind them, those that wait in inputs-next.json while it is there.
+const waiting = existsSync(join(vectors, "inputs-next.json")) ? casesOf("inputs-next.json") : [];
+const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
 const fromHex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.slice(2), "hex"));
@@ -97,6 +102,17 @@ const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x090
 // Number fields with a refusal reason of their own. Any other number must fit its field.
 const numbersWithReason = ["amount", "depositNumber", "position"];
 
+// The codes and the note version that section 2 of the interface ADR names. A number that fits
+// the field and is not among them is refused with the reason.
+const codesOf: Record<string, { known: string[]; reason: string }> = {
+  kind: { known: ["1", "2", "3"], reason: "unknown-code" },
+  queue: { known: ["1", "2"], reason: "unknown-code" },
+  answer: { known: ["1", "2"], reason: "unknown-code" },
+  version: { known: ["1"], reason: "version" },
+};
+const reasonOf = (name: string, value: string): string | undefined =>
+  codesOf[name] === undefined || codesOf[name].known.includes(value) ? undefined : codesOf[name].reason;
+
 type Tree = { levels: number; place: string; pathBytes?: number; leafLabel?: string };
 const treeOf: Record<string, Tree> = {
   "0x0104": { levels: 17, place: "position", pathBytes: 1632 },
@@ -126,8 +142,22 @@ function expectedBytes(label: string, input: Fields): Uint8Array {
 const expectedResult = (label: string, bytes: Uint8Array): Uint8Array =>
   label in shakeOutput ? shake256(bytes, shakeOutput[label]) : keccak256(bytes);
 
+// A path by key, typed from ADR-112: sibling n has its bit in byte 47 - floor(n / 8) of the map,
+// with the value 2^(n mod 8), and the siblings whose bits are set follow the map in rising order.
+function pathByKey(siblings: Uint8Array[], sent: boolean[]): Uint8Array {
+  const map = new Uint8Array(48);
+  for (const [n, bit] of sent.entries()) {
+    if (bit) map[47 - Math.floor(n / 8)] |= 2 ** (n % 8);
+  }
+  return Uint8Array.from(Buffer.concat([map, ...siblings.filter((_, n) => sent[n])]));
+}
+
+const notZero = (siblings: Uint8Array[]): boolean[] => siblings.map((sibling) => !isZero(sibling));
+
+type Expected = { bytes?: Uint8Array; result: Uint8Array; path?: Uint8Array; siblings?: Uint8Array[] };
+
 // The tree from the leaves up, one level at a time.
-function expectedTree(label: string, input: Fields): { bytes?: Uint8Array; result: Uint8Array; path?: Uint8Array } {
+function expectedTree(label: string, input: Fields): Expected {
   const tree = treeOf[label];
   let level = new Map<bigint, Uint8Array>();
   for (const leaf of input.leaves) {
@@ -161,7 +191,8 @@ function expectedTree(label: string, input: Fields): { bytes?: Uint8Array; resul
       if (index !== own) siblings.push(levels[l].get(index) ?? zero);
     }
   }
-  return { bytes, result, path: Uint8Array.from(Buffer.concat(siblings)) };
+  const path = tree.place === "key" ? pathByKey(siblings, notZero(siblings)) : Uint8Array.from(Buffer.concat(siblings));
+  return { bytes, result, path, siblings };
 }
 
 function checkHashed(c: Worked): void {
@@ -175,7 +206,11 @@ function checkHashed(c: Worked): void {
 
 function checkTree(c: Worked): void {
   const expected = expectedTree(c.label, c.input);
-  if (expected.path) assert.equal(expected.path.length, treeOf[c.label].pathBytes, `${c.id}: length of the path`);
+  if (expected.path && treeOf[c.label].place === "key") {
+    const shown = fromHex(c.path ?? "0x");
+    const setBits = [...shown.subarray(0, 48)].reduce((sum, byte) => sum + byte.toString(2).replaceAll("0", "").length, 0);
+    assert.ok(shown.length === 48 + 32 * setBits, `${c.id}: the path has 48 bytes and 32 for each set bit`);
+  } else if (expected.path) assert.equal(expected.path.length, treeOf[c.label].pathBytes, `${c.id}: length of the path`);
   assert.ok(c.bytes === (expected.bytes && hex(expected.bytes)), `${c.id}: bytes`);
   assert.ok(c.result === hex(expected.result), `${c.id}: result`);
   assert.ok(c.path === (expected.path && hex(expected.path)), `${c.id}: path`);
@@ -184,6 +219,14 @@ function checkTree(c: Worked): void {
     ["id", "label", "input", ...(expected.bytes ? ["bytes"] : []), "result", ...(expected.path ? ["path"] : [])],
     c.id,
   );
+}
+
+// One node whose four children are all zero. By the empty rule it is 32 zero bytes, and nothing is hashed.
+const isEmptyNode = (c: Case): boolean => treeOf[c.label] !== undefined && node.every(([name]) => c.input[name] === hex(zero));
+
+function checkEmptyNode(c: Worked): void {
+  assert.deepEqual(Object.keys(c), ["id", "label", "input", "result"], c.id);
+  assert.ok(c.result === hex(zero), `${c.id}: result`);
 }
 
 const check = (c: Worked): void => (c.input.leaves === undefined ? checkHashed(c) : checkTree(c));
@@ -232,10 +275,13 @@ function workedOut(t: TestContext, cases: Case[]): Worked[] {
   return JSON.parse(ran.text).cases;
 }
 
-// A case of inputs.json with nothing but its id, label and input.
+// Good cases that the test makes itself, for what the inputs have no case for.
+const made: Case[] = [];
+
+// A case of the inputs, or one made here, with nothing but its id, label and input.
 function plain(id: string): Case {
-  const found = given.cases.find((c) => c.id === id);
-  assert.ok(found, `${id} is in inputs.json`);
+  const found = given.cases.find((c) => c.id === id) ?? made.find((c) => c.id === id);
+  assert.ok(found, `${id} is in the inputs or made here`);
   return { id, label: found.label, input: structuredClone(found.input) };
 }
 
@@ -260,15 +306,17 @@ const firstGood = (label: string, tree: boolean): Case => {
   return plain(found.id);
 };
 
-// The run on the repository's own files, with the output path as the only argument.
+// The run on the cases of both files, merged into a folder of their own that is the second argument.
 const ownFolder = mkdtempSync(join(tmpdir(), "vectors-b-"));
 after(() => rmSync(ownFolder, { recursive: true, force: true }));
-const own = runIn(ownFolder, []);
+writeFileSync(join(ownFolder, "labels.json"), labelsText);
+writeFileSync(join(ownFolder, "inputs.json"), JSON.stringify({ interfaceVersion: "0x0100", cases: given.cases }));
+const own = runIn(ownFolder, [ownFolder]);
 const ownCases: Worked[] = own.text === "" ? [] : JSON.parse(own.text).cases;
 
 // ---- The tables.
 
-test("the test's own layouts fill each length of this round and cover every label in inputs.json", () => {
+test("the test's own layouts fill each length of this round and cover every label in the inputs", () => {
   assert.deepEqual(Object.keys(layoutOf), Object.keys(lengthOf));
   for (const [label, layout] of Object.entries(layoutOf)) {
     let offset = 2;
@@ -326,7 +374,15 @@ test("the table is compared with every label of the file: one removed, one twice
 
 // ---- The repository's own cases.
 
-test("every case of inputs.json has a result or a refusal, and the program counts them", () => {
+test("with the output path as its only argument the program works out the inputs.json of the repository", (t) => {
+  const ran = runIn(temporaryFolder(t), []);
+  assert.deepEqual([ran.status, ran.stderr, ran.written], [0, "", ["output.json"]]);
+  const cases = ownCases.slice(0, given.cases.length - waiting.length);
+  assert.ok(cases.length > 0 && own.status === 0, "the merged run has these cases");
+  assert.ok(ran.text === JSON.stringify({ interfaceVersion: "0x0100", cases }, null, 2) + "\n", "the output is that of the same cases in the merged run");
+});
+
+test("every case of both files has a result or a refusal, and the program counts them", () => {
   assert.deepEqual([own.status, own.stderr, own.written], [0, "", ["output.json"]]);
   assert.equal(ownCases.length, given.cases.length);
   for (const c of ownCases) assert.ok((c.result === undefined) !== (c.refused === undefined), c.id);
@@ -334,7 +390,7 @@ test("every case of inputs.json has a result or a refusal, and the program count
   assert.equal(own.stdout, `${ownCases.length} cases: ${ownCases.length - refused} good, ${refused} refused\n`);
 });
 
-test("the output has the interface version, the cases in the order of inputs.json, an indent of 2 and a final newline", () => {
+test("the output has the interface version, the cases in the order of the inputs, an indent of 2 and a final newline", () => {
   const output = JSON.parse(own.text);
   assert.ok(own.text === JSON.stringify(output, null, 2) + "\n", "indent and final newline");
   assert.deepEqual(Object.keys(output), ["interfaceVersion", "cases"]);
@@ -348,7 +404,7 @@ test("the output has the interface version, the cases in the order of inputs.jso
   }
 });
 
-test("the reason found is the one inputs.json expects, and no good case is refused", () => {
+test("the reason found is the one that the inputs name, and no good case is refused", () => {
   assert.equal(ownCases.length, given.cases.length);
   for (const [i, c] of ownCases.entries()) {
     assert.equal(c.refused, given.cases[i].refused, c.id);
@@ -360,9 +416,16 @@ test("every good case has the bytes of its layout, the length of its label and t
   const cases = ownCases.filter((c) => c.refused === undefined && c.input.leaves === undefined);
   assert.equal(cases.length, good.filter((c) => c.input.leaves === undefined).length);
   for (const c of cases) {
+    if (isEmptyNode(c)) {
+      checkEmptyNode(c);
+      continue;
+    }
     checkHashed(c);
     assert.equal((c.bytes!.length - 2) / 2, lengthOf[c.label], `${c.id}: length`);
     assert.equal((c.result!.length - 2) / 2, shakeOutput[c.label] ?? 32, `${c.id}: length of the result`);
+  }
+  for (const label of Object.keys(treeOf)) {
+    assert.ok(cases.some((c) => c.label === label && isEmptyNode(c)), `the inputs have an empty node of ${label}`);
   }
 });
 
@@ -373,6 +436,9 @@ test("every good tree has the root of its leaves and nodes, and the path that wa
     checkTree(c);
     if (c.bytes !== undefined) assert.equal((c.bytes.length - 2) / 2, lengthOf[c.label], `${c.id}: length`);
     assert.equal(c.path !== undefined, c.input.pathOf !== undefined, `${c.id}: path`);
+  }
+  for (const label of ["0x0402", "0x0404"]) {
+    assert.ok(cases.some((c) => c.label === label && c.path !== undefined), `the inputs have a good path by key of ${label}`);
   }
 });
 
@@ -402,22 +468,27 @@ test("a refused and a madeFrom that are wrong change nothing in the output", (t)
 
 // ---- Changed inputs that stay good.
 
-test("one changed byte or number in any field gives other bytes and another result", (t) => {
+test("one changed byte or number in any field gives other bytes and another result, or the refusal of a code that the ADR does not name", (t) => {
   const cases: Case[] = [];
+  const reasons: (string | undefined)[] = [];
   for (const label of Object.keys(lengthOf)) {
     const base = firstGood(label, false);
     cases.push(base);
+    reasons.push(undefined);
     for (const [name, value] of Object.entries(base.input)) {
-      cases.push(
-        changed(base.id, `${name} changed`, (c) => {
-          c.input[name] = value.startsWith("0x") ? otherLastDigit(value) : oneMore(value);
-        }),
-      );
+      const other = value.startsWith("0x") ? otherLastDigit(value) : oneMore(value);
+      cases.push(changed(base.id, `${name} changed`, (c) => (c.input[name] = other)));
+      reasons.push(reasonOf(name, other));
     }
   }
+  assert.deepEqual(reasons.filter((reason) => reason !== undefined), ["version"]);
   const worked = workedOut(t, cases);
   let base = worked[0];
-  for (const c of worked) {
+  for (const [i, c] of worked.entries()) {
+    if (reasons[i] !== undefined) {
+      checkRefused(c, reasons[i]);
+      continue;
+    }
     checkHashed(c);
     if (!c.id.includes(", ")) base = c;
     else {
@@ -427,17 +498,45 @@ test("one changed byte or number in any field gives other bytes and another resu
   }
 });
 
-test("the largest number that fits a field is packed whole", (t) => {
+test("the largest number that fits a field is packed whole, or refused where the field holds a code or the version", (t) => {
   const cases: Case[] = [];
+  const reasons: (string | undefined)[] = [];
   for (const [label, layout] of Object.entries(layoutOf)) {
     const base = firstGood(label, false);
     for (const [name, , width] of layout) {
       if (base.input[name]?.startsWith("0x") !== false || numbersWithReason.includes(name)) continue;
-      cases.push(changed(base.id, `largest ${name}`, (c) => (c.input[name] = String(2n ** BigInt(8 * width) - 1n))));
+      const largest = String(2n ** BigInt(8 * width) - 1n);
+      cases.push(changed(base.id, `largest ${name}`, (c) => (c.input[name] = largest)));
+      reasons.push(reasonOf(name, largest));
     }
   }
   assert.equal(cases.length, 21);
+  assert.deepEqual(reasons.filter((reason) => reason !== undefined), ["version", "unknown-code", "unknown-code", "unknown-code"]);
+  for (const [i, c] of workedOut(t, cases).entries()) {
+    if (reasons[i] === undefined) checkHashed(c);
+    else checkRefused(c, reasons[i]);
+  }
+});
+
+test("each spend kind, queue, answer and version that the ADR names is worked out", (t) => {
+  const cases: Case[] = [];
+  for (const [id, names] of [["spend-label-leaf-slow", ["kind"]], ["answer-leaf-pay", ["queue", "answer"]], ["note-0001", ["version"]]] as [string, string[]][]) {
+    for (const name of names) {
+      for (const value of codesOf[name].known) cases.push(changed(id, `${name} ${value}`, (c) => (c.input[name] = value)));
+    }
+  }
+  assert.equal(cases.length, 8);
   for (const c of workedOut(t, cases)) checkHashed(c);
+});
+
+test("one node with four zero children has a result of 32 zero bytes and no bytes, for each of the seven node labels", (t) => {
+  const child = bytes32("00");
+  const nodes = Object.keys(treeOf).map((label) => ({ id: `empty node ${label}`, label, input: { child0: child, child1: child, child2: child, child3: child } }));
+  assert.equal(nodes.length, 7);
+  for (const c of workedOut(t, nodes)) {
+    assert.ok(isEmptyNode(c), c.id);
+    checkEmptyNode(c);
+  }
 });
 
 test("one changed leaf or node gives another root, in a tree of each kind", (t) => {
@@ -509,10 +608,270 @@ test("where nothing is hashed the result stands without bytes", (t) => {
   assert.ok(oneNode.result === bytes32("00"), oneNode.id);
 });
 
+// ---- Paths by key. The examples of ADR-112 are the known answers from outside.
+
+const key32 = (key: bigint): string => "0x" + key.toString(16).padStart(64, "0");
+const keyNodeLabels = ["0x0402", "0x0404"];
+
+// The key of the fifth example: first byte 0x1b, last byte 0xe4, 30 zero bytes between them.
+const exampleKey = BigInt("0x1b" + "00".repeat(30) + "e4");
+
+// Point 2: at a level the own child is (key >> 2l) & 3, and sibling k is child k if k is lower
+// than the own child, otherwise child k + 1. What comes back is the index of that child at its level.
+function siblingAt(key: bigint, level: number, k: number): bigint {
+  const own = (key >> BigInt(2 * level)) & 3n;
+  const child = BigInt(k) < own ? BigInt(k) : BigInt(k) + 1n;
+  return ((key >> BigInt(2 * level + 2)) << 2n) | child;
+}
+
+// A tree by key in which these siblings of the key's path are filled, and its own leaf if one is given.
+function treeBeside(key: bigint, filled: [level: number, k: number, value: string][], leaf?: string): Fields {
+  const input: Fields = { leaves: leaf === undefined ? [] : [{ key: key32(key), leaf }], nodes: [], pathOf: { key: key32(key) } };
+  for (const [level, k, value] of filled) {
+    const index = siblingAt(key, level, k);
+    if (level === 0) input.leaves.push({ key: key32(index), leaf: value });
+    else input.nodes.push({ level: String(level), index: String(index), node: value });
+  }
+  return input;
+}
+
+// The rows of the ADR's table: level, k, bit, byte and the value in that byte.
+const exampleRows: [level: number, k: number, bit: number, byte: number, value: number][] = [
+  [0, 0, 0, 47, 0x01],
+  [2, 1, 7, 47, 0x80],
+  [2, 2, 8, 46, 0x01],
+  [127, 2, 383, 0, 0x80],
+];
+
+test("the four rows of ADR-112: a single sibling that is not zero sets its bit in its byte of the map", (t) => {
+  const sibling = bytes32("a5");
+  const cases = keyNodeLabels.flatMap((label) =>
+    exampleRows.map(([level, k]) => ({ id: `${label}, level ${level}, k ${k}`, label, input: treeBeside(exampleKey, [[level, k, sibling]]) })),
+  );
+  const worked = workedOut(t, cases);
+  assert.equal(worked.length, 8);
+  for (const [i, c] of worked.entries()) {
+    const [level, k, bit, byte, value] = exampleRows[i % exampleRows.length];
+    assert.equal(3 * level + k, bit, c.id);
+    const map = new Uint8Array(48);
+    map[byte] = value;
+    assert.ok(c.path === hex(map) + sibling.slice(2), `${c.id}: the path is the map of the row and the sibling`);
+    checkTree(c);
+  }
+});
+
+// The fifth example: child 1 and child 3 at level 2, and child 3 at level 127, in that order.
+const fifth: [level: number, k: number, value: string][] = [[2, 1, bytes32("11")], [2, 2, bytes32("22")], [127, 2, bytes32("33")]];
+const fifthPath = (() => {
+  const map = new Uint8Array(48);
+  [map[0], map[46], map[47]] = [0x80, 0x01, 0x80];
+  return hex(map) + fifth.map(([, , value]) => value.slice(2)).join("");
+})();
+
+test("the fifth example of ADR-112: its map and the 144 bytes of its path, for an entry and for an absent one", (t) => {
+  assert.deepEqual(fifth.map(([level, k]) => siblingAt(exampleKey, level, k) & 3n), [1n, 3n, 3n]);
+  assert.equal((fifthPath.length - 2) / 2, 144);
+  const cases = keyNodeLabels.flatMap((label) => [
+    { id: `${label}, absent`, label, input: treeBeside(exampleKey, fifth) },
+    { id: `${label}, entry`, label, input: treeBeside(exampleKey, fifth, bytes32("01")) },
+  ]);
+  const worked = workedOut(t, cases);
+  assert.equal(worked.length, 4);
+  for (const c of worked) {
+    assert.ok(c.path === fifthPath, `${c.id}: the path is that of the example`);
+    checkTree(c);
+  }
+  assert.ok(worked[0].result !== worked[1].result && worked[0].result !== worked[2].result, "the roots differ");
+});
+
+test("a path by key is worked out for a filled and for an empty place of a tree that the inputs ask only the root of", (t) => {
+  const cases = ["spend-labels-root-2", "disputed-root-2"].flatMap((id) => [
+    changed(id, "path of its first leaf", (c) => (c.input.pathOf = { key: c.input.leaves[0].key })),
+    changed(id, "path of the empty place beside it", (c) => (c.input.pathOf = { key: otherLastDigit(c.input.leaves[0].key) })),
+  ]);
+  for (const id of ["spend-labels-root-empty", "disputed-root-empty"]) {
+    cases.push(changed(id, "path of a key", (c) => (c.input.pathOf = { key: key32(exampleKey) })));
+  }
+  const worked = workedOut(t, cases);
+  for (const c of worked) {
+    assert.ok(c.path !== undefined, `${c.id}: path`);
+    checkTree(c);
+  }
+  // In an empty tree the path is a map of 48 zero bytes, and nothing is hashed.
+  for (const c of worked.slice(4)) {
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "result", "path"], c.id);
+    assert.ok(c.result === hex(zero) && c.path === "0x" + "00".repeat(48), c.id);
+  }
+});
+
+// The tree of the fifth example as a good case of each label. Its siblings 7, 8 and 383 are not
+// zero, and every other one is.
+made.push(
+  { id: "example-entry", label: "0x0402", input: treeBeside(exampleKey, fifth, bytes32("01")) },
+  { id: "example-absent", label: "0x0404", input: treeBeside(exampleKey, fifth) },
+);
+
+test("a path by key that is shown as it is, or for a key that it also fits, stays good", (t) => {
+  const cases = [
+    plain("example-entry"),
+    changed("example-entry", "shown for its own key", (c) => (c.input.shownFor = { key: key32(exampleKey) })),
+    changed("example-entry", "sibling 7 as it is", (c) => (c.input.changedSibling = { sibling: "7", value: bytes32("11") })),
+    changed("example-entry", "sibling 383 as it is", (c) => (c.input.changedSibling = { sibling: "383", value: bytes32("33") })),
+    plain("example-absent"),
+    changed("example-absent", "shown for the empty place beside it", (c) => (c.input.shownFor = { key: key32(exampleKey ^ 1n) })),
+  ];
+  const worked = workedOut(t, cases);
+  for (const [i, c] of worked.entries()) {
+    const base = worked[i < 4 ? 0 : 4];
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "result", "path"], c.id);
+    assert.ok(c.bytes === base.bytes && c.result === base.result && c.path === fifthPath, `${c.id}: as without`);
+  }
+});
+
+// ---- The reader of a path by key alone, on bytes. Each refused path stands next to the honest one.
+
+type Shown = { label: string; key: bigint; leaf: Uint8Array; root: Uint8Array; siblings: Uint8Array[]; honest: Uint8Array };
+
+function shownOfCase(id: string): Shown {
+  const { label, input } = plain(id);
+  const { result, siblings, path } = expectedTree(label, input);
+  const leaf = input.leaves.find((leaf: Fields) => leaf.key === input.pathOf.key)?.leaf ?? bytes32("00");
+  return { label, key: BigInt(input.pathOf.key), leaf: fromHex(leaf), root: result, siblings: siblings!, honest: path! };
+}
+
+// Whether the reader takes the path. A refusal must have the reason path.
+function reads(shown: Shown, path: Uint8Array, key = shown.key): boolean {
+  try {
+    readPath(shown.label, path, key, shown.leaf, shown.root);
+    return true;
+  } catch (error) {
+    assert.ok(error instanceof Refused && error.message === "path", "a refusal of the reader has the reason path");
+    return false;
+  }
+}
+
+const joined = (...parts: Uint8Array[]): Uint8Array => Uint8Array.from(Buffer.concat(parts));
+const entryAndAbsent = (): Shown[] => ["example-entry", "example-absent"].map(shownOfCase);
+const emptyTree: Shown = { label: "0x0402", key: exampleKey, leaf: zero, root: zero, siblings: [], honest: new Uint8Array(48) };
+
+test("the reader takes the honest path of an entry, of an absent one and of an empty tree", () => {
+  for (const shown of [...entryAndAbsent(), emptyTree]) assert.ok(reads(shown, shown.honest), shown.label);
+  const [entry, absent] = entryAndAbsent();
+  assert.ok(hex(entry.honest) === fifthPath && hex(absent.honest) === fifthPath, "both are the path of the fifth example");
+  assert.ok(hex(entry.root) !== hex(absent.root), "the roots differ");
+});
+
+test("the reader refuses a set bit with 32 zero bytes, where the root would still be right", () => {
+  for (const shown of entryAndAbsent()) {
+    assert.ok(reads(shown, shown.honest), shown.label);
+    for (const sibling of [0, 6, 9, 382]) {
+      const sent = notZero(shown.siblings);
+      assert.equal(sent[sibling], false);
+      sent[sibling] = true;
+      const path = pathByKey(shown.siblings, sent);
+      assert.equal(path.length, shown.honest.length + 32);
+      assert.ok(!reads(shown, path), `${shown.label}: zero sibling ${sibling} sent`);
+    }
+  }
+});
+
+test("the reader refuses bytes left over: 32 and 1", () => {
+  for (const shown of [...entryAndAbsent(), emptyTree]) {
+    assert.ok(reads(shown, shown.honest), shown.label);
+    for (const more of [fromHex(bytes32("ee")), zero, Uint8Array.of(0xee), Uint8Array.of(0)]) {
+      assert.ok(!reads(shown, joined(shown.honest, more)), `${shown.label}: ${more.length} left over`);
+    }
+  }
+});
+
+test("the reader refuses bytes that are missing: 32 and 1", () => {
+  for (const shown of entryAndAbsent()) {
+    assert.ok(reads(shown, shown.honest), shown.label);
+    for (const fewer of [32, 1]) {
+      assert.ok(!reads(shown, shown.honest.subarray(0, shown.honest.length - fewer)), `${shown.label}: ${fewer} missing`);
+    }
+  }
+});
+
+test("the reader refuses fewer than 48 bytes", () => {
+  assert.ok(reads(emptyTree, emptyTree.honest));
+  for (const length of [47, 16, 0]) assert.ok(!reads(emptyTree, new Uint8Array(length)), `${length} zero bytes`);
+  for (const shown of entryAndAbsent()) assert.ok(!reads(shown, shown.honest.subarray(0, 47)), `${shown.label}: 47 bytes of the map`);
+});
+
+test("the reader refuses a changed sibling", () => {
+  for (const shown of entryAndAbsent()) {
+    assert.ok(reads(shown, shown.honest), shown.label);
+    for (const sibling of [7, 8, 383]) {
+      const siblings = shown.siblings.map((value, n) => (n === sibling ? value.map((byte, i) => (i === 31 ? byte ^ 1 : byte)) : value));
+      assert.ok(!reads(shown, pathByKey(siblings, notZero(siblings))), `${shown.label}: sibling ${sibling} changed`);
+    }
+  }
+});
+
+test("the reader refuses the path for another key", () => {
+  for (const shown of entryAndAbsent()) {
+    assert.ok(reads(shown, shown.honest), shown.label);
+    for (const level of [2, 64, 127]) {
+      for (const other of [1n, 2n, 3n]) {
+        assert.ok(!reads(shown, shown.honest, shown.key ^ (other << BigInt(2 * level))), `${shown.label}: another child at level ${level}`);
+      }
+    }
+  }
+  // At levels 0 and 1 every sibling is zero, so only the entry's leaf tells the keys apart there.
+  const [entry, absent] = entryAndAbsent();
+  for (const other of [1n, 2n, 3n, 4n, 8n, 12n]) {
+    assert.ok(!reads(entry, entry.honest, entry.key ^ other), "the entry, for another child at level 0 or 1");
+    assert.ok(reads(absent, absent.honest, absent.key ^ other), "the absent one, for an empty place under the same empty node");
+  }
+});
+
+test("the reader refuses a path with a sibling left out", () => {
+  for (const shown of entryAndAbsent()) {
+    assert.ok(reads(shown, shown.honest), shown.label);
+    for (const sibling of [7, 8, 383]) {
+      const sent = notZero(shown.siblings);
+      assert.equal(sent[sibling], true);
+      sent[sibling] = false;
+      const path = pathByKey(shown.siblings, sent);
+      assert.equal(path.length, shown.honest.length - 32);
+      assert.ok(!reads(shown, path), `${shown.label}: sibling ${sibling} left out`);
+    }
+  }
+});
+
+test("the reader refuses siblings in another order and a bit beside its own", () => {
+  for (const shown of entryAndAbsent()) {
+    assert.ok(reads(shown, shown.honest), shown.label);
+    const [map, first, second, third] = [0, 48, 80, 112].map((from, i) => shown.honest.subarray(from, i === 0 ? 48 : from + 32));
+    assert.ok(!reads(shown, joined(map, second, first, third)), `${shown.label}: the first two siblings in the other order`);
+    assert.ok(!reads(shown, joined(map, first, third, second)), `${shown.label}: the last two siblings in the other order`);
+    for (const [from, to] of [[7, 6], [8, 9], [383, 382]]) {
+      const siblings = [...shown.siblings];
+      [siblings[from], siblings[to]] = [siblings[to], siblings[from]];
+      assert.ok(!reads(shown, pathByKey(siblings, notZero(siblings))), `${shown.label}: sibling ${from} under bit ${to}`);
+    }
+  }
+});
+
 // ---- Refusals that inputs.json has no case for. One changed field each.
 
 const withSibling = (c: Case, sibling: string, value: string): void => {
   c.input.changedSibling = { sibling, value };
+};
+
+// The four fields for the map of a path by key, each with a sibling of the kind it asks for in the
+// tree of the fifth example. With the two older fields they are the six that show a path otherwise.
+const faultOf: Record<string, Fields> = {
+  omittedSibling: { sibling: "7" },
+  zeroSibling: { sibling: "0" },
+  cutSibling: { sibling: "383" },
+  extraSibling: { value: bytes32("ee") },
+};
+const shownOf: Record<string, Fields> = {
+  shownFor: { key: key32(exampleKey) },
+  changedSibling: { sibling: "7", value: bytes32("11") },
+  ...faultOf,
 };
 
 const refusing: [reason: string, c: Case][] = [
@@ -550,6 +909,35 @@ const refusing: [reason: string, c: Case][] = [
     ["path", changed(id, "a changed sibling", (c) => withSibling(c, "0", bytes32("ee")))],
     ["path", changed(id, "shown for another place", (c) => (c.input.shownFor = { [treeOf[c.label].place]: "2" }))],
   ]),
+  // Codes and the version: the numbers just outside those that the ADR names, and the largest that fits.
+  ...["0", "4", "65535"].map((kind): [string, Case] => ["unknown-code", changed("spend-label-leaf-slow", `kind ${kind}`, (c) => (c.input.kind = kind))]),
+  ...["0", "3", "65535"].flatMap((code): [string, Case][] => [
+    ["unknown-code", changed("answer-leaf-pay", `queue ${code}`, (c) => (c.input.queue = code))],
+    ["unknown-code", changed("answer-leaf-pay", `answer ${code}`, (c) => (c.input.answer = code))],
+    ["unknown-code", changed("answers-path-last", `queue ${code} in a leaf`, (c) => (c.input.leaves[1].queue = code))],
+    ["unknown-code", changed("answers-path-last", `answer ${code} in a leaf`, (c) => (c.input.leaves[1].answer = code))],
+  ]),
+  ...["0", "2", "255"].map((version): [string, Case] => ["version", changed("note-0001", `version ${version}`, (c) => (c.input.version = version))]),
+  // Paths by key. Each fault is in the bytes that are shown, and the reader finds it.
+  ...["example-entry", "example-absent"].flatMap((id): [string, Case][] => [
+    ...["7", "8", "383"].map((sibling): [string, Case] => ["path", changed(id, `sibling ${sibling} left out`, (c) => (c.input.omittedSibling = { sibling }))]),
+    ...["0", "9", "382"].map((sibling): [string, Case] => ["path", changed(id, `zero sibling ${sibling} sent`, (c) => (c.input.zeroSibling = { sibling }))]),
+    ["path", changed(id, "the last sibling cut", (c) => (c.input.cutSibling = { sibling: "383" }))],
+    ["path", changed(id, "32 bytes more", (c) => (c.input.extraSibling = { value: bytes32("ee") }))],
+    ["path", changed(id, "32 zero bytes more", (c) => (c.input.extraSibling = { value: bytes32("00") }))],
+    ["path", changed(id, "sibling 8 changed", (c) => withSibling(c, "8", bytes32("ee")))],
+    ["path", changed(id, "sibling 8 changed to zero bytes", (c) => withSibling(c, "8", bytes32("00")))],
+    ["path", changed(id, "shown for a key with another child at level 2", (c) => (c.input.shownFor = { key: key32(exampleKey ^ 32n) }))],
+    ["path", changed(id, "shown for a key with another child at level 127", (c) => (c.input.shownFor = { key: key32(exampleKey ^ (1n << 254n)) }))],
+    ["length", changed(id, "31 bytes more", (c) => (c.input.extraSibling = { value: bytes32("ee").slice(0, -2) }))],
+    ["length", changed(id, "33 bytes more", (c) => (c.input.extraSibling = { value: bytes32("ee") + "ee" }))],
+    ["length", changed(id, "no bytes more", (c) => (c.input.extraSibling = { value: "0x" }))],
+    ["length", changed(id, "sibling 8 changed to 31 bytes", (c) => withSibling(c, "8", bytes32("ee").slice(0, -2)))],
+    ["length", changed(id, "sibling 8 changed to 33 bytes", (c) => withSibling(c, "8", bytes32("ee") + "ee"))],
+    ["length", changed(id, "path of a short key", (c) => (c.input.pathOf.key = c.input.pathOf.key.slice(0, -2)))],
+    ["length", changed(id, "shown for a long key", (c) => (c.input.shownFor = { key: key32(exampleKey) + "00" }))],
+  ]),
+  ["path", changed("example-entry", "shown for the empty place beside it", (c) => (c.input.shownFor = { key: key32(exampleKey ^ 1n) }))],
 ];
 
 test("a refusal is found in every field that has one", (t) => {
@@ -602,7 +990,48 @@ const stopping: [message: string, c: Case][] = [
   ["shownFor has no pathOf", changed("notes-root-1", "shownFor without pathOf", (c) => (c.input.shownFor = { position: "0" }))],
   ["changedSibling has no pathOf", changed("notes-root-1", "changedSibling without pathOf", (c) => withSibling(c, "0", bytes32("00")))],
   ["sibling in changedSibling is outside the path", changed("notes-3-leaves-path-0", "sibling 51 of 51", (c) => withSibling(c, "51", bytes32("00")))],
-  ["a path by key is not worked out in this round", changed("spend-labels-root-2", "path by key", (c) => (c.input.pathOf = { key: c.input.leaves[0].key }))],
+  ["pathOf is under a node in nodes", changed("example-entry", "path of a key under a node", (c) => (c.input.pathOf.key = key32(3n << 254n)))],
+  ["changedSibling names a zero sibling", changed("example-entry", "changed sibling 9, which is zero", (c) => withSibling(c, "9", bytes32("ee")))],
+  ["changedSibling names a zero sibling", changed("example-absent", "changed sibling 0, which is zero", (c) => withSibling(c, "0", bytes32("00")))],
+  ["omittedSibling names a zero sibling", changed("example-entry", "omitted sibling 9, which is zero", (c) => (c.input.omittedSibling = { sibling: "9" }))],
+  ["omittedSibling names a zero sibling", changed("example-absent", "omitted sibling 382, which is zero", (c) => (c.input.omittedSibling = { sibling: "382" }))],
+  ["zeroSibling names a sibling that is not zero", changed("example-entry", "zero sibling 7, which is not zero", (c) => (c.input.zeroSibling = { sibling: "7" }))],
+  ["zeroSibling names a sibling that is not zero", changed("example-absent", "zero sibling 383, which is not zero", (c) => (c.input.zeroSibling = { sibling: "383" }))],
+  ["cutSibling does not name the last sibling that is not zero", changed("example-entry", "cut sibling 8, which is not the last", (c) => (c.input.cutSibling = { sibling: "8" }))],
+  ["cutSibling does not name the last sibling that is not zero", changed("example-entry", "cut sibling 382, which is zero", (c) => (c.input.cutSibling = { sibling: "382" }))],
+  ["cutSibling does not name the last sibling that is not zero", changed("example-absent", "cut sibling 0, which is zero", (c) => (c.input.cutSibling = { sibling: "0" }))],
+  [
+    "cutSibling does not name the last sibling that is not zero",
+    changed("example-entry", "cut sibling 383 where every sibling is zero", (c) => {
+      c.input.nodes = [];
+      c.input.cutSibling = { sibling: "383" };
+    }),
+  ],
+  ...["changedSibling", "omittedSibling", "zeroSibling", "cutSibling"].map((name): [string, Case] => [
+    `sibling in ${name} is outside the path`,
+    changed("example-entry", `sibling 384 of 384 in ${name}`, (c) => (c.input[name] = name === "changedSibling" ? { sibling: "384", value: bytes32("ee") } : { sibling: "384" })),
+  ]),
+  ...Object.entries(faultOf).flatMap(([name, fault]): [string, Case][] => [
+    [`${name} has no pathOf`, changed("spend-labels-root-2", `${name} without pathOf`, (c) => (c.input[name] = fault))],
+    [`${name} stands in a tree by place`, changed("notes-3-leaves-path-0", `${name} in a tree by place`, (c) => (c.input[name] = fault))],
+    [`${name} stands in a tree by place`, changed("deposits-root-1", `${name} in a tree by place without pathOf`, (c) => (c.input[name] = fault))],
+    [`unknown field ${name} in input`, changed("spend-label-node-0001", `${name} beside one node`, (c) => (c.input[name] = fault))],
+    [`${name} is not an object`, changed("example-entry", `${name} is text`, (c) => (c.input[name] = "7"))],
+    [`unknown field colour in ${name}`, changed("example-entry", `unknown field in ${name}`, (c) => (c.input[name] = { ...fault, colour: "1" }))],
+    [`field ${Object.keys(fault)[0]} is missing in ${name}`, changed("example-entry", `${name} without its own field`, (c) => (c.input[name] = {}))],
+  ]),
+  ...["omittedSibling", "zeroSibling", "cutSibling"].flatMap((name): [string, Case][] => [
+    [`unknown field value in ${name}`, changed("example-entry", `${name} with a value`, (c) => (c.input[name] = { ...faultOf[name], value: bytes32("ee") }))],
+    [`sibling in ${name} is not a whole number in decimal text`, changed("example-entry", `${name} with a JSON number`, (c) => (c.input[name] = { sibling: 7 }))],
+  ]),
+  ["unknown field sibling in extraSibling", changed("example-entry", "extraSibling with a sibling", (c) => (c.input.extraSibling = { sibling: "7", value: bytes32("ee") }))],
+  ["value in extraSibling is not lower-case hex", changed("example-entry", "extraSibling in capitals", (c) => (c.input.extraSibling = { value: bytes32("EE") }))],
+  ...Object.keys(shownOf).flatMap((first, i, names) =>
+    names.slice(i + 1).map((second): [string, Case] => [
+      "more than one of shownFor, changedSibling, omittedSibling, zeroSibling, cutSibling and extraSibling in a tree by key",
+      changed("example-entry", `${first} and ${second}`, (c) => Object.assign(c.input, { [first]: shownOf[first], [second]: shownOf[second] })),
+    ]),
+  ),
   ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "number with a leading zero", (c) => (c.input.keyIndex = "01"))],
   ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "JSON number", (c) => (c.input.keyIndex = 1))],
   ["keyIndex in input is not a whole number in decimal text", changed("note-0001", "number below zero", (c) => (c.input.keyIndex = "-1"))],

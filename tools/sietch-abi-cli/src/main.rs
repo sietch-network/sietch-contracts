@@ -41,6 +41,7 @@ enum Commands {
             long = "contract",
             default_values = [
                 "SietchBridge",
+                "SietchRoot",
                 "SietchValidatorSet",
                 "SietchVault",
                 "SietchVerifier",
@@ -140,6 +141,7 @@ mod tests {
             contracts,
             [
                 "SietchBridge",
+                "SietchRoot",
                 "SietchValidatorSet",
                 "SietchVault",
                 "SietchVerifier",

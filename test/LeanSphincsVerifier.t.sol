@@ -12,6 +12,10 @@ contract PinnedCodeHarness {
     function check(address target, bytes32 expectedHash) external view {
         PinnedCode.check(target, expectedHash);
     }
+
+    function checkOwnCode(address target) external view {
+        PinnedCode.checkOwnCode(target);
+    }
 }
 
 contract LeanSphincsVerifierTest is Test {
@@ -111,6 +115,36 @@ contract LeanSphincsVerifierTest is Test {
 
         pinned.check(shorter, shorter.codehash);
         pinned.check(longer, longer.codehash);
+    }
+
+    // `checkOwnCode` is the part of `check` for an address whose code hash nobody can know in
+    // advance (SIE-256 rule 23).
+
+    function test_the_own_code_check_accepts_deployed_code_whatever_its_hash() public view {
+        pinned.checkOwnCode(address(verifier));
+        pinned.checkOwnCode(address(pinned));
+    }
+
+    function test_the_own_code_check_refuses_an_address_that_never_existed() public {
+        address target = makeAddr("never existed");
+
+        vm.expectRevert(abi.encodeWithSelector(PinnedCode.NoCode.selector, target));
+        pinned.checkOwnCode(target);
+    }
+
+    function test_the_own_code_check_refuses_an_account_that_only_holds_ether() public {
+        address target = makeAddr("holds ether");
+        vm.deal(target, 1 ether);
+
+        vm.expectRevert(abi.encodeWithSelector(PinnedCode.NoCode.selector, target));
+        pinned.checkOwnCode(target);
+    }
+
+    function test_the_own_code_check_refuses_a_delegated_account() public {
+        address account = delegatedAccount();
+
+        vm.expectRevert(abi.encodeWithSelector(PinnedCode.DelegatedAccount.selector, account));
+        pinned.checkOwnCode(account);
     }
 
     function test_verifier_returns_false_for_a_signature_of_zeros() public view {

@@ -273,6 +273,18 @@ contract SlhDsaVerifierTest is Test {
         verifier.verify(signed.publicKey, signed.message, signed.signature);
     }
 
+    // Whoever deploys a root contract or a vault gives this hash as an input (SIE-256
+    // comment of 26 December 2026, 02:52 UTC). The compiler's metadata hash is part of the
+    // code, so a change to the source text, also to a comment, or to a setting fails here.
+    // The remappings are such a setting. `foundry.toml` lets Forge add none of its own: those
+    // of 1.8.6-dev held the folder of the checkout, and no value could be pinned.
+    function test_the_deployed_verifier_has_the_pinned_code_hash() public view {
+        assertEq(
+            address(verifier).codehash,
+            0x93913366416085eda5ba83df99feeea546044c57f6a3885b8d35fa39de328d44
+        );
+    }
+
     // The code hash depends on the compiler settings and on the source text, so it is
     // read from the deployed contract.
 

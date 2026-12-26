@@ -319,3 +319,247 @@ const print = (bytes) => console.log(Buffer.from(bytes).toString("hex"));
 print(publicKey);
 print(slh_dsa_sha2_128s.sign(message, secretKey, { context: Buffer.from("SIETCH"), extraEntropy: false }));
 ```
+
+## validator-approvals.json
+
+Whole approvals we made ourselves, on 2026-12-26, for the tests of the validators' approval of a root and of a Quick batch: one sample validator set, its leanSPHINCS signatures over the 40 signed bytes of two published messages, and seat maps with their signature blocks, two good ones and eleven that must be refused.
+
+### The sample validator set
+
+Seats 0 to 17 are filled. Seats 18 and 19 are empty: both keys are zeros.
+
+| Key | Seed of a seat |
+| :--- | :--- |
+| leanSPHINCS, profile `STANDARD` | 32 bytes: the seat number as one byte, then the 31 bytes `b1 b2 b3 ... cf` |
+| SLH-DSA-SHA2-128s | 48 bytes: the seat number as one byte, then the 47 bytes `d1 d2 d3 ... ff`, as in `backup-approval.json`. Seats 0 to 13 have the keys of that file |
+
+The seeds are obvious patterns and are never used on a network. The file holds no seed and no private key. It holds no SLH-DSA signature: of that scheme only the keys are made.
+
+### The signatures
+
+Each one signs 40 bytes: ASCII `SIETCH`, a label and a message hash. The hash is the `result` of a published case of `sietch-vectors.json`, which the script reads there by the `id` of the case.
+
+| `id` | Seats | Label | Message hash |
+| :--- | :--- | :--- | :--- |
+| `root-seat-0` to `root-seat-17` | 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 15, 16 and 17 | `0x0501` | `result` of the case `root-normal` |
+| `quick-batch-seat-0` to `quick-batch-seat-17` | 0 to 17 | `0x0502` | `result` of the case `quick-batch-2` |
+
+The entries stand in the file in this order, 15 and 18 of them, 33 in all. Each signature stands there once, and an approval names it by its `id`.
+
+### The approvals
+
+| `id` | Seats of the map | Signature block | `refused` |
+| :--- | :--- | :--- | :--- |
+| `root`, label `0x0501` | 0, 1, 2, 4, 5, 7, 8, 9, 10, 12, 13, 15, 16 and 17 | Of these seats, lowest seat first | |
+| `quick-batch`, label `0x0502` | 0 to 17 without 3 | Of these seats, lowest seat first | |
+| `root-13-seats`, `quick-batch-16-seats` | Seat 9 is left out | Without the signature of seat 9 | `seats` |
+| `root-15-seats`, `quick-batch-18-seats` | Seat 3 is added | With the signature of seat 3 at its place | `seats` |
+| `root-swapped`, `quick-batch-swapped` | Unchanged | The signatures of seats 4 and 5 have changed places | `signature` |
+| `root-bit-20`, `quick-batch-bit-20` | Bit 20 in place of bit 17 | Unchanged | `seats` |
+| `root-empty-seat`, `quick-batch-empty-seat` | Bit 18, an empty seat, in place of bit 17 | Unchanged | `seats` |
+| `root-label-0504` | Unchanged | Unchanged. Only the label is another one, `0x0504` | `signature` |
+
+They stand in the file in this order: `root`, `quick-batch`, `root-13-seats`, `root-15-seats`, `quick-batch-16-seats`, `quick-batch-18-seats`, `root-swapped`, `quick-batch-swapped`, `root-bit-20`, `quick-batch-bit-20`, `root-empty-seat`, `quick-batch-empty-seat`, `root-label-0504`.
+
+- A refused approval has one fault. Its `madeFrom` names the good one that it is made from, `root` or `quick-batch`, and it has the message hash of that one.
+- Seat 17 signs in both good approvals, so that bit 20 or bit 18 can stand in place of the highest bit of the map. Every other signature then keeps its place in the block, and the map is the only fault. The last signature of such a block belongs to no key: bit 20 names no seat, and seat 18 is empty.
+- `0x0504` is the label of a validator change, which needs 14 seats as a root does. So the label is the only fault of `root-label-0504`. Its message hash is still the one of the root.
+
+### Limits
+
+- leanSPHINCS has one signer, the copied `sphincs.py`, and no second one is known. The second look is the pinned verifier contract, which is other code: `test/ValidatorApprovalVectors.t.sol` checks each of the 33 signatures with it.
+- The published root and the published Quick batch name a pattern as the hash of their signing set, `60 61 62 ... 7f`, and not the hash of this sample set. That is right for checking signatures, and no approval of this file can be used for a whole `landRoot`.
+
+### Who signed
+
+`vendor/lean-sphincs/sphincs.py`, Python, OpenSSL, Node.js, `@noble/post-quantum` and `@noble/hashes`, in the versions of `own-signatures.json` above.
+
+- Each SLH-DSA key is made twice, by OpenSSL and by `@noble/post-quantum`. The script below stops unless both give the same 18 public keys.
+- The 40 signed bytes are put together by the script. It takes them neither from the contracts nor from `signed` of the published cases, so a test can compare them.
+- Before the script puts a leanSPHINCS signature into the file, `sphincs.py` checks it with the key of its seat.
+
+### How to make the file again
+
+In a new folder outside the repository, install the second library with the command of `own-signatures.json` above. Save the two files below in that folder, make an empty folder for the work of the script, also outside the repository, and run, with `python3` and `node` on the `PATH`:
+
+```
+python3 -I -B validator-approvals.py <repository> /opt/homebrew/opt/openssl@4/bin/openssl validator-approvals.mjs <work folder> > <repository>/vectors/validator-approvals.json
+```
+
+Without `-B`, Python leaves a folder in `vendor/lean-sphincs`, and `tools/check-vendor.py` fails. OpenSSL hands a private SLH-DSA key from one of its calls to the next through a pipe, and no file holds it.
+
+The script starts one process for each seat, as far as the machine has processors. On 2026-12-26, on 18 processors that other work kept busy, the 18 keys and the 33 signatures took 1,310 seconds, and 1,181 seconds the second time. The work folder gets each public key and each signature as soon as it is made, and nothing of a private key. A run that was cut off goes on from there when it is started again with the same folder: a seat whose key and signatures are all there is not made again. For any other seat the key is made again, because nothing of the private key was kept, and then only the signatures that are missing. With an empty folder everything is made from nothing.
+
+The same tools give the same bytes: the SHA-256 of the file is `6b0574bd90d880e4c6f6d74874e8dc389351e2c101c8f9f29d47c5691ad28430`. On 2026-12-26 the file was made twice from nothing, with all 18 keys and all 33 signatures, and a third time, with Apple's Python 3.9.6, from a work folder in which one key and one signature were missing. All three times it had these bytes.
+
+`validator-approvals.py`:
+
+```python
+import json
+import multiprocessing
+import pathlib
+import subprocess
+import sys
+
+repository, openssl, noble, work = sys.argv[1:]
+sys.path.insert(0, repository + "/vendor/lean-sphincs")
+import sphincs
+
+SLH_DSA = "SLH-DSA-SHA2-128s"
+ROOT = bytes.fromhex("0501")
+QUICK_BATCH = bytes.fromhex("0502")
+VALIDATOR_CHANGE = bytes.fromhex("0504")
+FILLED = list(range(18))
+EMPTY = [18, 19]
+# The seats of the good approval of a root, and of a Quick batch.
+R = [0, 1, 2, 4, 5, 7, 8, 9, 10, 12, 13, 15, 16, 17]
+Q = [seat for seat in FILLED if seat != 3]
+
+
+def without_seat_9(seats):
+    return [seat for seat in seats if seat != 9]
+
+
+def with_seat_3(seats):
+    return sorted(seats + [3])
+
+
+def seats_4_and_5_swapped(seats):
+    return [{4: 5, 5: 4}.get(seat, seat) for seat in seats]
+
+
+def in_place_of_bit_17(bit, seats):
+    return [seat for seat in seats if seat != 17] + [bit]
+
+
+# The id, the signed message, the label, the seats of the map, the seats whose signatures
+# form the block in this order, and the reason of a refused one.
+APPROVALS = [
+    ("root", "root", ROOT, R, R, None),
+    ("quick-batch", "quick-batch", QUICK_BATCH, Q, Q, None),
+    ("root-13-seats", "root", ROOT, without_seat_9(R), without_seat_9(R), "seats"),
+    ("root-15-seats", "root", ROOT, with_seat_3(R), with_seat_3(R), "seats"),
+    ("quick-batch-16-seats", "quick-batch", QUICK_BATCH, without_seat_9(Q), without_seat_9(Q), "seats"),
+    ("quick-batch-18-seats", "quick-batch", QUICK_BATCH, with_seat_3(Q), with_seat_3(Q), "seats"),
+    ("root-swapped", "root", ROOT, R, seats_4_and_5_swapped(R), "signature"),
+    ("quick-batch-swapped", "quick-batch", QUICK_BATCH, Q, seats_4_and_5_swapped(Q), "signature"),
+    ("root-bit-20", "root", ROOT, in_place_of_bit_17(20, R), R, "seats"),
+    ("quick-batch-bit-20", "quick-batch", QUICK_BATCH, in_place_of_bit_17(20, Q), Q, "seats"),
+    ("root-empty-seat", "root", ROOT, in_place_of_bit_17(18, R), R, "seats"),
+    ("quick-batch-empty-seat", "quick-batch", QUICK_BATCH, in_place_of_bit_17(18, Q), Q, "seats"),
+    ("root-label-0504", "root", VALIDATOR_CHANGE, R, R, "signature"),
+]
+
+published = json.loads(pathlib.Path(repository, "vectors/sietch-vectors.json").read_text())["cases"]
+
+
+def message(label, case, signers):
+    """A published message with the 40 bytes that are signed, and the seats that sign them."""
+    (found,) = [entry for entry in published if entry["id"] == case]
+    if found["label"] != text(label):
+        raise SystemExit(case + " has another label")
+    message_hash = bytes.fromhex(found["result"][2:])
+    if len(message_hash) != 32:
+        raise SystemExit(case + " has no hash of 32 bytes")
+    signed = b"SIETCH" + label + message_hash
+    return {"label": label, "case": case, "hash": message_hash, "signed": signed, "signers": signers}
+
+
+def text(value):
+    return "0x" + value.hex()
+
+
+def run(*command, given=None):
+    return subprocess.run(command, input=given, check=True, capture_output=True).stdout
+
+
+def slh_dsa_keys():
+    seeds = [(bytes([seat]) + bytes(range(0xD1, 0x100))).hex() for seat in FILLED]
+    keys = []
+    for seed in seeds:
+        # The private key goes from one OpenSSL to the next through a pipe and stands in no file.
+        private = run(openssl, "genpkey", "-algorithm", SLH_DSA, "-pkeyopt", "hexseed:" + seed, "-outform", "DER")
+        keys.append(run(openssl, "pkey", "-inform", "DER", "-pubout", "-outform", "DER", given=private)[-32:])
+    second = [bytes.fromhex(line) for line in run("node", noble, *seeds).decode().split()]
+    if second != keys or any(len(key) != 32 for key in keys):
+        raise SystemExit("OpenSSL and @noble/post-quantum differ")
+    return keys
+
+
+def kept(name):
+    return pathlib.Path(work, name)
+
+
+def keep(name, value):
+    """A file gets its name once it is whole, so a run that was cut off leaves no half of one."""
+    part = kept(name + ".part")
+    part.write_bytes(value)
+    part.replace(kept(name))
+
+
+def lean_sphincs(seat):
+    """Makes the leanSPHINCS key of a seat and its signatures, unless `work` holds them all."""
+    names = [name for name in MESSAGES if seat in MESSAGES[name]["signers"]]
+    files = [f"{name}-seat-{seat}.signature" for name in names]
+    if all(kept(file).exists() for file in [f"seat-{seat}.key"] + files):
+        return
+    seed = bytes([seat]) + bytes(range(0xB1, 0xD0))
+    public_key, secret_key = sphincs.keygen(seed, sphincs.STANDARD)
+    keep(f"seat-{seat}.key", public_key)
+    for name, file in zip(names, files):
+        if not kept(file).exists():
+            signature = sphincs.sign(secret_key, MESSAGES[name]["signed"])
+            if signature is None:
+                raise RuntimeError("leanSPHINCS gave no signature")
+            keep(file, signature)
+
+
+MESSAGES = {
+    "root": message(ROOT, "root-normal", with_seat_3(R)),
+    "quick-batch": message(QUICK_BATCH, "quick-batch-2", FILLED),
+}
+slh_dsa = slh_dsa_keys()
+
+# One process for each seat, as far as the machine has processors.
+with multiprocessing.get_context("fork").Pool() as pool:
+    pool.map(lean_sphincs, FILLED, chunksize=1)
+
+keys = [kept(f"seat-{seat}.key").read_bytes() for seat in FILLED]
+seats = [{"leanSphincsKey": text(keys[seat]), "slhDsaKey": text(slh_dsa[seat])} for seat in FILLED]
+seats += [{"leanSphincsKey": text(bytes(40)), "slhDsaKey": text(bytes(32))} for seat in EMPTY]
+
+signatures = []
+for name, signed in MESSAGES.items():
+    for seat in signed["signers"]:
+        signature = kept(f"{name}-seat-{seat}.signature").read_bytes()
+        # Also for what an earlier run left in `work`.
+        if len(signature) != 6772 or not sphincs.verify(keys[seat], signed["signed"], signature):
+            raise SystemExit(f"the signature {name}-seat-{seat} is not valid")
+        signatures.append({
+            "id": f"{name}-seat-{seat}", "seat": str(seat), "label": text(signed["label"]),
+            "messageHash": text(signed["hash"]), "message": text(signed["signed"]), "signature": text(signature),
+        })
+
+approvals = []
+for name, signed, label, in_map, in_block, refused in APPROVALS:
+    approvals.append({
+        "id": name, "label": text(label), "messageCase": MESSAGES[signed]["case"],
+        "messageHash": text(MESSAGES[signed]["hash"]),
+        "seats": text(sum(1 << seat for seat in in_map).to_bytes(4, "big")),
+        "signatures": [f"{signed}-seat-{seat}" for seat in in_block],
+    } | ({"refused": refused, "madeFrom": signed} if refused else {}))
+
+json.dump({"seats": seats, "signatures": signatures, "approvals": approvals}, sys.stdout, indent=2)
+print()
+```
+
+`validator-approvals.mjs`:
+
+```js
+import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
+
+for (const seed of process.argv.slice(2)) {
+  const { publicKey } = slh_dsa_sha2_128s.keygen(Buffer.from(seed, "hex"));
+  console.log(Buffer.from(publicKey).toString("hex"));
+}
+```

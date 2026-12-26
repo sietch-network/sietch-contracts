@@ -22,3 +22,4 @@ One line per fact that cost a run.
 - `/// forge-config: default.isolate = true` above a test contract holds for all its tests, also when `forge test --no-isolate` is run.
 - Forge 1.10.0 warns that `vm.lastCallGas` is deprecated and replaced by `lastFrameGas`, which forge-std 1.15.0 does not declare.
 - Slither builds with `--skip ./test/** ./script/**`, so a state variable that only a harness in `test/` writes counts as never written: `uninitialized-state` has high impact and stops `tools/ci.sh` at "Slither".
+- The sandbox sets its own `CARGO_HOME`; with it replaced by `~/.cargo`, `tools/ci.sh` stops at "sietch-abi tests" because the registry there cannot be written.

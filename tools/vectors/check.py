@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Checks labels.json, inputs.json and sietch-vectors.json of vectors/. vectors/README.md has the forms."""
+"""Checks labels.json, inputs.json, inputs-next.json and sietch-vectors.json of vectors/.
+vectors/README.md has the forms.
+"""
 
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -10,6 +13,9 @@ from pathlib import Path
 
 
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
+INPUTS = "inputs.json"
+# Cases that wait until both programs know them. The file need not be there.
+NEXT_INPUTS = "inputs-next.json"
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
 
@@ -58,7 +64,17 @@ NUMBER_FIELDS = frozenset(
     requestNumber restartNumber sibling version
     """.split()
 )
-GROUP_FIELDS = frozenset({"changedSibling", "leaves", "nodes", "pathOf", "shownFor"})
+# The fields that change a path by key, each with the one key that it holds.
+KEY_PATH_FIELDS = {
+    "cutSibling": "sibling",
+    "extraSibling": "value",
+    "omittedSibling": "sibling",
+    "zeroSibling": "sibling",
+}
+TREES_BY_KEY = frozenset({"0x0402", "0x0404"})
+GROUP_FIELDS = frozenset(
+    {"changedSibling", "leaves", "nodes", "pathOf", "shownFor", *KEY_PATH_FIELDS}
+)
 
 HEX = re.compile(r"0x(?:[0-9a-f]{2})*")
 DECIMAL = re.compile(r"0|[1-9][0-9]*")
@@ -126,21 +142,21 @@ def fixed_lengths(labels) -> dict[str, bool]:
     return found
 
 
-def cases_of(inputs) -> list:
+def cases_of(inputs, name: str = INPUTS) -> list:
     keys = ["interfaceVersion", "cases"]
     if not isinstance(inputs, dict) or sorted(inputs) != sorted(keys):
-        raise Refused(f"inputs.json: the keys must be {', '.join(keys)}")
+        raise Refused(f"{name}: the keys must be {', '.join(keys)}")
     if inputs["interfaceVersion"] != INTERFACE_VERSION:
-        raise Refused(f"inputs.json: interfaceVersion must be {INTERFACE_VERSION}")
+        raise Refused(f"{name}: interfaceVersion must be {INTERFACE_VERSION}")
     if not isinstance(inputs["cases"], list) or not inputs["cases"]:
-        raise Refused("inputs.json: no cases")
+        raise Refused(f"{name}: no cases")
     return inputs["cases"]
 
 
-def check_fields(fields: dict, forbidden: dict):
+def check_fields(fields: dict, forbidden: dict, file: str):
     for name, value in fields.items():
         if name in EXPECTED_VALUES:
-            raise Refused(f"{name} is not allowed in inputs.json")
+            raise Refused(f"{name} is not allowed in {file}")
         if name in HEX_FIELDS:
             if not matches(HEX, value):
                 raise Refused(f"field {name} is not 0x and lower-case hex bytes")
@@ -153,7 +169,10 @@ def check_fields(fields: dict, forbidden: dict):
             if not all(isinstance(item, dict) for item in group):
                 raise Refused(f"field {name} is not an object or a list of objects")
             for item in group:
-                check_fields(item, forbidden)
+                for below in item:
+                    if below in KEY_PATH_FIELDS:
+                        raise Refused(f"field {below} does not stand at the top of the input")
+                check_fields(item, forbidden, file)
         else:
             raise Refused(f"unknown field {name}")
 
@@ -168,10 +187,27 @@ def check_sample_value(name: str, value: str, forbidden: dict):
         raise Refused(f"generation {value} is below {LOWEST_GENERATION}")
 
 
-def check_case(case: dict, lengths: dict):
+def check_key_path_fields(case: dict):
+    fields = case["input"]
+    for name, key in KEY_PATH_FIELDS.items():
+        if name not in fields:
+            continue
+        if not isinstance(fields[name], dict) or list(fields[name]) != [key]:
+            raise Refused(f"field {name} must hold {key} and nothing else")
+        if (
+            case.get("refused") != "path"
+            or "pathOf" not in fields
+            or case["label"] not in TREES_BY_KEY
+        ):
+            raise Refused(
+                f"field {name} is only for a case refused as path, with pathOf, in a tree by key"
+            )
+
+
+def check_case(case: dict, lengths: dict, file: str):
     for key in case:
         if key in EXPECTED_VALUES:
-            raise Refused(f"{key} is not allowed in inputs.json")
+            raise Refused(f"{key} is not allowed in {file}")
         if key not in CASE_KEYS + OPTIONAL_CASE_KEYS:
             raise Refused(f"unknown key {key}")
     for key in CASE_KEYS:
@@ -192,24 +228,27 @@ def check_case(case: dict, lengths: dict):
         raise Refused("forbidden must name chainId or generation with a value")
     if not isinstance(case["input"], dict):
         raise Refused("input is not an object")
-    check_fields(case["input"], forbidden)
+    check_fields(case["input"], forbidden, file)
+    check_key_path_fields(case)
 
 
-def case_problems(cases: list, lengths: dict) -> list[str]:
+def case_problems(files: dict[str, list], lengths: dict) -> list[str]:
     found = []
     identifiers = set()
-    for position, case in enumerate(cases):
-        identifier = case.get("id") if isinstance(case, dict) else None
-        if not isinstance(identifier, str) or not identifier:
-            found.append(f"case number {position}: no id")
-            continue
-        try:
-            if identifier in identifiers:
-                raise Refused("the id is used twice")
-            identifiers.add(identifier)
-            check_case(case, lengths)
-        except Refused as error:
-            found.append(f"case {identifier}: {error}")
+    for file, cases in files.items():
+        for position, case in enumerate(cases):
+            identifier = case.get("id") if isinstance(case, dict) else None
+            if not isinstance(identifier, str) or not identifier:
+                where = "" if file == INPUTS else f"{file}: "
+                found.append(f"{where}case number {position}: no id")
+                continue
+            try:
+                if identifier in identifiers:
+                    raise Refused("the id is used twice")
+                identifiers.add(identifier)
+                check_case(case, lengths, file)
+            except Refused as error:
+                found.append(f"case {identifier}: {error}")
     return found
 
 
@@ -391,15 +430,19 @@ def vector_problems(folder: Path) -> list[str]:
 
 
 def input_problems(folder: Path) -> list[str]:
-    """Checks labels.json and inputs.json alone, as is needed to write the published file."""
+    """Checks labels.json and the inputs, as is needed to write the published file."""
     try:
         lengths = fixed_lengths(read(folder, "labels.json"))
-        cases = cases_of(read(folder, "inputs.json"))
+        files = {INPUTS: cases_of(read(folder, INPUTS))}
+        # exists() would take a link that leads nowhere for no file and pass over it.
+        if os.path.lexists(folder / NEXT_INPUTS):
+            files[NEXT_INPUTS] = cases_of(read(folder, NEXT_INPUTS), NEXT_INPUTS)
     except Refused as error:
         return [str(error)]
+    cases = [case for own in files.values() for case in own]
     # The last two read fields that the first two have made sure of.
     return (
-        case_problems(cases, lengths)
+        case_problems(files, lengths)
         or coverage_problems(cases, lengths)
         or origin_problems(cases) + equal_value_problems(cases, lengths)
     )

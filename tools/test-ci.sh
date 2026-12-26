@@ -205,6 +205,12 @@ expect_status 1
 expect_annotation "Packages of vector program B"
 expect_build_not_run
 
+new_case "A label has neither a contract test nor a place on the list"
+run_ci true "python3 -B tools/vectors/label_tests.py" 1
+expect_status 1
+expect_annotation "Test vectors"
+expect_build_not_run
+
 new_case "A test of vector program B fails"
 run_ci true "node --test tools/vectors/b/made-up.test.ts" 1
 expect_status 1

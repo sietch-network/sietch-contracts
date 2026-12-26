@@ -194,6 +194,31 @@ One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSO
 
 `test/Vectors.t.sol` counts the cases in this file and compares them with `counts`. It is no test of any label.
 
+## Labels without a contract test
+
+`test/untested-labels.json` lists every label of `labels.json` that no contract test covers (SIE-232 rule 22), each under one of two headings. A new label goes on the list in the change that adds it.
+
+| Heading | An entry | Meaning |
+| --- | --- | --- |
+| `not yet` | The label number and the issue that builds its test, such as `SIE-260` | A contract builds or reads these bytes, or may do so |
+| `never` | The label number and a reason of one sentence | No deployed contract reads or writes these bytes |
+
+In doubt a label stands under `not yet`. That only holds up mainnet, while a wrong `never` hides a hash that no test compares with the contract.
+
+A test of a label reads its cases with `vectorCases("0x0108")` from `test/utils/VectorCases.sol`, with the label as a literal string. The helper gives the text of `sietch-vectors.json` and the cases of that label, each with `id`, `at`, `hashed`, `result`, `path` and `refused`. `hashed` is the `bytes` of the case, and `at` is its place in the file: `string.concat(at, ".input.keyRoot")` is the path of one field of its input. A value that the case does not have is empty, and a label without a case reverts. The test works the bytes out with code from `src/`, or reads their fields with it, and compares the result with the case. A search cannot see that, so the reviewer judges it.
+
+`python3 -B tools/vectors/label_tests.py` checks the list. It reads text only and starts no program. It fails if:
+
+* a label of `labels.json` has neither such a call in a Solidity file under `test/` nor a place on the list, or has both
+* the list names a label that is not in `labels.json`, or names a label twice
+* a label under `never` stands as a number, such as `0x050f` or `0x050F`, in the code of a Solidity file under `src/`. A longer number that holds the label is not found
+* an entry under `not yet` has no issue of the form `SIE-<number>`, or an entry under `never` has no reason
+* `vectorCases` stands in a Solidity file under `test/` in any other way than in a call with one label as a literal string, or in its own declaration
+
+A call or a number in a comment or in a string does not count. `test/VectorCases.t.sol`, with the helper's own tests, is the one file that the check leaves out: no contract code works anything out there.
+
+`python3 -B tools/vectors/label_tests.py --mainnet` also fails for every label under `not yet`, and names it. It is the command for mainnet. Neither the gate nor `tools/ci.sh` runs it, because devnet and testnet do not wait for these tests.
+
 ## Adding a case
 
 1. Add it to `inputs.json` with a new `id`, and with `madeFrom` if it is refused. The file with the results is published: cases are only added, never changed or removed. The one exception is a wrong case, which is replaced as `CORRECTIONS.md` says. The refused cases made from a good case that leaves must leave too, which `check.py` finds in `inputs.json` and `published.py` cannot, because the published file has no `madeFrom`.
@@ -201,6 +226,6 @@ One object with, in this order, `interfaceVersion`, `counts` and `cases`, as JSO
 3. A new field name also goes into `tools/vectors/check.py`.
 4. The first case of a label from a later round also takes the label off the list in `check.py`.
 5. Run `python3 -B tools/vectors/compare.py --write`, then `python3 -B tools/vectors/check.py` and `python3 -B tools/vectors/published.py BASE`.
-6. Run `python3 tools/gas-snapshot.py` to write the numbers of `.gas-snapshot` again, with the Foundry version that the main `README.md` names under "Gas snapshots". The gas of every test that reads `sietch-vectors.json` grows with the file: search `test/` for its name to find them.
+6. Run `python3 tools/gas-snapshot.py` to write the numbers of `.gas-snapshot` again, with the Foundry version that the main `README.md` names under "Gas snapshots". The gas of every test that reads `sietch-vectors.json` grows with the file: search `test/` for its name and for `vectorCases` to find them.
 
 A case that a program does not know yet goes into a waiting file, by steps 1 to 4 alone: it is checked and not published. When both programs know the cases that wait, move them to the end of `inputs.json`, remove the waiting file and go on with steps 5 and 6, all in one commit.

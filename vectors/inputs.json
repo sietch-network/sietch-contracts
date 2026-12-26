@@ -10299,6 +10299,1355 @@
       },
       "refused": "length",
       "madeFrom": "name-and-keys-255"
+    },
+    {
+      "id": "deposited",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      }
+    },
+    {
+      "id": "deposited-short",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "missingBytes": "1",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-long",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "extraBytes": "0xff",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-record-length-202",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "recordLength": "202",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-record-length-204",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "recordLength": "204",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "root-rejected",
+      "label": "RootRejected",
+      "input": {
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      }
+    },
+    {
+      "id": "root-rejected-short",
+      "label": "RootRejected",
+      "input": {
+        "missingBytes": "1",
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "length",
+      "madeFrom": "root-rejected"
+    },
+    {
+      "id": "root-rejected-long",
+      "label": "RootRejected",
+      "input": {
+        "extraBytes": "0xff",
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "length",
+      "madeFrom": "root-rejected"
+    },
+    {
+      "id": "root-rejected-padding-before-restart-number",
+      "label": "RootRejected",
+      "input": {
+        "changedByte": {
+          "offset": "55",
+          "value": "0x01"
+        },
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "padding",
+      "madeFrom": "root-rejected"
+    },
+    {
+      "id": "root-rejected-padding-first-byte",
+      "label": "RootRejected",
+      "input": {
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        },
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "padding",
+      "madeFrom": "root-rejected"
+    },
+    {
+      "id": "root-voided",
+      "label": "RootVoided",
+      "input": {
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      }
+    },
+    {
+      "id": "root-voided-short",
+      "label": "RootVoided",
+      "input": {
+        "missingBytes": "1",
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "length",
+      "madeFrom": "root-voided"
+    },
+    {
+      "id": "root-voided-long",
+      "label": "RootVoided",
+      "input": {
+        "extraBytes": "0xff",
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "length",
+      "madeFrom": "root-voided"
+    },
+    {
+      "id": "root-voided-padding-before-restart-number",
+      "label": "RootVoided",
+      "input": {
+        "changedByte": {
+          "offset": "55",
+          "value": "0x01"
+        },
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "padding",
+      "madeFrom": "root-voided"
+    },
+    {
+      "id": "root-voided-padding-first-byte",
+      "label": "RootVoided",
+      "input": {
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        },
+        "restartNumber": "1234567890123456789",
+        "rootHash": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "refused": "padding",
+      "madeFrom": "root-voided"
+    },
+    {
+      "id": "root-delayed",
+      "label": "RootDelayed",
+      "input": {
+        "ownerSeats": "0x04",
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x11"
+      }
+    },
+    {
+      "id": "root-delayed-short",
+      "label": "RootDelayed",
+      "input": {
+        "missingBytes": "1",
+        "ownerSeats": "0x04",
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x11"
+      },
+      "refused": "length",
+      "madeFrom": "root-delayed"
+    },
+    {
+      "id": "root-delayed-long",
+      "label": "RootDelayed",
+      "input": {
+        "extraBytes": "0xff",
+        "ownerSeats": "0x04",
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x11"
+      },
+      "refused": "length",
+      "madeFrom": "root-delayed"
+    },
+    {
+      "id": "root-delayed-padding-before-owner-seats",
+      "label": "RootDelayed",
+      "input": {
+        "changedByte": {
+          "offset": "62",
+          "value": "0x01"
+        },
+        "ownerSeats": "0x04",
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x11"
+      },
+      "refused": "padding",
+      "madeFrom": "root-delayed"
+    },
+    {
+      "id": "root-delayed-padding-before-watcher-seats",
+      "label": "RootDelayed",
+      "input": {
+        "changedByte": {
+          "offset": "94",
+          "value": "0x01"
+        },
+        "ownerSeats": "0x04",
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x11"
+      },
+      "refused": "padding",
+      "madeFrom": "root-delayed"
+    },
+    {
+      "id": "root-delayed-padding-first-byte",
+      "label": "RootDelayed",
+      "input": {
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        },
+        "ownerSeats": "0x04",
+        "rootHash": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "watcherSeats": "0x11"
+      },
+      "refused": "padding",
+      "madeFrom": "root-delayed"
+    },
+    {
+      "id": "payout-refused-quick",
+      "label": "PayoutRefused",
+      "input": {
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      }
+    },
+    {
+      "id": "payout-refused-slow",
+      "label": "PayoutRefused",
+      "input": {
+        "lineId": "0x2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+        "marker": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "receiver": "0x4142434445464748494a4b4c4d4e4f5051525354",
+        "route": "2"
+      }
+    },
+    {
+      "id": "payout-refused-late-quick",
+      "label": "PayoutRefused",
+      "input": {
+        "lineId": "0x22232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041",
+        "marker": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021",
+        "receiver": "0x42434445464748494a4b4c4d4e4f505152535455",
+        "route": "3"
+      }
+    },
+    {
+      "id": "payout-refused-forced",
+      "label": "PayoutRefused",
+      "input": {
+        "lineId": "0x232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142",
+        "marker": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122",
+        "receiver": "0x434445464748494a4b4c4d4e4f50515253545556",
+        "route": "4"
+      }
+    },
+    {
+      "id": "payout-refused-exit-claim",
+      "label": "PayoutRefused",
+      "input": {
+        "lineId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "receiver": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "route": "5"
+      }
+    },
+    {
+      "id": "payout-refused-deposit-refund",
+      "label": "PayoutRefused",
+      "input": {
+        "lineId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "marker": "0x05060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+        "receiver": "0x45464748494a4b4c4d4e4f505152535455565758",
+        "route": "6"
+      }
+    },
+    {
+      "id": "payout-refused-short",
+      "label": "PayoutRefused",
+      "input": {
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "missingBytes": "1",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "length",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "payout-refused-long",
+      "label": "PayoutRefused",
+      "input": {
+        "extraBytes": "0xff",
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "length",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "exit-entry-claim-eth-vault",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1200",
+        "amount": "1500000000000000000",
+        "entryKind": "5",
+        "filedAt": "1798100000",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "oldMarker1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "payHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "receiver": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "vault": "1",
+        "withdrawalAge": "0"
+      }
+    },
+    {
+      "id": "exit-entry-claim-usdt-vault",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1201",
+        "amount": "2500000000",
+        "entryKind": "5",
+        "filedAt": "1798100100",
+        "marker": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "oldMarker1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x4142434445464748494a4b4c4d4e4f5051525354",
+        "payHash": "0x2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+        "receiver": "0x6162636465666768696a6b6c6d6e6f7071727374",
+        "vault": "2",
+        "withdrawalAge": "0"
+      }
+    },
+    {
+      "id": "exit-entry-slow-debt-older-age",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1202",
+        "amount": "5000000000000000",
+        "entryKind": "2",
+        "filedAt": "1798100200",
+        "marker": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021",
+        "oldMarker1": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x22232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x0000000000000000000000000000000000000000",
+        "payHash": "0x22232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041",
+        "receiver": "0x0000000000000000000000000000000000000000",
+        "vault": "1",
+        "withdrawalAge": "900"
+      }
+    },
+    {
+      "id": "exit-entry-forced-debt-older-age",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1203",
+        "amount": "7500000000",
+        "entryKind": "4",
+        "filedAt": "1798100300",
+        "marker": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122",
+        "oldMarker1": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x0000000000000000000000000000000000000000000000000102030405060708",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x434445464748494a4b4c4d4e4f50515253545556",
+        "payHash": "0x232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142",
+        "receiver": "0x636465666768696a6b6c6d6e6f70717273747576",
+        "vault": "2",
+        "withdrawalAge": "901"
+      }
+    },
+    {
+      "id": "exit-entry-change-two-notes-older-age",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      }
+    },
+    {
+      "id": "exit-entry-refund",
+      "label": "ExitEntry",
+      "input": {
+        "age": "0",
+        "amount": "9990000",
+        "entryKind": "6",
+        "filedAt": "1798100500",
+        "marker": "0x05060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+        "oldMarker1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x45464748494a4b4c4d4e4f505152535455565758",
+        "payHash": "0x25262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344",
+        "receiver": "0x65666768696a6b6c6d6e6f707172737475767778",
+        "vault": "2",
+        "withdrawalAge": "0"
+      }
+    },
+    {
+      "id": "exit-entry-cancelled-claim",
+      "label": "ExitEntry",
+      "input": {
+        "age": "0",
+        "amount": "0",
+        "entryKind": "0",
+        "filedAt": "0",
+        "marker": "0x060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425",
+        "oldMarker1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x0000000000000000000000000000000000000000",
+        "payHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "receiver": "0x0000000000000000000000000000000000000000",
+        "vault": "0",
+        "withdrawalAge": "0"
+      }
+    },
+    {
+      "id": "exit-entry-short",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "missingBytes": "1",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "length",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-long",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "entryKind": "5",
+        "extraBytes": "0xff",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "length",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-kind",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "62",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-amount",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "115",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-age",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "151",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-filing-time",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "183",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-owner",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "203",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-receiver",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "235",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-withdrawal-age",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "279",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-vault",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "446",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-first-byte",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "is-sanctioned",
+      "label": "isSanctioned",
+      "input": {
+        "address": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3"
+      }
+    },
+    {
+      "id": "is-sanctioned-short",
+      "label": "isSanctioned",
+      "input": {
+        "address": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "missingBytes": "1"
+      },
+      "refused": "length",
+      "madeFrom": "is-sanctioned"
+    },
+    {
+      "id": "is-sanctioned-long",
+      "label": "isSanctioned",
+      "input": {
+        "address": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "extraBytes": "0xff"
+      },
+      "refused": "length",
+      "madeFrom": "is-sanctioned"
+    },
+    {
+      "id": "refund-deposit",
+      "label": "refundDeposit",
+      "input": {
+        "amountCredited": "19950000",
+        "amountReceived": "20000000",
+        "asset": "2",
+        "depositNumber": "9",
+        "ethereumBlockNumber": "21000100",
+        "ethereumBlockTime": "1798001200",
+        "feeCharged": "25",
+        "feeCredits": "342",
+        "generation": "32768",
+        "highestFeeAccepted": "40",
+        "keyIndex": "5",
+        "keyPath": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "keyRoot": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "oneTimeKey": "0x6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80",
+        "randomness": "0x4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+        "receiver": "0xc1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4",
+        "salt": "0x8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0",
+        "spendSecretHash": "0x2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+        "version": "1"
+      }
+    },
+    {
+      "id": "refund-deposit-short",
+      "label": "refundDeposit",
+      "input": {
+        "amountCredited": "19950000",
+        "amountReceived": "20000000",
+        "asset": "2",
+        "depositNumber": "9",
+        "ethereumBlockNumber": "21000100",
+        "ethereumBlockTime": "1798001200",
+        "feeCharged": "25",
+        "feeCredits": "342",
+        "generation": "32768",
+        "highestFeeAccepted": "40",
+        "keyIndex": "5",
+        "keyPath": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "keyRoot": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "missingBytes": "1",
+        "oneTimeKey": "0x6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80",
+        "randomness": "0x4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+        "receiver": "0xc1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4",
+        "salt": "0x8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0",
+        "spendSecretHash": "0x2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "refund-deposit"
+    },
+    {
+      "id": "refund-deposit-long",
+      "label": "refundDeposit",
+      "input": {
+        "amountCredited": "19950000",
+        "amountReceived": "20000000",
+        "asset": "2",
+        "depositNumber": "9",
+        "ethereumBlockNumber": "21000100",
+        "ethereumBlockTime": "1798001200",
+        "extraBytes": "0xff",
+        "feeCharged": "25",
+        "feeCredits": "342",
+        "generation": "32768",
+        "highestFeeAccepted": "40",
+        "keyIndex": "5",
+        "keyPath": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "keyRoot": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "oneTimeKey": "0x6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80",
+        "randomness": "0x4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+        "receiver": "0xc1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4",
+        "salt": "0x8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0",
+        "spendSecretHash": "0x2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "refund-deposit"
+    },
+    {
+      "id": "pay-exit-slow-debt",
+      "label": "payExit",
+      "input": {
+        "asset": "1",
+        "changeNoteHash": "0x62636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081",
+        "entryKind": "2",
+        "marker": "0x22232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041",
+        "payoutTip": "4500",
+        "quickFee": "13000",
+        "receiver": "0x42434445464748494a4b4c4d4e4f505152535455",
+        "share": "6000000",
+        "withdrawalTag": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021"
+      }
+    },
+    {
+      "id": "pay-exit-slow-debt-short",
+      "label": "payExit",
+      "input": {
+        "asset": "1",
+        "changeNoteHash": "0x62636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081",
+        "entryKind": "2",
+        "marker": "0x22232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041",
+        "missingBytes": "1",
+        "payoutTip": "4500",
+        "quickFee": "13000",
+        "receiver": "0x42434445464748494a4b4c4d4e4f505152535455",
+        "share": "6000000",
+        "withdrawalTag": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-slow-debt"
+    },
+    {
+      "id": "pay-exit-slow-debt-long",
+      "label": "payExit",
+      "input": {
+        "asset": "1",
+        "changeNoteHash": "0x62636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081",
+        "entryKind": "2",
+        "extraBytes": "0xff",
+        "marker": "0x22232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041",
+        "payoutTip": "4500",
+        "quickFee": "13000",
+        "receiver": "0x42434445464748494a4b4c4d4e4f505152535455",
+        "share": "6000000",
+        "withdrawalTag": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-slow-debt"
+    },
+    {
+      "id": "pay-exit-late-quick-debt",
+      "label": "payExit",
+      "input": {
+        "asset": "2",
+        "changeNoteHash": "0x636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182",
+        "entryKind": "3",
+        "marker": "0x232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142",
+        "payoutTip": "5600",
+        "quickFee": "14000",
+        "receiver": "0x434445464748494a4b4c4d4e4f50515253545556",
+        "share": "7000000",
+        "withdrawalTag": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122"
+      }
+    },
+    {
+      "id": "pay-exit-late-quick-debt-short",
+      "label": "payExit",
+      "input": {
+        "asset": "2",
+        "changeNoteHash": "0x636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182",
+        "entryKind": "3",
+        "marker": "0x232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142",
+        "missingBytes": "1",
+        "payoutTip": "5600",
+        "quickFee": "14000",
+        "receiver": "0x434445464748494a4b4c4d4e4f50515253545556",
+        "share": "7000000",
+        "withdrawalTag": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-late-quick-debt"
+    },
+    {
+      "id": "pay-exit-late-quick-debt-long",
+      "label": "payExit",
+      "input": {
+        "asset": "2",
+        "changeNoteHash": "0x636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182",
+        "entryKind": "3",
+        "extraBytes": "0xff",
+        "marker": "0x232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142",
+        "payoutTip": "5600",
+        "quickFee": "14000",
+        "receiver": "0x434445464748494a4b4c4d4e4f50515253545556",
+        "share": "7000000",
+        "withdrawalTag": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-late-quick-debt"
+    },
+    {
+      "id": "pay-exit-forced-debt",
+      "label": "payExit",
+      "input": {
+        "alreadyTaken": "2600000000",
+        "amount": "11000000000",
+        "asset": "2",
+        "entryKind": "4",
+        "gasDeposit": "21000000000000000",
+        "generation": "32768",
+        "kind": "1",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "noteHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "position": "1000001",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "recordNumber": "6",
+        "revealBlock": "21000200",
+        "revealTime": "1798003800",
+        "rootHash": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+        "sealTime": "1798000100"
+      }
+    },
+    {
+      "id": "pay-exit-forced-debt-short",
+      "label": "payExit",
+      "input": {
+        "alreadyTaken": "2600000000",
+        "amount": "11000000000",
+        "asset": "2",
+        "entryKind": "4",
+        "gasDeposit": "21000000000000000",
+        "generation": "32768",
+        "kind": "1",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "missingBytes": "1",
+        "noteHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "position": "1000001",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "recordNumber": "6",
+        "revealBlock": "21000200",
+        "revealTime": "1798003800",
+        "rootHash": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+        "sealTime": "1798000100"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-forced-debt"
+    },
+    {
+      "id": "pay-exit-forced-debt-long",
+      "label": "payExit",
+      "input": {
+        "alreadyTaken": "2600000000",
+        "amount": "11000000000",
+        "asset": "2",
+        "entryKind": "4",
+        "extraBytes": "0xff",
+        "gasDeposit": "21000000000000000",
+        "generation": "32768",
+        "kind": "1",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "noteHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "position": "1000001",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "recordNumber": "6",
+        "revealBlock": "21000200",
+        "revealTime": "1798003800",
+        "rootHash": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+        "sealTime": "1798000100"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-forced-debt"
+    },
+    {
+      "id": "pay-exit-claim",
+      "label": "payExit",
+      "input": {
+        "alreadyTaken": "1200000",
+        "amount": "5100000",
+        "asset": "3",
+        "entryKind": "5",
+        "gasDeposit": "31000000000000000",
+        "generation": "32768",
+        "kind": "2",
+        "marker": "0x05060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+        "noteHash": "0x25262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344",
+        "owner": "0x45464748494a4b4c4d4e4f505152535455565758",
+        "position": "2000002",
+        "receiver": "0x65666768696a6b6c6d6e6f707172737475767778",
+        "recordNumber": "259",
+        "revealBlock": "21007300",
+        "revealTime": "1798090200",
+        "rootHash": "0x85868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4",
+        "sealTime": "1798086500"
+      }
+    },
+    {
+      "id": "pay-exit-claim-short",
+      "label": "payExit",
+      "input": {
+        "alreadyTaken": "1200000",
+        "amount": "5100000",
+        "asset": "3",
+        "entryKind": "5",
+        "gasDeposit": "31000000000000000",
+        "generation": "32768",
+        "kind": "2",
+        "marker": "0x05060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+        "missingBytes": "1",
+        "noteHash": "0x25262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344",
+        "owner": "0x45464748494a4b4c4d4e4f505152535455565758",
+        "position": "2000002",
+        "receiver": "0x65666768696a6b6c6d6e6f707172737475767778",
+        "recordNumber": "259",
+        "revealBlock": "21007300",
+        "revealTime": "1798090200",
+        "rootHash": "0x85868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4",
+        "sealTime": "1798086500"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-claim"
+    },
+    {
+      "id": "pay-exit-claim-long",
+      "label": "payExit",
+      "input": {
+        "alreadyTaken": "1200000",
+        "amount": "5100000",
+        "asset": "3",
+        "entryKind": "5",
+        "extraBytes": "0xff",
+        "gasDeposit": "31000000000000000",
+        "generation": "32768",
+        "kind": "2",
+        "marker": "0x05060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324",
+        "noteHash": "0x25262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344",
+        "owner": "0x45464748494a4b4c4d4e4f505152535455565758",
+        "position": "2000002",
+        "receiver": "0x65666768696a6b6c6d6e6f707172737475767778",
+        "recordNumber": "259",
+        "revealBlock": "21007300",
+        "revealTime": "1798090200",
+        "rootHash": "0x85868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4",
+        "sealTime": "1798086500"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-claim"
+    },
+    {
+      "id": "pay-exit-converted-request",
+      "label": "payExit",
+      "input": {
+        "alreadyTaken": "2700000000",
+        "amount": "12000000000",
+        "asset": "2",
+        "entryKind": "5",
+        "gasDeposit": "22000000000000000",
+        "generation": "32768",
+        "kind": "1",
+        "marker": "0x060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425",
+        "noteHash": "0x262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445",
+        "owner": "0x464748494a4b4c4d4e4f50515253545556575859",
+        "position": "3000003",
+        "receiver": "0x666768696a6b6c6d6e6f70717273747576777879",
+        "recordNumber": "7",
+        "revealBlock": "21000400",
+        "revealTime": "1798004000",
+        "rootHash": "0x868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5",
+        "sealTime": "1798000300"
+      }
+    },
+    {
+      "id": "pay-exit-refund",
+      "label": "payExit",
+      "input": {
+        "amountCredited": "29940000",
+        "amountReceived": "30000000",
+        "asset": "3",
+        "depositNumber": "11",
+        "entryKind": "6",
+        "ethereumBlockNumber": "21000700",
+        "ethereumBlockTime": "1798008400",
+        "feeCharged": "20",
+        "feeCredits": "513",
+        "generation": "32768",
+        "highestFeeAccepted": "60",
+        "keyIndex": "4",
+        "keyRoot": "0x0708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526",
+        "marker": "0x8788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6",
+        "randomness": "0x4748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263646566",
+        "spendSecretHash": "0x2728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243444546",
+        "version": "1"
+      }
+    },
+    {
+      "id": "pay-exit-refund-short",
+      "label": "payExit",
+      "input": {
+        "amountCredited": "29940000",
+        "amountReceived": "30000000",
+        "asset": "3",
+        "depositNumber": "11",
+        "entryKind": "6",
+        "ethereumBlockNumber": "21000700",
+        "ethereumBlockTime": "1798008400",
+        "feeCharged": "20",
+        "feeCredits": "513",
+        "generation": "32768",
+        "highestFeeAccepted": "60",
+        "keyIndex": "4",
+        "keyRoot": "0x0708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526",
+        "marker": "0x8788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6",
+        "missingBytes": "1",
+        "randomness": "0x4748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263646566",
+        "spendSecretHash": "0x2728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243444546",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-refund"
+    },
+    {
+      "id": "pay-exit-refund-long",
+      "label": "payExit",
+      "input": {
+        "amountCredited": "29940000",
+        "amountReceived": "30000000",
+        "asset": "3",
+        "depositNumber": "11",
+        "entryKind": "6",
+        "ethereumBlockNumber": "21000700",
+        "ethereumBlockTime": "1798008400",
+        "extraBytes": "0xff",
+        "feeCharged": "20",
+        "feeCredits": "513",
+        "generation": "32768",
+        "highestFeeAccepted": "60",
+        "keyIndex": "4",
+        "keyRoot": "0x0708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526",
+        "marker": "0x8788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6",
+        "randomness": "0x4748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263646566",
+        "spendSecretHash": "0x2728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243444546",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "pay-exit-refund"
+    },
+    {
+      "id": "collect-deposit-fee",
+      "label": "collectDepositFee",
+      "input": {
+        "amountCredited": "39880000",
+        "amountReceived": "40000000",
+        "asset": "2",
+        "depositNumber": "12",
+        "ethereumBlockNumber": "21000800",
+        "ethereumBlockTime": "1798009600",
+        "feeCharged": "30",
+        "feeCredits": "684",
+        "generation": "32768",
+        "highestFeeAccepted": "70",
+        "keyIndex": "6",
+        "keyRoot": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "randomness": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "spendSecretHash": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "version": "1"
+      }
+    },
+    {
+      "id": "collect-deposit-fee-short",
+      "label": "collectDepositFee",
+      "input": {
+        "amountCredited": "39880000",
+        "amountReceived": "40000000",
+        "asset": "2",
+        "depositNumber": "12",
+        "ethereumBlockNumber": "21000800",
+        "ethereumBlockTime": "1798009600",
+        "feeCharged": "30",
+        "feeCredits": "684",
+        "generation": "32768",
+        "highestFeeAccepted": "70",
+        "keyIndex": "6",
+        "keyRoot": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "missingBytes": "1",
+        "randomness": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "spendSecretHash": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "collect-deposit-fee"
+    },
+    {
+      "id": "collect-deposit-fee-long",
+      "label": "collectDepositFee",
+      "input": {
+        "amountCredited": "39880000",
+        "amountReceived": "40000000",
+        "asset": "2",
+        "depositNumber": "12",
+        "ethereumBlockNumber": "21000800",
+        "ethereumBlockTime": "1798009600",
+        "extraBytes": "0xff",
+        "feeCharged": "30",
+        "feeCredits": "684",
+        "generation": "32768",
+        "highestFeeAccepted": "70",
+        "keyIndex": "6",
+        "keyRoot": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+        "randomness": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "spendSecretHash": "0x28292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647",
+        "version": "1"
+      },
+      "refused": "length",
+      "madeFrom": "collect-deposit-fee"
     }
   ]
 }

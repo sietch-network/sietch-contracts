@@ -4,22 +4,27 @@ pragma solidity ^0.8.28;
 import {CommonBase} from "forge-std/Base.sol";
 
 /// @notice One case of the shared vector file. A value that the case does not have is
-/// empty: a refused case has only its reason, a good one has none.
+/// empty: a good case has no reason, and a refused case of a label number has nothing but
+/// its reason.
 struct VectorCase {
     string id;
     /// Where the case stands in the file: `string.concat(at, ".input.keyRoot")` is the
     /// path of one field of its input.
     string at;
-    /// The `bytes` of the case: everything that was hashed, label included.
+    /// The `bytes` of the case: everything that was hashed, label included. For a name they
+    /// are the event data, the question or the input of the call, which nobody hashed as
+    /// such, and a refused case has its faulty bytes here beside the reason.
     bytes hashed;
+    /// Empty for a name.
     bytes result;
     bytes path;
     string refused;
 }
 
 /// @notice The one way in which a test of a label reads its cases (SIE-232 rule 22).
-/// tools/vectors/label_tests.py counts a label as tested when a file under test/ calls
-/// `vectorCases` with that label as a literal, so a call takes nothing else.
+/// A label is a number such as "0x0101" or one of the ten names of vectors/README.md, such
+/// as "payExit". tools/vectors/label_tests.py counts it as tested when a file under test/
+/// calls `vectorCases` with it as a literal, so a call takes nothing else.
 abstract contract VectorCases is CommonBase {
     error NoCaseOfLabel(string label);
 

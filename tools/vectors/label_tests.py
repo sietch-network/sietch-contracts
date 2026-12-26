@@ -2,6 +2,9 @@
 """Checks test/untested-labels.json, the list of labels that no contract test covers.
 vectors/README.md has the rules.
 
+The ten names of check.py are labels here too: a case holds one of them where it would hold
+a number.
+
 A label has a test when a Solidity file under test/ calls vectorCases with it as a literal.
 With --mainnet a label under "not yet" fails too. Only text is read: no program is started.
 """
@@ -10,6 +13,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+import check
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -101,6 +106,12 @@ def entry_problems(listed: dict) -> list[str]:
         for label in listed[NOT_YET]
         if label in listed[NEVER]
     ]
+    # The search in src/ looks for numbers, so it could not show that a name is used.
+    found += [
+        f'label {name} is under "{NEVER}", but a contract reads or writes every name'
+        for name in check.NAMES
+        if name in listed[NEVER]
+    ]
     return found
 
 
@@ -126,7 +137,7 @@ def solidity_files(root: Path, folder: str):
 
 def calls(root: Path, labels: list[str]) -> tuple[set[str], list[str]]:
     """The labels that a file under test/ reads with the helper, and the uses of the helper
-    that are no call with one label of labels.json as a literal."""
+    that are no call with one of `labels` as a literal."""
     tested = set()
     found = []
     for tokens, place in solidity_files(root, "test"):
@@ -186,7 +197,7 @@ def constants(root: Path, labels: dict) -> list[str]:
 
 def problems(root: Path, mainnet: bool = False) -> list[str]:
     try:
-        labels = labels_of(root)
+        labels = [*labels_of(root), *check.NAMES]
         listed = list_of(root)
         tested, found = calls(root, labels)
         found += constants(root, listed[NEVER])

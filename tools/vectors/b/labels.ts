@@ -3,7 +3,7 @@ export type Label = { number: string; hash: "keccak256" | "shake256"; length: nu
 const keccak = (number: string, length: number | null): Label => ({ number, hash: "keccak256", length });
 const shake = (number: string, length: number): Label => ({ number, hash: "shake256", length });
 
-// Typed from section 1 of the interface ADR and never taken from labels.json. The length is the
+// Typed from section 1 of the interface ADR and point 2 of ADR-113, never taken from labels.json. The length is the
 // bytes with the label, and null where the ADR does not give exactly one number.
 export const labels: Label[] = [
   keccak("0x0101", 129),
@@ -45,6 +45,9 @@ export const labels: Label[] = [
   keccak("0x050c", 118),
   keccak("0x050d", null),
   keccak("0x050e", null),
+  keccak("0x050f", 198),
+  keccak("0x0510", null),
+  keccak("0x0511", 100),
   keccak("0x0601", 203),
   keccak("0x0602", 225),
   keccak("0x0701", null),

@@ -88,10 +88,7 @@ contract VectorCasesTest is Test, VectorCases {
     // ---- The committed file
 
     // The number of cases is taken from the file's own counts: later issues add cases.
-    function test_the_committed_file_gives_as_many_cases_of_a_label_as_its_counts_name()
-        public
-        view
-    {
+    function test_the_vectors_give_as_many_cases_of_a_label_as_their_counts_name() public view {
         (string memory file, VectorCase[] memory cases) = vectorCases("0x0101");
 
         assertGt(cases.length, 0);
@@ -102,10 +99,7 @@ contract VectorCasesTest is Test, VectorCases {
         );
     }
 
-    function test_every_case_from_the_committed_file_is_one_of_the_label_and_stands_once()
-        public
-        view
-    {
+    function test_the_vectors_give_every_case_of_a_label_once_and_no_other() public view {
         (string memory file, VectorCase[] memory cases) = vectorCases("0x0101");
 
         assertGt(cases.length, 0);
@@ -121,10 +115,10 @@ contract VectorCasesTest is Test, VectorCases {
         }
     }
 
-    function test_a_label_without_a_case_in_the_committed_file_reverts() public {
+    function test_the_vectors_have_no_case_of_an_unused_label_so_it_reverts() public {
         // ADR-101 section 1: 0x0000 is never used.
         vm.expectRevert(abi.encodeWithSelector(NoCaseOfLabel.selector, "0x0000"));
-        this.readCommitted("0x0000");
+        this.vectorCasesCommitted("0x0000");
     }
 
     /// @dev External so that a test can expect its revert.
@@ -133,7 +127,7 @@ contract VectorCasesTest is Test, VectorCases {
     }
 
     /// @dev External so that a test can expect its revert.
-    function readCommitted(string calldata label) external view {
+    function vectorCasesCommitted(string calldata label) external view {
         vectorCases(label);
     }
 }

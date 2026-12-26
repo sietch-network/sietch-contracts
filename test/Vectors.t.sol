@@ -11,7 +11,7 @@ contract VectorsTest is Test {
     error LabelNotInCounts(string label);
     error LabelWithoutCase(string label);
 
-    function test_theCommittedFileHasTheCountsItNames() public view {
+    function test_the_vectors_committed_file_has_the_counts_it_names() public view {
         this.count(vm.readFile("vectors/sietch-vectors.json"));
     }
 

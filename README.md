@@ -77,12 +77,17 @@ git submodule update --init --recursive
 
 The file holds the numbers of Foundry v1.10.0, the version in `.github/workflows/check.yml`. With another version, `make build`, `make check` and `make gas` can write numbers that turn the check red.
 
-`tools/gas-snapshot.py` writes the file, and `python3 tools/gas-snapshot.py --check` compares with it. It calls `forge snapshot` without the tests named `test_the_abi_...`, `test_the_storage_layout_...` or `testFuzz_...`. `forge test` still runs all of them in full.
+`tools/gas-snapshot.py` writes the file, and `python3 tools/gas-snapshot.py --check` compares with it. It calls `forge snapshot` without the tests named `test_the_abi_...`, `test_the_storage_layout_...`, `test_the_vectors_...` or `testFuzz_...`. `forge test` still runs all of them in full.
 
 - The `test_the_abi_` and `test_the_storage_layout_` tests read a build file under `out/` into memory. Its length depends on the file numbers solc gives the sources, so their gas can change when a source file is added elsewhere.
+- The `test_the_vectors_` tests read the published vector file, `vectors/sietch-vectors.json`, into memory. Every published case makes it longer, so their gas changes although no contract did. The other files under `vectors/` do not grow, and the tests that read them are compared.
 - The gas of a `testFuzz_` test depends on the inputs Forge draws. Those change with other test files and with the number of processor threads, so two machines can't compare it.
 
-A new test that reads a file under `out/` reads it in its own body, is `public` or `external`, and has a name that starts with one of the first two prefixes. A `public` or `external` test with a parameter has a name that starts with `testFuzz_`, and one without a parameter does not. Before it calls forge, the program refuses a path into `out/` anywhere else under `test/`, such a name on a test that reads nothing there, and a test name that breaks the rule about parameters.
+A new test that reads a file under `out/` reads it in its own body, is `public` or `external`, and has a name that starts with one of the first two prefixes. A `public` or `external` test with a parameter has a name that starts with `testFuzz_`, and one without a parameter does not.
+
+A new test that reads `vectors/sietch-vectors.json` is `public` or `external`, has a name that starts with `test_the_vectors_`, and reads the file in its own body, by its path or with a call of a function whose name starts with `vectorCases`. A helper that reads the file has such a name, so that every caller counts as a reader. The head of the program says what counts as a read.
+
+Before it calls forge, the program refuses a path into `out/` or a read of the vector file anywhere else under `test/`, a name of the first three prefixes on a test that does not read what the name says, and a test name that breaks the rule about parameters.
 
 ## ABI files
 

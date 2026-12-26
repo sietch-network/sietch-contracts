@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import { keccak256, shake256 } from "./hashes.ts";
 import { differenceFrom, labels } from "./labels.ts";
-import { layouts, Refused } from "./layouts.ts";
+import { actions, layouts, Refused } from "./layouts.ts";
 import { readPath } from "./trees.ts";
 
 // No assertion here may print bytes or a result that the program worked out: the log of a
@@ -21,8 +21,8 @@ const vectors = join(here, "../../../vectors");
 const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
 // The cases of inputs.json and, behind them, those that wait in inputs-next.json and in
-// inputs-round-2a.json while these files are there.
-const waiting = ["inputs-next.json", "inputs-round-2a.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// inputs-round-2b.json while these files are there.
+const waiting = ["inputs-next.json", "inputs-round-2b.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -30,9 +30,11 @@ const fromHex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.s
 const zero = new Uint8Array(32);
 const isZero = (bytes: Uint8Array): boolean => bytes.every((byte) => byte === 0);
 
-// ---- What the test expects, typed from sections 1 to 7, 9 and 12 of the interface ADR.
+// ---- What the test expects, typed from sections 1 to 7, 9 and 12 of the interface ADR, from
+// point 4 of ADR-113 and from SIE-311 rules 3 and 16.
 
-// Bytes with the label, for the labels that are worked out. 0x0303 has 2 and 162 for each line.
+// Bytes with the label, for the labels that are worked out, and null where section 1 gives no
+// single number.
 const lengthOf: Record<string, number | null> = {
   "0x0101": 129,
   "0x0102": 34,
@@ -65,13 +67,26 @@ const lengthOf: Record<string, number | null> = {
   "0x0505": 88,
   "0x0506": 86,
   "0x0507": 90,
+  "0x0508": null,
   "0x0509": 66,
+  "0x050b": 5372,
+  "0x050c": 118,
+  "0x050d": null,
+  "0x050e": null,
   "0x0601": 203,
   "0x0602": 225,
   "0x0901": 46,
   "0x0902": 44,
   "0x0903": 34,
+  "0xff01": 79,
+  "0xff02": 69,
+  "0xff03": null,
 };
+
+// Section 1, for the labels without a single length: the bytes that every message of the label
+// has. 0x0303 adds 162 for each line, 0x0508 the own values of its code, 0x050d and 0x050e 20 for
+// each address and 0xff03 the network name.
+const fixedBytes: Record<string, number> = { "0x0303": 2, "0x0508": 76, "0x050d": 2, "0x050e": 116, "0xff03": 5343 };
 
 // Field, offset, bytes.
 type Layout = [name: string, offset: number, bytes: number][];
@@ -89,6 +104,17 @@ const lineOrTag = (firstHash: string): Layout => [
 ];
 // Section 9: each signed message starts with the interface version and the chain ID.
 const signedHead: Layout = [["interfaceVersion", 2, 2], ["chainId", 4, 32]];
+// Section 9: a network name of n bytes, and every field behind it n bytes further.
+const nameAndKeys = (n: number): Layout => [
+  ["nameLength", 2, 1],
+  ["networkName", 3, n],
+  ["bridgeKey", 3 + n, 40],
+  ["backupBridgeKey", 43 + n, 32],
+  ["votingKeyMlDsa", 75 + n, 2592],
+  ["votingKeySlhDsa", 2667 + n, 64],
+  ["linkKey", 2731 + n, 2592],
+  ["ethereumAccount", 5323 + n, 20],
+];
 const layoutOf: Record<string, Layout> = {
   "0x0101": [
     ["keyRoot", 2, 32],
@@ -185,7 +211,36 @@ const layoutOf: Record<string, Layout> = {
   ],
   "0x0506": [...signedHead, ["generation", 36, 2], ["restartNumber", 38, 8], ["sietchBlockNumber", 46, 8], ["sietchBlockHash", 54, 32]],
   "0x0507": [...signedHead, ["rootContract", 36, 20], ["generation", 56, 2], ["rootHash", 58, 32]],
+  // The fields that all actions share. The own values of each code stand in actionOf.
+  "0x0508": [...signedHead, ["contract", 36, 20], ["generation", 56, 2], ["actionCode", 58, 2], ["actionNumber", 60, 8], ["endDate", 68, 8]],
   "0x0509": [...signedHead, ["contract", 36, 20], ["generation", 56, 2], ["actionNumber", 58, 8]],
+  // nodeName is not in the inputs: the test works it out below.
+  "0x050b": [
+    ...signedHead,
+    ["rootContract", 36, 20],
+    ["generation", 56, 2],
+    ["newSetHash", 58, 32],
+    ["seat", 90, 2],
+    ["nodeName", 92, 32],
+    ["votingKeyMlDsa", 124, 2592],
+    ["votingKeySlhDsa", 2716, 64],
+    ["linkKey", 2780, 2592],
+  ],
+  "0x050c": [...signedHead, ["feePot", 36, 20], ["generation", 56, 2], ["slhDsaKey", 58, 32], ["payAddress", 90, 20], ["messageNumber", 110, 8]],
+  // Nothing but the addresses, 20 bytes each.
+  "0x050d": [],
+  // The two numbers are not in the inputs: the test counts them below. The additions follow at
+  // offset 116 and the removals behind them.
+  "0x050e": [
+    ...signedHead,
+    ["listContract", 36, 20],
+    ["updateNumber", 56, 8],
+    ["fileDate", 64, 8],
+    ["dayMade", 72, 8],
+    ["stateHashBefore", 80, 32],
+    ["numberOfAdditions", 112, 2],
+    ["numberOfRemovals", 114, 2],
+  ],
   // noteHash is not in the inputs: the test works it out below.
   "0x0601": [
     ["generation", 2, 2],
@@ -226,26 +281,99 @@ const layoutOf: Record<string, Layout> = {
   "0x0901": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8], ["keyIndex", 44, 2]],
   "0x0902": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8]],
   "0x0903": [["payerSecret", 2, 32]],
+  // SIE-311 rule 16 gives the fields and their bytes in this order.
+  "0xff01": [...signedHead, ["seat", 36, 2], ["keyType", 38, 1], ["publicKey", 39, 32], ["date", 71, 8]],
+  "0xff02": [["interfaceVersion", 2, 2], ["kind", 4, 1], ["randomNumber", 5, 32], ["nameAndKeysHash", 37, 32]],
+  // nameLength is not in the inputs: the test counts it below. Here the name has no bytes.
+  "0xff03": nameAndKeys(0),
 };
+
+// Section 9, and point 4 of ADR-113 for 0x001c: the own values of each action code from offset 76,
+// and the total of its row.
+const actionOf: Record<string, { total: number; own: Layout }> = {
+  "0x0001": { total: 84, own: [["lengthInSeconds", 76, 8]] },
+  "0x0002": { total: 76, own: [] },
+  "0x0003": { total: 84, own: [["holdActionNumber", 76, 8]] },
+  "0x0004": { total: 76, own: [] },
+  "0x0005": { total: 76, own: [] },
+  "0x0006": { total: 76, own: [] },
+  "0x0007": { total: 76, own: [] },
+  "0x0008": { total: 108, own: [["rootHash", 76, 32]] },
+  "0x0009": { total: 92, own: [["currentRestartNumber", 76, 8], ["currentQuickNumber", 84, 8]] },
+  "0x000a": { total: 98, own: [["newGeneration", 76, 2], ["newRootContract", 78, 20]] },
+  "0x000b": { total: 142, own: [["seat", 76, 2], ["oldKey", 78, 32], ["backupKey", 110, 32]] },
+  "0x000c": { total: 144, own: [["firstSeat", 76, 2], ["firstNewKey", 78, 32], ["secondSeat", 110, 2], ["secondNewKey", 112, 32]] },
+  "0x000d": { total: 76, own: [] },
+  "0x000e": { total: 86, own: [["cancelledActionCode", 76, 2], ["cancelledActionNumber", 78, 8]] },
+  "0x000f": { total: 108, own: [["newSetHash", 76, 32]] },
+  "0x0010": { total: 76, own: [] },
+  "0x0011": { total: 76, own: [] },
+  "0x0012": { total: 78, own: [["newFee", 76, 2]] },
+  "0x0013": { total: 88, own: [["weiPerCredit", 76, 12]] },
+  "0x0014": {
+    total: 128,
+    own: [["validatorWeiADay", 76, 12], ["watcherWeiADay", 88, 12], ["archiveWeiADay", 100, 12], ["lineEWeiADay", 112, 12], ["paidSeatsMap", 124, 4]],
+  },
+  "0x0015": { total: 96, own: [["address", 76, 20]] },
+  "0x0016": { total: 128, own: [["token", 76, 20], ["tokenAmount", 96, 32]] },
+  "0x0017": { total: 96, own: [["address", 76, 20]] },
+  "0x0019": { total: 97, own: [["place", 76, 1], ["newAddress", 77, 20]] },
+  "0x001a": { total: 104, own: [["address", 76, 20], ["updateNumber", 96, 8]] },
+  "0x001b": { total: 128, own: [["newOracleContract", 76, 20], ["codeHash", 96, 32]] },
+  "0x001c": { total: 88, own: [["newCap", 76, 12]] },
+};
+const actionCodes = Object.keys(actionOf);
+
+// Section 9 and point 4 of ADR-113: twelve codes work at once, and 0x000e can name only a vote
+// with one of the other fifteen, which mark their number.
+const codesThatWait = ["0x0005", "0x0007", "0x000a", "0x000b", "0x000c", "0x000d", "0x000f", "0x0012", "0x0014", "0x0015", "0x0016", "0x0017", "0x0019", "0x001b", "0x001c"];
 
 // Bytes read from SHAKE256. Every other label of this round is Keccak-256.
 const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
 
-// The labels whose 40 signed bytes stand in the output, from sections 3, 4 and 9.
-const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509"];
+// The labels whose 40 signed bytes stand in the output, from sections 3, 4 and 9 and from the
+// README for 0xff01. Nobody signs a first list 0x050d or the name and keys 0xff03.
+const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0508", "0x0509", "0x050b", "0x050c", "0x050e", "0xff01", "0xff02"];
 
 // Number fields with a refusal reason of their own: the amounts, a deposit number and a position
-// in the note tree. Any other number must fit its field.
-const amounts = ["amount", "share", "quickFee", "payoutTip", "amountReceived", "amountCredited", "alreadyTaken"];
+// in the note tree. Any other number must fit its field. Section 0 point 4: an amount has 12
+// bytes, so the gas deposit of a record and the wei and the cap of an action are amounts too.
+const amounts = [
+  "amount",
+  "share",
+  "quickFee",
+  "payoutTip",
+  "amountReceived",
+  "amountCredited",
+  "alreadyTaken",
+  "gasDeposit",
+  "weiPerCredit",
+  "validatorWeiADay",
+  "watcherWeiADay",
+  "archiveWeiADay",
+  "lineEWeiADay",
+  "newCap",
+];
 const numbersWithReason = [...amounts, "depositNumber", "position"];
 
-// Numbers that the ADR holds below what their field could take, with no refusal reason: the
-// landing part of section 4 and the notes in the tree of section 3. One above stops the program.
-const highestOf: Record<string, bigint> = { landingPart: 10000n, notesInTree: 2n ** 34n };
+// Numbers that the ADR holds below what their field could take, with no refusal reason, by
+// label: the landing part of section 4, the notes in the tree of section 3, and from section 9
+// the seat of a key record, the place of action 0x0019 and the two days of a list update, which
+// 86,400 divides. Another seat and another updateNumber have no such limit. One above stops the
+// program.
+const lastDay = ((2n ** 64n - 1n) / 86400n) * 86400n;
+const highestOf: Record<string, Record<string, bigint>> = {
+  "0x0501": { notesInTree: 2n ** 34n },
+  "0x0502": { landingPart: 10000n },
+  "0x0508": { place: 4n },
+  "0x050b": { seat: 19n },
+  "0x050e": { fileDate: lastDay, dayMade: lastDay },
+};
 
-// The codes and the note version that sections 2, 3, 6 and 7 of the interface ADR name, by label:
-// kind is another field in 0x0401, in 0x0501 and in 0x0602. A number that fits the field and is
-// not among them is refused with the reason.
+// The codes and the note version that sections 2, 3, 6, 7 and 9 of the interface ADR name, and
+// the key type of SIE-311 rule 3, by label: kind is another field in 0x0401, in 0x0501, in
+// 0x0602 and in 0xff02. A number that fits the field and is not among them is refused with the
+// reason.
 const unknownCode = (...known: string[]) => ({ known, reason: "unknown-code" });
 const noteVersion = { known: ["1"], reason: "version" };
 const codesOf: Record<string, Record<string, { known: string[]; reason: string }>> = {
@@ -255,6 +383,8 @@ const codesOf: Record<string, Record<string, { known: string[]; reason: string }
   "0x0501": { kind: unknownCode("1", "2", "3", "4") },
   "0x0601": { version: noteVersion },
   "0x0602": { kind: unknownCode("1", "2") },
+  "0xff01": { keyType: unknownCode("1", "2") },
+  "0xff02": { kind: unknownCode("1", "2", "3", "4", "5") },
 };
 
 // Section 5: at most two significant digits in the decimal number.
@@ -303,7 +433,46 @@ function valuesOf(label: string, input: Fields): Fields {
     const note = { keyRoot, spendSecretHash, randomness, keyIndex, amount, asset, feeCredits, version };
     return { ...input, noteHash: hex(keccak256(expectedBytes("0x0101", note))) };
   }
+  // Section 9: the node name is Keccak-256 of label 0x0806 and the link key.
+  if (label === "0x050b") {
+    return { ...input, nodeName: hex(keccak256(Uint8Array.from(Buffer.concat([fromHex("0x0806"), fromHex(input.linkKey)])))) };
+  }
+  if (label === "0x050d") return namedAddresses("address", input.addresses);
+  if (label === "0x050e") {
+    const numbers = { numberOfAdditions: String(input.additions.length), numberOfRemovals: String(input.removals.length) };
+    return { ...input, ...numbers, ...namedAddresses("addition", input.additions), ...namedAddresses("removal", input.removals) };
+  }
+  if (label === "0xff03") return { ...input, nameLength: String(bytesOf(input.networkName)) };
   return input;
+}
+
+const bytesOf = (text: string): number => (text.length - 2) / 2;
+const namedAddresses = (what: string, list: Fields[]): Fields => Object.fromEntries(list.map((entry, i) => [`${what} ${i}`, entry.address]));
+const addressesAt = (what: string, offset: number, count: number): Layout =>
+  Array.from({ length: count }, (_, i): Layout[number] => [`${what} ${i}`, offset + 20 * i, 20]);
+
+// The layout of one input. An action has the shared fields and the own values of its code, a list
+// has its addresses behind the fixed fields, and the name of 0xff03 moves what stands behind it.
+function layoutFor(label: string, input: Fields): Layout {
+  if (label === "0x0508") return [...layoutOf[label], ...actionOf[input.actionCode].own];
+  if (label === "0x050d") return addressesAt("address", 2, input.addresses.length);
+  if (label === "0x050e") {
+    const additions = input.additions.length;
+    return [...layoutOf[label], ...addressesAt("addition", 116, additions), ...addressesAt("removal", 116 + 20 * additions, input.removals.length)];
+  }
+  if (label === "0xff03") return nameAndKeys(bytesOf(input.networkName));
+  return layoutOf[label];
+}
+
+// Bytes with the label of one input. Section 1: 2 + 162 per line, 76 + own values, 2 + 20 per
+// address, 116 + 20 per address and 5,343 + network name.
+function lengthFor(label: string, input: Fields): number {
+  if (label === "0x0303") return 2 + 162 * input.lines.length;
+  if (label === "0x0508") return actionOf[input.actionCode].total;
+  if (label === "0x050d") return 2 + 20 * input.addresses.length;
+  if (label === "0x050e") return 116 + 20 * (input.additions.length + input.removals.length);
+  if (label === "0xff03") return 5343 + bytesOf(input.networkName);
+  return lengthOf[label]!;
 }
 
 function expectedBytes(label: string, input: Fields): Uint8Array {
@@ -311,15 +480,19 @@ function expectedBytes(label: string, input: Fields): Uint8Array {
   if (label === "0x0303") {
     return Uint8Array.from(Buffer.concat([fromHex(label), ...input.lines.map((line: Fields) => expectedBytes("0x0302", line))]));
   }
-  const bytes = new Uint8Array(lengthOf[label]!);
+  const bytes = new Uint8Array(lengthFor(label, input));
   bytes.set(fromHex(label), 0);
   const values = valuesOf(label, input);
-  for (const [name, offset, width] of layoutOf[label]) {
+  let end = 2;
+  for (const [name, offset, width] of layoutFor(label, input)) {
     const value: string = values[name];
     const part = fromHex(value.startsWith("0x") ? value : "0x" + BigInt(value).toString(16).padStart(2 * width, "0"));
     assert.equal(part.length, width, `${label}: ${name} has the bytes of its field`);
+    assert.equal(offset, end, `${label}: ${name} follows the field before it`);
     bytes.set(part, offset);
+    end += width;
   }
+  assert.equal(end, bytes.length, `${label}: the fields fill the length`);
   return bytes;
 }
 
@@ -328,9 +501,6 @@ const expectedResult = (label: string, bytes: Uint8Array): Uint8Array =>
 
 // Section 9: ASCII SIETCH (6), the label of the message (2), Keccak-256 of the full message (32).
 const expectedSigned = (label: string, result: Uint8Array): string => "0x534945544348" + label.slice(2) + hex(result).slice(2);
-
-// Bytes with the label of one case.
-const lengthFor = (c: Case): number => lengthOf[c.label] ?? 2 + 162 * c.input.lines.length;
 
 // A path by key, typed from ADR-112: sibling n has its bit in byte 47 - floor(n / 8) of the map,
 // with the value 2^(n mod 8), and the siblings whose bits are set follow the map in rising order.
@@ -487,6 +657,13 @@ function changed(id: string, what: string, change: (c: Case) => void): Case {
 
 const otherLastDigit = (text: string): string => text.slice(0, -1) + (parseInt(text.slice(-1), 16) ^ 1).toString(16);
 const oneMore = (text: string): string => String(BigInt(text) + 1n);
+// Another number that the ADR allows: one more, the next day for a day of a list update, and 0
+// where the field already holds its highest.
+function otherNumber(label: string, name: string, text: string): string {
+  const highest = highestOf[label]?.[name];
+  if (highest === lastDay) return String(BigInt(text) + 86400n);
+  return highest !== undefined && BigInt(text) >= highest ? "0" : oneMore(text);
+}
 const bytes32 = (byte: string): string => "0x" + byte.repeat(32);
 const colour = (fields: Fields): void => {
   fields.colour = "1";
@@ -498,6 +675,16 @@ const firstGood = (label: string, tree: boolean): Case => {
   assert.ok(found, `inputs.json has a good ${tree ? "tree" : "case"} of ${label}`);
   return plain(found.id);
 };
+const firstAction = (code: string): Case => {
+  const found = good.find((c) => c.label === "0x0508" && c.input.actionCode === code);
+  assert.ok(found, `the inputs have a good action ${code}`);
+  return plain(found.id);
+};
+// One good case for each layout: the first of each label, and of an action the first of each code.
+const firstOfEachLayout = (labels = Object.keys(lengthOf)): Case[] =>
+  labels.flatMap((label) => (label === "0x0508" ? actionCodes.map(firstAction) : [firstGood(label, false)]));
+// The label of a case, and for an action its code too.
+const layoutName = (c: Case): string => (c.label === "0x0508" ? `${c.label} ${c.input.actionCode}` : c.label);
 
 // The run on the cases of both files, merged into a folder of their own that is the second argument.
 const ownFolder = mkdtempSync(join(tmpdir(), "vectors-b-"));
@@ -517,19 +704,50 @@ test("the test's own layouts fill each length of this round and cover every labe
       assert.equal(at, offset, `${label}: ${name}`);
       offset += width;
     }
-    // 0x0303 alone has no single length: its lines follow the label.
-    assert.equal(offset, label === "0x0303" ? 2 : lengthOf[label], label);
+    // Five labels have no single length: what follows their fixed bytes is not in this table.
+    assert.equal(offset, lengthOf[label] ?? fixedBytes[label], label);
   }
-  assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303"]);
+  assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303", "0x0508", "0x050d", "0x050e", "0xff03"]);
+  assert.deepEqual(Object.keys(fixedBytes), ["0x0303", "0x0508", "0x050d", "0x050e", "0xff03"]);
   assert.deepEqual([...new Set(given.cases.map((c) => c.label))].sort(), Object.keys(lengthOf).sort());
   for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
 });
 
-test("the widths in the program's layouts add up to the length of each label, and in 0x0303 to that of one line", () => {
+test("the test's own rows are those of the 27 action codes, and each fills its total from offset 76", () => {
+  // Point 4 of ADR-113: 0x0001 to 0x0017 and 0x0019 to 0x001c. 0x0018 stays retired.
+  const numbers = Array.from({ length: 0x1c }, (_, i) => i + 1).filter((number) => number !== 0x18);
+  assert.equal(numbers.length, 27);
+  assert.deepEqual(actionCodes, numbers.map((number) => "0x" + number.toString(16).padStart(4, "0")));
+  for (const [code, { total, own }] of Object.entries(actionOf)) {
+    let offset = fixedBytes["0x0508"];
+    for (const [name, at, width] of own) {
+      assert.equal(at, offset, `${code}: ${name}`);
+      offset += width;
+    }
+    assert.equal(offset, total, code);
+  }
+  // Section 9 names the twelve codes that work at once. The other fifteen wait.
+  const atOnce = ["0x0001", "0x0002", "0x0003", "0x0004", "0x0006", "0x0008", "0x0009", "0x000e", "0x0010", "0x0011", "0x0013", "0x001a"];
+  assert.equal(codesThatWait.length, 15);
+  assert.deepEqual([...atOnce, ...codesThatWait].sort(), actionCodes);
+});
+
+test("the widths in the program's layouts add up to the length of each label, or to its fixed bytes and one line, address or byte of name", () => {
   assert.deepEqual(Object.keys(layouts), Object.keys(lengthOf));
+  // One line in 0x0303, one address in 0x050d, one addition and one removal in 0x050e, and one
+  // byte of name in 0xff03. An action has its own values in the rows of the codes.
+  const withOne: Record<string, number> = { "0x0303": 2 + 162, "0x0508": 76, "0x050d": 2 + 20, "0x050e": 116 + 20 + 20, "0xff03": 5343 + 1 };
   for (const [label, layout] of Object.entries(layouts)) {
     const bytes = layout.reduce((sum, field) => sum + field.bytes, 2);
-    assert.equal(bytes, lengthOf[label] ?? 2 + 162, label);
+    assert.equal(bytes, lengthOf[label] ?? withOne[label], label);
+  }
+});
+
+test("the program has one row for each of the 27 action codes, with the names and the bytes of the test's own row", () => {
+  assert.deepEqual(Object.keys(actions), actionCodes);
+  for (const [code, row] of Object.entries(actions)) {
+    assert.deepEqual(row.map((field) => [field.name, field.bytes]), actionOf[code].own.map(([name, , width]) => [name, width]), code);
+    assert.equal(row.reduce((sum, field) => sum + field.bytes, 76), actionOf[code].total, code);
   }
 });
 
@@ -633,12 +851,15 @@ test("every good case has the bytes of its layout, the length of its label and t
       continue;
     }
     checkHashed(c);
-    assert.equal((c.bytes!.length - 2) / 2, lengthFor(c), `${c.id}: length`);
+    assert.equal((c.bytes!.length - 2) / 2, lengthFor(c.label, c.input), `${c.id}: length`);
     assert.equal((c.result!.length - 2) / 2, shakeOutput[c.label] ?? 32, `${c.id}: length of the result`);
     if (c.signed !== undefined) assert.equal((c.signed.length - 2) / 2, 40, `${c.id}: length of the signed bytes`);
   }
   for (const label of Object.keys(lengthOf)) {
     assert.ok(cases.some((c) => c.label === label && !isEmptyNode(c)), `the inputs have a good case of ${label}`);
+  }
+  for (const code of actionCodes) {
+    assert.ok(cases.some((c) => c.label === "0x0508" && c.input.actionCode === code), `the inputs have a good action ${code}`);
   }
   for (const label of Object.keys(treeOf)) {
     assert.ok(cases.some((c) => c.label === label && isEmptyNode(c)), `the inputs have an empty node of ${label}`);
@@ -688,8 +909,7 @@ test("one changed byte or number in any field gives other bytes and another resu
   const cases: Case[] = [];
   const reasons: (string | undefined)[] = [];
   const refusals: string[] = [];
-  for (const label of Object.keys(lengthOf)) {
-    const base = firstGood(label, false);
+  for (const base of firstOfEachLayout()) {
     cases.push(base);
     reasons.push(undefined);
     // Every text of the input, also in each object of a list. A line in a list is a 0x0302.
@@ -699,22 +919,26 @@ test("one changed byte or number in any field gives other bytes and another resu
           for (const i of value.keys()) each(name === "lines" ? "0x0302" : of, value[i], (c) => at(c)[name][i], `${name} ${i}: `);
           continue;
         }
+        // Another action code is another layout and no changed value. The two pairs of codes
+        // with the same bytes have their own test below.
+        if (name === "actionCode") continue;
         // One more leaves a fee or a tip with three digits or more, so each also gets ten times as much.
-        const others = value.startsWith("0x") ? [otherLastDigit(value)] : [oneMore(value)];
+        const others = value.startsWith("0x") ? [otherLastDigit(value)] : [otherNumber(of, name, value)];
         if (reasonOf(of, name, others[0]) === "digits") others.push(value + "0");
         for (const other of others) {
           cases.push(changed(base.id, `${where}${name} changed to ${other.length} characters`, (c) => (at(c)[name] = other)));
           reasons.push(reasonOf(of, name, other));
-          if (reasons.at(-1) !== undefined) refusals.push(`${label} ${name}: ${reasons.at(-1)}`);
+          if (reasons.at(-1) !== undefined) refusals.push(`${layoutName(base)} ${name}: ${reasons.at(-1)}`);
         }
       }
     };
-    each(label, base.input, (c) => c.input, "");
+    each(base.label, base.input, (c) => c.input, "");
   }
   // By hand from the ADR. One more than version 1 is no note version. Another last digit of
-  // 0x0100 is no interface version, in each of the seven signed messages. One more than the fee
-  // or the tip of the first good tag and line, and of the one line of the first good 0x0303 and
-  // 0x0502, has more than two significant digits.
+  // 0x0100 is no interface version, in each of the twelve signed messages that are not an action
+  // and in an action of each of the 27 codes. One more than the fee or the tip of the first good
+  // tag and line, and of the one line of the first good 0x0303 and 0x0502, has more than two
+  // significant digits.
   assert.deepEqual(refusals.sort(), [
     "0x0101 version: version",
     "0x0301 payoutTip: digits",
@@ -731,12 +955,26 @@ test("one changed byte or number in any field gives other bytes and another resu
     "0x0505 interfaceVersion: version",
     "0x0506 interfaceVersion: version",
     "0x0507 interfaceVersion: version",
+    ...actionCodes.map((code) => `0x0508 ${code} interfaceVersion: version`),
     "0x0509 interfaceVersion: version",
+    "0x050b interfaceVersion: version",
+    "0x050c interfaceVersion: version",
+    "0x050e interfaceVersion: version",
     "0x0601 version: version",
+    "0xff01 interfaceVersion: version",
+    "0xff02 interfaceVersion: version",
   ]);
   // 2 keys in each of 20 seats, 8 fields in one line, and ten times the fee and the tip.
   assert.equal(cases.filter((c) => c.id.includes("seats ")).length, 40);
   assert.equal(cases.filter((c) => c.id.includes("lines 0: ")).length, 2 * (8 + 2));
+  // The one address of the first good first list, and the one addition and the one removal of
+  // the first good list update.
+  for (const list of ["addresses", "additions", "removals"]) assert.equal(cases.filter((c) => c.id.includes(`${list} 0: `)).length, 1, list);
+  // By hand from section 9: 6 shared fields beside the code in each of the 27 actions, and the
+  // own values of the 19 codes that have any, 35 in all.
+  const ownValues = [1, 1, 1, 2, 2, 3, 4, 2, 1, 1, 1, 5, 1, 2, 1, 2, 2, 2, 1];
+  assert.deepEqual([ownValues.length, ownValues.reduce((sum, own) => sum + own)], [19, 35]);
+  assert.equal(cases.filter((c) => c.label === "0x0508" && c.id.includes(", ")).length, 27 * 6 + 35);
   const worked = workedOut(t, cases);
   let base = worked[0];
   for (const [i, c] of worked.entries()) {
@@ -758,11 +996,11 @@ test("the largest number that a field may hold is packed whole, or refused where
   const cases: Case[] = [];
   const refusals: string[] = [];
   const reasons: (string | undefined)[] = [];
-  for (const [label, layout] of Object.entries(layoutOf)) {
-    const base = firstGood(label, false);
-    for (const [name, , width] of layout) {
+  for (const base of firstOfEachLayout()) {
+    const { label } = base;
+    for (const [name, , width] of layoutFor(label, base.input)) {
       if (base.input[name]?.startsWith("0x") !== false || numbersWithReason.includes(name)) continue;
-      const largest = String(highestOf[name] ?? 2n ** BigInt(8 * width) - 1n);
+      const largest = String(highestOf[label]?.[name] ?? 2n ** BigInt(8 * width) - 1n);
       cases.push(changed(base.id, `largest ${name}`, (c) => (c.input[name] = largest)));
       reasons.push(reasonOf(label, name, largest));
       if (reasons.at(-1) !== undefined) refusals.push(`${label} ${name}: ${reasons.at(-1)}`);
@@ -771,8 +1009,15 @@ test("the largest number that a field may hold is packed whole, or refused where
   // By hand from the tables of the ADR: the number fields of each label that the inputs give,
   // without the amounts, deposit numbers and positions. 21 up to 0x0902 before round 2a, then
   // 1 in a tag, 1 in a line, 14 in a root, 7 in a Quick batch, 3 + 4 + 4 + 2 + 3 in the
-  // messages 0x0504 to 0x0509, 9 in a deposit record and 8 in a request or claim record.
-  assert.equal(cases.length, 21 + 1 + 1 + 14 + 7 + 3 + 4 + 4 + 2 + 3 + 9 + 8);
+  // messages 0x0504 to 0x0509, 9 in a deposit record and 7 in a request or claim record, whose
+  // gas deposit is an amount.
+  const before2b = 21 + 1 + 1 + 14 + 7 + 3 + 4 + 4 + 2 + 3 + 9 + 7;
+  // Round 2b. An action has 4 among its shared fields, in each of the 27 codes, and 13 among
+  // the own values: 1 in 0x0001, 0x0003, 0x000a, 0x000b, 0x000e, 0x0012, 0x0016, 0x0019 and
+  // 0x001a, 2 in 0x0009 and 0x000c. Then 3 in a key record, 3 in a pay address, 4 in a list
+  // update, 4 in the test message of a key and 1 in that of a file.
+  assert.equal(cases.filter((c) => c.label === "0x0508").length, 27 * 4 + 13);
+  assert.equal(cases.length, before2b + 27 * 4 + 13 + 3 + 3 + 4 + 4 + 1);
   assert.deepEqual(refusals, [
     "0x0101 version: version",
     "0x0401 kind: unknown-code",
@@ -781,6 +1026,8 @@ test("the largest number that a field may hold is packed whole, or refused where
     "0x0501 kind: unknown-code",
     "0x0601 version: version",
     "0x0602 kind: unknown-code",
+    "0xff01 keyType: unknown-code",
+    "0xff02 kind: unknown-code",
   ]);
   for (const [i, c] of workedOut(t, cases).entries()) {
     if (reasons[i] === undefined) checkHashed(c);
@@ -788,7 +1035,7 @@ test("the largest number that a field may hold is packed whole, or refused where
   }
 });
 
-test("each kind, queue, answer and version that the ADR names is worked out", (t) => {
+test("each kind, queue, answer, version and key type that the ADR and SIE-311 name is worked out", (t) => {
   const cases: Case[] = [];
   const fields: [string, string[]][] = [
     ["spend-label-leaf-slow", ["kind"]],
@@ -797,6 +1044,8 @@ test("each kind, queue, answer and version that the ADR names is worked out", (t
     ["root-normal", ["kind"]],
     ["deposit-with-pack", ["version"]],
     ["record-request", ["kind"]],
+    ["key-test-main", ["keyType"]],
+    ["file-test-kind-1", ["kind"]],
   ];
   for (const [id, names] of fields) {
     const { label } = plain(id);
@@ -805,8 +1054,8 @@ test("each kind, queue, answer and version that the ADR names is worked out", (t
     }
   }
   // 3 spend kinds, 2 queues, 2 answers and 1 note version, then 4 kinds of a root, the note
-  // version of a deposit record and 2 kinds of a record.
-  assert.equal(cases.length, 8 + 4 + 1 + 2);
+  // version of a deposit record and 2 kinds of a record, then 2 key types and 5 kinds of key.
+  assert.equal(cases.length, 8 + 4 + 1 + 2 + 2 + 5);
   assert.deepEqual(fields.map(([id]) => plain(id).label).sort(), Object.keys(codesOf));
   for (const c of workedOut(t, cases)) checkHashed(c);
 });
@@ -893,8 +1142,25 @@ test("where nothing is hashed the result stands without bytes", (t) => {
 // ---- Lines, signed messages and records.
 
 const round2a = ["0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602"];
+const round2b = ["0x0508", "0x050b", "0x050c", "0x050d", "0x050e", "0xff01", "0xff02", "0xff03"];
 const two96 = 2n ** 96n;
 const emptySeat = { leanSphincsKey: "0x" + "00".repeat(40), slhDsaKey: bytes32("00") };
+// The amounts of the actions, each with the first good case of its code.
+const actionAmounts: [id: string, name: string][] = [
+  ["action-0013", "weiPerCredit"],
+  ["action-0014", "validatorWeiADay"],
+  ["action-0014", "watcherWeiADay"],
+  ["action-0014", "archiveWeiADay"],
+  ["action-0014", "lineEWeiADay"],
+  ["action-001c", "newCap"],
+];
+// An address of 20 bytes with this number, so that a higher number is a higher address.
+const address20 = (number: number): string => "0x" + number.toString(16).padStart(40, "0");
+const rising = (from: number, count: number): Fields[] => Array.from({ length: count }, (_, i) => ({ address: address20(from + i) }));
+const oneAbove = (address: string): string => "0x" + (BigInt(address) + 1n).toString(16).padStart(40, "0");
+
+// The sample of section 9: an update with 100 additions and 500 removals.
+made.push({ id: "list-update-100-and-500", label: "0x050e", input: { ...plain("list-update-1-and-1").input, additions: rising(1, 100), removals: rising(1000, 500) } });
 
 // A tag and a line with the largest share and neither fee nor tip, so that one of the two can
 // take a large value alone.
@@ -911,8 +1177,17 @@ test("the inputs have a good case of each of the fourteen labels of round 2a, an
   }
 });
 
-test("signed stands directly after result in every good case of the seven signed messages, and in no other case", () => {
-  assert.equal(signedLabels.length, 7);
+test("the inputs have a good case of each of the eight labels of round 2b, and the test has its layout", () => {
+  assert.equal(round2b.length, 8);
+  for (const label of round2b) {
+    assert.ok(Object.hasOwn(layoutOf, label) && Object.hasOwn(lengthOf, label), label);
+    firstGood(label, false);
+  }
+});
+
+test("signed stands directly after result in every good case of the thirteen signed messages, and in no other case", () => {
+  assert.equal(signedLabels.length, 13);
+  assert.deepEqual(round2b.filter((label) => !signedLabels.includes(label)), ["0x050d", "0xff03"]);
   for (const c of ownCases) {
     const keys = Object.keys(c);
     const signed = c.refused === undefined && signedLabels.includes(c.label);
@@ -974,8 +1249,37 @@ const accepting: Case[] = [
   ...[0, 19].map((seat) => changed("validator-set-full", `seat ${seat} empty`, (c) => (c.input.seats[seat] = emptySeat))),
   ...["amountReceived", "amountCredited"].map((name) => changed("deposit-with-pack", `${name} 2^96 - 1`, (c) => (c.input[name] = String(two96 - 1n)))),
   ...["1", String(2n ** 32n - 1n)].map((number) => changed("deposit-with-pack", `deposit number ${number}`, (c) => (c.input.depositNumber = number))),
-  ...["amount", "alreadyTaken"].map((name) => changed("record-request", `${name} 2^96 - 1`, (c) => (c.input[name] = String(two96 - 1n)))),
+  ...["amount", "alreadyTaken", "gasDeposit"].map((name) => changed("record-request", `${name} 2^96 - 1`, (c) => (c.input[name] = String(two96 - 1n)))),
   changed("record-request", "position 2^34 - 1", (c) => (c.input.position = String(2n ** 34n - 1n))),
+  // Round 2b. An amount of an action has 12 bytes too.
+  ...actionAmounts.map(([id, name]) => changed(id, `${name} 2^96 - 1`, (c) => (c.input[name] = String(two96 - 1n)))),
+  // Section 9: seats 0 to 19 in a key record and places 0 to 4 in action 0x0019. Its good case has place 4.
+  ...["0", "19"].map((seat) => changed("key-record-0001", `seat ${seat}`, (c) => (c.input.seat = seat))),
+  changed("action-0019", "place 0", (c) => (c.input.place = "0")),
+  // The first message of a key and the first update have number 1, and a day is one that 86,400 divides.
+  changed("pay-address-0001", "message number 1", (c) => (c.input.messageNumber = "1")),
+  changed("list-update-removal-only", "update number 1", (c) => (c.input.updateNumber = "1")),
+  // In action 0x001a the update number 0 stands for the first list.
+  changed("action-001a", "update number 0", (c) => (c.input.updateNumber = "0")),
+  ...["fileDate", "dayMade"].flatMap((name) => ["0", "86400"].map((day) => changed("list-update-1-and-1", `${name} ${day}`, (c) => (c.input[name] = day)))),
+  // A pay address and a token are never zero: the lowest that is not.
+  changed("pay-address-0001", "pay address 1", (c) => (c.input.payAddress = address20(1))),
+  changed("action-0016", "token 1", (c) => (c.input.token = address20(1))),
+  // 0x000e names a vote with one of the fifteen codes that wait. Its good case names a 0x000c.
+  ...codesThatWait.filter((code) => code !== "0x000c").map((code) => changed("action-000e", `cancels a ${code}`, (c) => (c.input.cancelledActionCode = code))),
+  // A network name is ASCII, up to 0x7f, and has 1 to 255 bytes.
+  ...["0x00", "0x7f", "0x7374"].map((name) => changed("name-and-keys-1", `name ${name}`, (c) => (c.input.networkName = name))),
+  changed("name-and-keys-255", "a name of 254 bytes", (c) => (c.input.networkName = c.input.networkName.slice(0, -2))),
+  // A list may be empty, and an address that is one above the address before it is rising.
+  changed("first-list-2", "no addresses", (c) => (c.input.addresses = [])),
+  changed("first-list-2", "the second address one above the first", (c) => (c.input.addresses[1].address = oneAbove(c.input.addresses[0].address))),
+  changed("list-update-1-and-1", "neither additions nor removals", (c) => Object.assign(c.input, { additions: [], removals: [] })),
+  changed("list-update-1-and-1", "no removals", (c) => (c.input.removals = [])),
+  // Each list rises by itself: the removals may be below the additions.
+  changed("list-update-2-and-3", "additions and removals exchanged", (c) => Object.assign(c.input, { additions: c.input.removals, removals: c.input.additions })),
+  ...["additions", "removals"].map((list) =>
+    changed("list-update-2-and-3", `the second of the ${list} one above the first`, (c) => (c.input[list][1].address = oneAbove(c.input[list][0].address))),
+  ),
 ];
 
 test("a value at the edge of its rule is worked out", (t) => {
@@ -1005,6 +1309,125 @@ test("lines and seats are packed in the order of the input: two in the other ord
     checkHashed(other);
     assert.ok(other.bytes !== base.bytes && other.result !== base.result, `${other.id}: bytes and result differ`);
     assert.ok(other.bytes!.length === base.bytes!.length, `${other.id}: as many bytes`);
+  }
+});
+
+// ---- Actions and the other signed messages of round 2b.
+
+test("two actions that differ only in the code differ in the two bytes at offset 58 and nowhere else, for both pairs of one length", (t) => {
+  // Section 9: 0x0008 and 0x000f have 108 bytes with a hash at offset 76. Point 4 of ADR-113:
+  // 0x0013 and 0x001c have 88 bytes with an amount at offset 76.
+  const pairs: [first: string, second: string, total: number][] = [
+    ["action-0008", "action-000f", 108],
+    ["action-0013", "action-001c", 88],
+  ];
+  const worked = workedOut(t, pairs.flatMap(([first, second]) => [plain(first), plain(second)]));
+  // The values of an input without its code. The name of the one own value differs too.
+  const values = (c: Worked): string[] => Object.keys(c.input).filter((name) => name !== "actionCode").map((name) => c.input[name]).sort();
+  for (const [i, [, , total]] of pairs.entries()) {
+    const [first, second] = [worked[2 * i], worked[2 * i + 1]];
+    assert.deepEqual(values(first), values(second), `${first.id} and ${second.id} hold the same values beside the code`);
+    assert.notEqual(first.input.actionCode, second.input.actionCode);
+    checkHashed(first);
+    checkHashed(second);
+    const [a, b] = [fromHex(first.bytes!), fromHex(second.bytes!)];
+    assert.deepEqual([a.length, b.length], [total, total]);
+    const differing = [...a.keys()].filter((at) => a[at] !== b[at]);
+    assert.ok(differing.length > 0 && differing.every((at) => at === 58 || at === 59), `${second.id}: only the bytes of the code differ`);
+    assert.ok(first.result !== second.result && first.signed !== second.signed, `${second.id}: result and signed bytes differ`);
+  }
+});
+
+test("the samples of section 9 have the bytes that the ADR counts", (t) => {
+  // From "Done means" and the tables of section 9, and from point 4 of ADR-113 for 0x001c. The
+  // test message of a file has one length for all five kinds of key.
+  const samples: [id: string, bytes: number][] = [
+    ["first-list-1", 22],
+    ["first-list-127", 2542],
+    ["list-update-1-and-1", 156],
+    ["list-update-removal-only", 136],
+    ["list-update-100-and-500", 12116],
+    ["action-0008", 108],
+    ["action-000f", 108],
+    ["action-0013", 88],
+    ["action-001c", 88],
+    ["action-001b-zero-both", 128],
+    ["key-record-0001", 5372],
+    ["pay-address-0001", 118],
+    ["key-test-main", 79],
+    ...["1", "2", "3", "4", "5"].map((kind): [string, number] => [`file-test-kind-${kind}`, 69]),
+    ["name-and-keys-1", 5343 + 1],
+    ["name-and-keys-255", 5343 + 255],
+  ];
+  const cases = samples.map(([id]) => plain(id));
+  const addresses = (id: string, list: string): number => plain(id).input[list].length;
+  assert.deepEqual([addresses("first-list-1", "addresses"), addresses("first-list-127", "addresses")], [1, 127]);
+  assert.deepEqual([addresses("list-update-removal-only", "additions"), addresses("list-update-removal-only", "removals")], [0, 1]);
+  assert.deepEqual(["name-and-keys-1", "name-and-keys-255"].map((id) => bytesOf(plain(id).input.networkName)), [1, 255]);
+  const zeroBoth = plain("action-001b-zero-both").input;
+  assert.deepEqual([zeroBoth.newOracleContract, zeroBoth.codeHash], [address20(0), bytes32("00")]);
+  for (const [i, c] of workedOut(t, cases).entries()) {
+    checkHashed(c);
+    assert.equal(bytesOf(c.bytes!), samples[i][1], c.id);
+  }
+});
+
+test("the program works out the two numbers of a list update, the node name of a key record and the length of a network name", (t) => {
+  // The three good updates of the inputs, and the sample with 100 additions and 500 removals.
+  const updates = ["list-update-1-and-1", "list-update-removal-only", "list-update-2-and-3", "list-update-100-and-500"].map(plain);
+  assert.deepEqual(updates.map((c) => [c.input.additions.length, c.input.removals.length]), [[1, 1], [0, 1], [2, 3], [100, 500]]);
+  const record = plain("key-record-0001");
+  const otherLink = changed(record.id, "another link key", (c) => (c.input.linkKey = otherLastDigit(c.input.linkKey)));
+  const otherVote = changed(record.id, "another voting key", (c) => (c.input.votingKeyMlDsa = otherLastDigit(c.input.votingKeyMlDsa)));
+  const names = [plain("name-and-keys-1"), plain("name-and-keys-255"), changed("name-and-keys-1", "a name of 2 bytes", (c) => (c.input.networkName = "0x7374"))];
+  const worked = workedOut(t, [...updates, record, otherLink, otherVote, ...names]);
+  for (const c of worked) checkHashed(c);
+  for (const c of worked.slice(0, 4)) {
+    const bytes = fromHex(c.bytes!);
+    assert.ok(bytes[112] * 256 + bytes[113] === c.input.additions.length, `${c.id}: the number of additions at offset 112`);
+    assert.ok(bytes[114] * 256 + bytes[115] === c.input.removals.length, `${c.id}: the number of removals at offset 114`);
+  }
+  // Section 9: the node name is Keccak-256 of label 0x0806 and the link key, so only the link key changes it.
+  const nodeName = (c: Worked): string => hex(fromHex(c.bytes!).subarray(92, 124));
+  const expected = (c: Worked): string => hex(keccak256(Uint8Array.from(Buffer.concat([fromHex("0x0806"), fromHex(c.input.linkKey)]))));
+  const [first, link, vote] = worked.slice(4, 7);
+  assert.equal(bytesOf(first.input.linkKey), 2594 - 2, "the link key and the label have the 2,594 bytes of 0x0806");
+  for (const c of [first, link, vote]) assert.ok(nodeName(c) === expected(c), `${c.id}: the node name at offset 92`);
+  assert.ok(nodeName(link) !== nodeName(first) && nodeName(vote) === nodeName(first), "only the link key changes the node name");
+  for (const c of worked.slice(7)) {
+    const bytes = fromHex(c.bytes!);
+    const name = fromHex(c.input.networkName);
+    assert.ok(bytes[2] === name.length, `${c.id}: the length of the name at offset 2`);
+    assert.ok(hex(bytes.subarray(3, 3 + name.length)) === c.input.networkName, `${c.id}: the name at offset 3`);
+  }
+  assert.deepEqual(worked.slice(7).map((c) => bytesOf(c.input.networkName)), [1, 255, 2]);
+});
+
+test("extraBytes with any byte makes the length of an action wrong, and without a byte the action is as without the field", (t) => {
+  // Section 9: the old forms of 0x0008 and 0x000f had 148 and 116 bytes, 40 and 8 more than today.
+  assert.deepEqual(["action-0008-old-148-bytes", "action-000f-old-116-bytes"].map((id) => bytesOf(plain(id).input.extraBytes)), [148 - 108, 116 - 108]);
+  const bases = ["action-0002", "action-0008", "action-000f"].map(plain);
+  const none = bases.map((base) => changed(base.id, "no extra byte", (c) => (c.input.extraBytes = "0x")));
+  const one = bases.map((base) => changed(base.id, "one extra byte", (c) => (c.input.extraBytes = "0x00")));
+  const worked = workedOut(t, [...bases, ...none, ...one]);
+  for (const [i, base] of worked.slice(0, 3).entries()) {
+    const [same, refused] = [worked[3 + i], worked[6 + i]];
+    checkHashed(base);
+    assert.deepEqual(Object.keys(same), Object.keys(base), same.id);
+    assert.ok(same.bytes === base.bytes && same.result === base.result && same.signed === base.signed, `${same.id}: as without the field`);
+    checkRefused(refused, "length");
+  }
+});
+
+test("a list update counts 65,535 additions and removals in its 2 bytes, and the program stops at one more", (t) => {
+  const full = changed("list-update-1-and-1", "65535 additions and removals", (c) => Object.assign(c.input, { additions: rising(1, 65535), removals: rising(1, 65535) }));
+  const [worked] = workedOut(t, [full]);
+  checkHashed(worked);
+  const bytes = fromHex(worked.bytes!);
+  assert.ok([112, 113, 114, 115].every((at) => bytes[at] === 0xff), "both numbers are 0xffff");
+  for (const list of ["additions", "removals"]) {
+    const more = changed("list-update-1-and-1", `65536 ${list}`, (c) => (c.input[list] = rising(1, 65536)));
+    stops(runOn(t, [plain("list-update-1-and-1"), more]), `case ${more.id}: the number of ${list} does not fit 2 bytes`);
   }
 });
 
@@ -1436,6 +1859,76 @@ refusing.push(
   ...[2n ** 34n, 2n ** 64n].map((position): [string, Case] => ["position", changed("record-request", `position ${position}`, (c) => (c.input.position = String(position)))]),
 );
 
+// Round 2b. Every hex field of every new label and of every action code, one byte shorter and
+// one byte longer. The code of an action is left out here, because another code is another
+// layout, and so is the network name, because a name of another length is a good message.
+const beforeHexFields2b = refusing.length;
+for (const base of firstOfEachLayout(round2b)) {
+  for (const [name, value] of Object.entries(base.input)) {
+    if (typeof value !== "string" || !value.startsWith("0x") || name === "actionCode" || name === "networkName") continue;
+    refusing.push(
+      ["length", changed(base.id, `short ${name}`, (c) => (c.input[name] = value.slice(0, -2)))],
+      ["length", changed(base.id, `long ${name}`, (c) => (c.input[name] = value + "00"))],
+    );
+  }
+}
+const hexFields2b = (refusing.length - beforeHexFields2b) / 2;
+// The first and the last address of each list.
+for (const [id, list] of [["first-list-127", "addresses"], ["list-update-2-and-3", "additions"], ["list-update-2-and-3", "removals"]]) {
+  for (const at of [0, -1]) {
+    refusing.push(
+      ["length", changed(id, `short address at ${at} of the ${list}`, (c) => (c.input[list].at(at).address = c.input[list].at(at).address.slice(0, -2)))],
+      ["length", changed(id, `long address at ${at} of the ${list}`, (c) => (c.input[list].at(at).address += "00"))],
+    );
+  }
+}
+const swap = (list: Fields[], first: number, second: number): void => {
+  [list[first], list[second]] = [list[second], list[first]];
+};
+refusing.push(
+  // The code of an action has 2 bytes. An action without own values keeps its fields under any code.
+  ...["0x", "0x00", "0x000200"].map((code): [string, Case] => ["length", changed("action-0002", `action code ${code}`, (c) => (c.input.actionCode = code))]),
+  // Section 9 and point 4 of ADR-113: 0x0000 is no code, 0x0018 is retired, 0x001c is the last.
+  ...["0x0000", "0x0018", "0x001d", "0x0200", "0xffff"].map((code): [string, Case] => ["unknown-code", changed("action-0002", `action code ${code}`, (c) => (c.input.actionCode = code))]),
+  // The length of an action follows from its code, and a code that is not known gives none.
+  ["unknown-code", changed("action-0002", "action code 0x0018 and 8 bytes more", (c) => Object.assign(c.input, { actionCode: "0x0018", extraBytes: "0x8081828384858687" }))],
+  // SIE-311 rule 3: main 1, backup 2. Section 9: kind of key, 1 to 5.
+  ...["0", "3", "255"].map((keyType): [string, Case] => ["unknown-code", changed("key-test-main", `key type ${keyType}`, (c) => (c.input.keyType = keyType))]),
+  ...["0", "6", "255"].map((kind): [string, Case] => ["unknown-code", changed("file-test-kind-1", `kind ${kind}`, (c) => (c.input.kind = kind))]),
+  // Section 0 point 4: an amount has 12 bytes.
+  ["amount", changed("record-request", "gasDeposit 2^96", (c) => (c.input.gasDeposit = String(two96)))],
+  ...actionAmounts.map(([id, name]): [string, Case] => ["amount", changed(id, `${name} 2^96`, (c) => (c.input[name] = String(two96)))]),
+  ["amount", changed("action-001c", "newCap 2^128", (c) => (c.input.newCap = String(2n ** 128n)))],
+  // Section 9: the network name has 1 to 255 bytes.
+  ["length", changed("name-and-keys-1", "no name", (c) => (c.input.networkName = "0x"))],
+  ["length", changed("name-and-keys-255", "a name of 256 bytes", (c) => (c.input.networkName += "76"))],
+  ["length", changed("name-and-keys-255", "a name of 257 bytes", (c) => (c.input.networkName += "7677"))],
+  // Section 9: the addresses of a list are rising, so none stands twice.
+  ["order", changed("first-list-2", "the second address one below the first", (c) => (c.input.addresses[1].address = address20(1)))],
+  ["order", changed("first-list-2", "one address twice", (c) => (c.input.addresses[1].address = c.input.addresses[0].address))],
+  ["order", changed("first-list-127", "the first two addresses in the other order", (c) => swap(c.input.addresses, 0, 1))],
+  ["order", changed("first-list-127", "the last two addresses in the other order", (c) => swap(c.input.addresses, 125, 126))],
+  ...["additions", "removals"].flatMap((list): [string, Case][] => [
+    ["order", changed("list-update-2-and-3", `one of the ${list} twice`, (c) => (c.input[list][1].address = c.input[list][0].address))],
+    ["order", changed("list-update-2-and-3", `the last two of the ${list} in the other order`, (c) => swap(c.input[list], c.input[list].length - 2, c.input[list].length - 1))],
+  ]),
+  // A value that the ADR rules out has the bytes of its field. With other bytes it is a wrong length.
+  ["length", changed("pay-address-0001", "19 zero bytes for the pay address", (c) => (c.input.payAddress = "0x" + "00".repeat(19)))],
+  ["length", changed("action-0016", "21 zero bytes for the token", (c) => (c.input.token = "0x" + "00".repeat(21)))],
+  ["length", changed("action-001b", "a zero oracle address and a short code hash", (c) => Object.assign(c.input, { newOracleContract: address20(0), codeHash: c.input.codeHash.slice(0, -2) }))],
+  ["length", changed("action-001b-zero-both", "a short code hash", (c) => (c.input.codeHash = c.input.codeHash.slice(0, -2)))],
+  ["length", changed("action-000e", "one byte for the cancelled code", (c) => (c.input.cancelledActionCode = "0x01"))],
+);
+
+test("the hex fields of round 2b that get one byte less and one byte more are those of the ADR", () => {
+  // By hand from section 9. An action has the interface version and the contract in each of
+  // the 27 codes, and 16 hex values of its own: 1 in 0x0008, 0x000a, 0x000e, 0x000f, 0x0014,
+  // 0x0015, 0x0016, 0x0017, 0x0019 and 0x001a, 2 in 0x000b, 0x000c and 0x001b. Then 6 in a key
+  // record, 4 in a pay address, 3 in a list update beside its lists, 2 and 3 in the two test
+  // messages and the 6 keys and addresses of 0xff03.
+  assert.equal(hexFields2b, 27 * 2 + 16 + 6 + 4 + 3 + 2 + 3 + 6);
+});
+
 test("a refusal is found in every field that has one", (t) => {
   const bases = [...new Set(refusing.map(([, c]) => c.id.split(", ")[0]))].map(plain);
   const worked = workedOut(t, [...bases, ...refusing.map(([, c]) => c)]);
@@ -1550,8 +2043,7 @@ const stopping: [message: string, c: Case][] = [
   ["value in changedSibling is not lower-case hex", changed("notes-3-leaves-path-0", "sibling value in capitals", (c) => withSibling(c, "0", bytes32("EE")))],
 ];
 
-for (const [label, layout] of Object.entries(layoutOf)) {
-  const base = firstGood(label, false);
+const doesNotFit = (base: Case, layout: Layout): void => {
   for (const [name, , width] of layout) {
     if (base.input[name]?.startsWith("0x") !== false || numbersWithReason.includes(name)) continue;
     stopping.push([
@@ -1559,7 +2051,10 @@ for (const [label, layout] of Object.entries(layoutOf)) {
       changed(base.id, `${name} one above the largest`, (c) => (c.input[name] = String(2n ** BigInt(8 * width)))),
     ]);
   }
-}
+};
+for (const [label, layout] of Object.entries(layoutOf)) doesNotFit(firstGood(label, false), layout);
+// The own values of each action code. The fields that all actions share are tried above, with the first good action.
+for (const code of actionCodes) doesNotFit(firstAction(code), actionOf[code].own);
 stopping.push([
   "requestNumber in leaves does not fit 8 bytes",
   changed("answers-path-last", "request number of a leaf one above the largest", (c) => (c.input.leaves[1].requestNumber = String(2n ** 64n))),
@@ -1575,12 +2070,104 @@ for (const label of round2a) {
   );
 }
 // A number that the ADR holds below what its field could take, one above and at the largest that fits.
-for (const [id, name] of [["quick-batch-1", "landingPart"], ["root-normal", "notesInTree"]]) {
-  const width = layoutOf[plain(id).label].find(([field]) => field === name)![2];
-  for (const value of [highestOf[name] + 1n, 2n ** BigInt(8 * width) - 1n]) {
-    stopping.push([`${name} in input is above ${highestOf[name]}`, changed(id, `${name} ${value}`, (c) => (c.input[name] = String(value)))]);
+for (const [id, name] of [["quick-batch-1", "landingPart"], ["root-normal", "notesInTree"], ["key-record-0001", "seat"], ["action-0019", "place"]]) {
+  const { label, input } = plain(id);
+  const width = layoutFor(label, input).find(([field]) => field === name)![2];
+  const highest = highestOf[label][name];
+  for (const value of [highest + 1n, 2n ** BigInt(8 * width) - 1n]) {
+    stopping.push([`${name} in input is above ${highest}`, changed(id, `${name} ${value}`, (c) => (c.input[name] = String(value)))]);
   }
 }
+
+// Round 2b. An unknown field in each new label, and a missing one in each new label and each
+// action code: the last of its input, which is never the code.
+for (const label of round2b) {
+  stopping.push(["unknown field colour in input", changed(firstGood(label, false).id, "unknown field", (c) => colour(c.input))]);
+}
+for (const base of firstOfEachLayout(round2b)) {
+  const last = Object.keys(base.input).at(-1)!;
+  stopping.push([`field ${last} is missing in input`, changed(base.id, `without ${last}`, (c) => delete c.input[last])]);
+}
+// A field of another action code, in each code: the root hash of 0x0008, and in 0x0008 itself
+// the set hash of 0x000f, which has the same bytes at the same offset.
+for (const code of actionCodes) {
+  const other = code === "0x0008" ? "newSetHash" : "rootHash";
+  stopping.push([`unknown field ${other} in input`, changed(firstAction(code).id, `the ${other} of another code`, (c) => (c.input[other] = bytes32("21")))]);
+}
+const ruledOut = (name: string): string => `${name} in input is a value that the ADR rules out`;
+// Section 9 names the twelve codes that work at once: 0x000e can name none of them.
+const codesAtOnce = actionCodes.filter((code) => !codesThatWait.includes(code));
+stopping.push(
+  ["unknown field updateNumber in input", changed("action-0015", "the update number of 0x001a beside its address", (c) => (c.input.updateNumber = "6"))],
+  // A code without a row has the fields that all actions share and no other.
+  ["unknown field lengthInSeconds in input", changed("action-0001", "the retired code 0x0018", (c) => (c.input.actionCode = "0x0018"))],
+  ["unknown field rootHash in input", changed("action-0008", "one byte for the code", (c) => (c.input.actionCode = "0x08"))],
+  ["unknown field lengthInSeconds in input", changed("action-0001", "without its code", (c) => delete c.input.actionCode)],
+  ["field actionCode is missing in input", changed("action-0002", "without its code", (c) => delete c.input.actionCode)],
+  ["actionCode in input is not lower-case hex", changed("action-0002", "code in capitals", (c) => (c.input.actionCode = "0x000A"))],
+  ["actionCode in input is not lower-case hex", changed("action-0002", "code in decimal", (c) => (c.input.actionCode = "2"))],
+  ["actionCode in input is not lower-case hex", changed("action-0002", "code as a JSON number", (c) => (c.input.actionCode = 2))],
+  ["actionCode in input is not lower-case hex", changed("action-0002", "the name of a method for its code", (c) => (c.input.actionCode = "toString"))],
+  ["cancelledActionCode in input is not lower-case hex", changed("action-000e", "cancelled code in decimal", (c) => (c.input.cancelledActionCode = "12"))],
+  // extraBytes is a field of an action and of no other label, also inside a list.
+  ...["0x0101", "0x0303", "0x0509", ...round2b.filter((label) => label !== "0x0508")].map((label): [string, Case] => [
+    "unknown field extraBytes in input",
+    changed(firstGood(label, false).id, "extra bytes", (c) => (c.input.extraBytes = "0x00")),
+  ]),
+  ["unknown field extraBytes in additions", changed("list-update-1-and-1", "extra bytes in an addition", (c) => (c.input.additions[0].extraBytes = "0x00"))],
+  ["extraBytes in input is not lower-case hex", changed("action-0002", "extra bytes in capitals", (c) => (c.input.extraBytes = "0xAA"))],
+  ["extraBytes in input is not lower-case hex", changed("action-0008-old-148-bytes", "extra bytes as a list", (c) => (c.input.extraBytes = []))],
+  // A field that a worked-out value is made of, and a list.
+  ["field linkKey is missing in input", changed("key-record-0001", "without its link key", (c) => delete c.input.linkKey)],
+  ["field networkName is missing in input", changed("name-and-keys-1", "without its name", (c) => delete c.input.networkName)],
+  ["field additions is missing in input", changed("list-update-1-and-1", "without its additions", (c) => delete c.input.additions)],
+  ["field removals is missing in input", changed("list-update-1-and-1", "without its removals", (c) => delete c.input.removals)],
+  // The label of the node name is no label of this round.
+  ["label 0x0806 is not worked out in this round", changed("key-record-0001", "its link key under the label of the node name", (c) => Object.assign(c, { label: "0x0806", input: { linkKey: c.input.linkKey } }))],
+  // What the program works out is no field of an input.
+  ["unknown field nodeName in input", changed("key-record-0001", "the node name given", (c) => (c.input.nodeName = bytes32("01")))],
+  ["unknown field numberOfAdditions in input", changed("list-update-1-and-1", "the number of additions given", (c) => (c.input.numberOfAdditions = "1"))],
+  ["unknown field numberOfRemovals in input", changed("list-update-1-and-1", "the number of removals given", (c) => (c.input.numberOfRemovals = "1"))],
+  ["unknown field nameLength in input", changed("name-and-keys-1", "the length of the name given", (c) => (c.input.nameLength = "1"))],
+  ["unknown field signed in input", changed("action-0002", "the signed bytes given", (c) => (c.input.signed = "0x" + "00".repeat(40)))],
+  // Lists of addresses: what stops inside one of them stops the case.
+  ...["addresses", "additions", "removals"].flatMap((list): [string, Case][] => {
+    const id = list === "addresses" ? "first-list-2" : "list-update-2-and-3";
+    return [
+      [`unknown field colour in ${list}`, changed(id, `unknown field in the last of the ${list}`, (c) => colour(c.input[list].at(-1)))],
+      [`field address is missing in ${list}`, changed(id, `the last of the ${list} without its address`, (c) => delete c.input[list].at(-1).address)],
+      [`address in ${list} is not lower-case hex`, changed(id, `the last of the ${list} in capitals`, (c) => (c.input[list].at(-1).address = "0x" + "EE".repeat(20)))],
+      [`${list} is not a list`, changed(id, `${list} is an object`, (c) => (c.input[list] = {}))],
+      [`${list} is not an object`, changed(id, `the last of the ${list} is text`, (c) => (c.input[list][1] = c.input[list][1].address))],
+    ];
+  }),
+  ["unknown field colour in addresses", changed("first-list-swapped", "unknown field in an address of a case that would be refused", (c) => colour(c.input.addresses[1]))],
+  // Section 9, values that the ADR rules out and the README has no reason for. A pay address
+  // and a token are never zero, and the first message and the first update have number 1.
+  [ruledOut("payAddress"), changed("pay-address-0001", "pay address zero", (c) => (c.input.payAddress = address20(0)))],
+  [ruledOut("messageNumber"), changed("pay-address-0001", "message number 0", (c) => (c.input.messageNumber = "0"))],
+  [ruledOut("token"), changed("action-0016", "token zero", (c) => (c.input.token = address20(0)))],
+  [ruledOut("updateNumber"), changed("list-update-1-and-1", "update number 0", (c) => (c.input.updateNumber = "0"))],
+  // A day is the start of that day: 86,400 divides it.
+  ...["fileDate", "dayMade"].flatMap((name) =>
+    [1n, 86399n].map((seconds): [string, Case] => [
+      ruledOut(name),
+      changed("list-update-1-and-1", `${name} ${seconds} seconds into its day`, (c) => (c.input[name] = String(BigInt(c.input[name]) + seconds))),
+    ]),
+  ),
+  // 0x000e names a vote that waits: no code that works at once, and no code that is none.
+  ...[...codesAtOnce, "0x0000", "0x0018", "0x001d", "0xffff"].map((code): [string, Case] => [
+    ruledOut("cancelledActionCode"),
+    changed("action-000e", `cancels a ${code}`, (c) => (c.input.cancelledActionCode = code)),
+  ]),
+  // 0x001b takes the oracle away with zero for both values. Only one zero is refused.
+  ["only one of newOracleContract and codeHash in input is zero", changed("action-001b", "a zero oracle address alone", (c) => (c.input.newOracleContract = address20(0)))],
+  ["only one of newOracleContract and codeHash in input is zero", changed("action-001b", "a zero code hash alone", (c) => (c.input.codeHash = bytes32("00")))],
+  // The network name is ASCII.
+  ...["0x80", "0xff", "0x73c3a9"].map((name): [string, Case] => ["networkName in input is not ASCII", changed("name-and-keys-1", `name ${name}`, (c) => (c.input.networkName = name))]),
+  ["networkName in input is not ASCII", changed("name-and-keys-256", "a last byte 0x80 in a case that would be refused", (c) => (c.input.networkName = c.input.networkName.slice(0, -2) + "80"))],
+  ["networkName in input is not lower-case hex", changed("name-and-keys-1", "the name as text", (c) => (c.input.networkName = "sietch"))],
+);
 // Lines and seats: what stops inside one of them stops the case.
 for (const id of ["lines-2", "quick-batch-2"]) {
   stopping.push(

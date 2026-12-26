@@ -13,10 +13,11 @@ import {SanctionsQuestion} from "./lib/SanctionsQuestion.sol";
 /// @title  SietchVault
 /// @notice Holds one asset of one generation (SIE-258). One contract for token vaults and
 ///         the ETH vault: the token address decides.
-/// @dev    What is fixed at deployment, the stored values, the views and `deposit`. Nothing
-///         here changes the deposit fee or the cap after deployment: the votes that do come
-///         with SIE-416. Deposit fees and pack payments are only counted here and stay in
-///         the vault: sending them to the fee pot comes with SIE-415.
+/// @dev    What is fixed at deployment, the stored values, the views, `deposit` and
+///         `collectDepositFee`. Nothing here changes the deposit fee or the cap after
+///         deployment: the votes that do come with SIE-416. Deposit fees and pack payments
+///         are counted apart from users' money and stay in the vault until a finished root
+///         covers their deposit. Then `collectDepositFee` sends them to the fee pot, once.
 ///         It has no owner, no proxy, no upgrade, no receive, no fallback and no call that
 ///         runs several calls in one. `deposit` is its only payable function.
 contract SietchVault is ReentrancyGuardTransient {
@@ -50,6 +51,13 @@ contract SietchVault is ReentrancyGuardTransient {
 
     /// The deposit fee is in steps of 0.01%: this many steps are the whole amount.
     uint256 internal constant FEE_STEPS = 10_000;
+
+    /// The bytes of a deposit record, and where its deposit number (8 bytes), its amount
+    /// received and its amount credited (12 bytes each) start (ADR-101 section 6).
+    uint256 internal constant RECORD_LENGTH = 203;
+    uint256 internal constant RECORD_NUMBER_AT = 4;
+    uint256 internal constant RECORD_RECEIVED_AT = 118;
+    uint256 internal constant RECORD_CREDITED_AT = 130;
 
     uint64 internal immutable ASSET;
     address internal immutable TOKEN;
@@ -88,8 +96,19 @@ contract SietchVault is ReentrancyGuardTransient {
     /// (SIE-258 rules 16 and 22).
     mapping(uint64 depositNumber => bytes32) internal _recordHashes;
 
-    /// What each deposit paid for its packs, in wei, by deposit number (SIE-258 rule 23).
-    mapping(uint64 depositNumber => uint96) internal _packPayments;
+    /// What a deposit paid for its packs, in wei, and whether the deposit is settled: its
+    /// fee and pack payment have left the vault, or were taken out of money apart to leave
+    /// it (SIE-258 rule 23). A stored amount of 0 does not say that: a deposit without
+    /// packs has it from the start.
+    struct PackPayment {
+        uint96 amount;
+        bool settled;
+    }
+
+    /// The pack payment of each deposit and its mark "settled", by deposit number. The
+    /// amount stands in the last 12 bytes of the place and the mark in the byte before
+    /// them.
+    mapping(uint64 depositNumber => PackPayment) internal _packPayments;
 
     /// @notice A deposit was taken (ADR-101 section 10, "Layout of `Deposited`").
     /// @param record The deposit record of ADR-101 section 6, 203 bytes.
@@ -121,6 +140,16 @@ contract SietchVault is ReentrancyGuardTransient {
     /// The list contract gave no valid answer about the direct caller or the sender of the
     /// transaction (SIE-258 rule 20).
     error NoValidAnswerAbout(address account);
+    /// The record does not have 203 bytes, or its hash is not the one that this vault stored
+    /// under the deposit number in it.
+    error UnknownDepositRecord();
+    /// No finished root covers the deposit yet.
+    error DepositNotCovered(uint64 depositNumber, uint64 highestDepositCovered);
+    /// The deposit is settled already: its fee and pack payment leave the vault only once.
+    error DepositSettled(uint64 depositNumber);
+    /// The deposit paid no fee and no pack.
+    error NothingToCollect();
+    error FeePotRefusedEther();
 
     /// @dev Reverts with an error of `PinnedCode` unless the verifier holds exactly the
     ///      code with the expected hash.
@@ -223,6 +252,64 @@ contract SietchVault is ReentrancyGuardTransient {
             )
         );
         _book(fields, packPayment);
+    }
+
+    /// @notice Sends the fee and the pack payment of one deposit to the fee pot, once a
+    ///         finished root covers the deposit (SIE-258 rules 14 and 23). Anyone may call
+    ///         it, and the caller gets nothing.
+    /// @dev    It refuses in the order of ADR-101 section 10. The fee is the amount received
+    ///         minus the amount credited, from the record, never worked out from the rate.
+    ///         The deposit is settled before anything is sent, and the root contract's
+    ///         lock is on while money is sent (SIE-259 rule 26). If the pot refuses the
+    ///         ETH, or the token the transfer, the whole call reverts and anyone can try
+    ///         again later. An amount of 0 is not sent.
+    /// @param record The deposit record of ADR-101 section 6, 203 bytes, as `Deposited`
+    ///        carried it.
+    function collectDepositFee(bytes calldata record) external nonReentrant {
+        if (record.length != RECORD_LENGTH) revert UnknownDepositRecord();
+        uint64 depositNumber = uint64(bytes8(record[RECORD_NUMBER_AT:RECORD_NUMBER_AT + 8]));
+        if (keccak256(record) != _recordHashes[depositNumber]) revert UnknownDepositRecord();
+
+        // Asked before the lock is set: the root contract refuses this call while it is on.
+        uint64 highestDepositCovered = ROOT_CONTRACT.recordFinishedRoots();
+        if (depositNumber > highestDepositCovered) {
+            revert DepositNotCovered(depositNumber, highestDepositCovered);
+        }
+
+        uint96 fee = uint96(bytes12(record[RECORD_RECEIVED_AT:RECORD_RECEIVED_AT + 12]))
+            - uint96(bytes12(record[RECORD_CREDITED_AT:RECORD_CREDITED_AT + 12]));
+        uint96 packPayment = _settle(depositNumber, fee);
+        // After settling, because a revert undoes it.
+        if (fee == 0 && packPayment == 0) revert NothingToCollect();
+
+        ROOT_CONTRACT.lockPayments();
+        uint256 etherForPot = packPayment;
+        if (TOKEN == address(0)) {
+            etherForPot += fee;
+        } else if (fee != 0) {
+            IERC20(TOKEN).safeTransfer(FEE_POT, fee);
+        }
+        if (etherForPot != 0) {
+            (bool accepted,) = FEE_POT.call{value: etherForPot}("");
+            if (!accepted) revert FeePotRefusedEther();
+        }
+        ROOT_CONTRACT.unlockPayments();
+    }
+
+    /// @notice Money apart from users' money (SIE-258 rule 17): what waits in the vault for
+    ///         the fee pot or for a refund. The two amounts are never added together.
+    /// @return inAsset In the vault's asset: the deposit fees. In the ETH vault the pack
+    ///         payments too.
+    /// @return inEth In ETH: the pack payments of a token vault. Always 0 in the ETH vault.
+    function moneyApart() external view returns (uint96 inAsset, uint96 inEth) {
+        return (_apartInAsset, _apartInEth);
+    }
+
+    /// @notice The hash that this vault stored under a deposit number: that of the deposit's
+    ///         record of 203 bytes. Zero if the vault took no deposit with this number. It
+    ///         stays after the deposit is settled.
+    function depositRecordHash(uint64 depositNumber) external view returns (bytes32) {
+        return _recordHashes[depositNumber];
     }
 
     /// @notice The asset number given at deployment.
@@ -334,6 +421,26 @@ contract SietchVault is ReentrancyGuardTransient {
         return uint96(received);
     }
 
+    /// Settles a deposit: marks it, clears its stored pack payment and takes `fee` and the
+    /// pack payment out of money apart, as `_book` put them in (SIE-258 rule 23). It sends
+    /// nothing: whoever calls it sends both sums, or reverts. The mark is checked here and
+    /// nowhere else, so the pot and a refund can never both be paid for one deposit.
+    /// @param fee The deposit's fee: amount received minus amount credited, from its record.
+    /// @return packPayment What the deposit paid for its packs, in wei.
+    function _settle(uint64 depositNumber, uint96 fee) internal returns (uint96 packPayment) {
+        PackPayment storage stored = _packPayments[depositNumber];
+        if (stored.settled) revert DepositSettled(depositNumber);
+        packPayment = stored.amount;
+        stored.settled = true;
+        stored.amount = 0;
+        if (TOKEN == address(0)) {
+            _apartInAsset -= fee + packPayment;
+        } else {
+            _apartInAsset -= fee;
+            _apartInEth -= packPayment;
+        }
+    }
+
     /// Counts a deposit, stores the hash of its record and its pack payment under its
     /// number, and emits the record. The fee taken is the amount received minus the amount
     /// credited (SIE-258 rule 23).
@@ -348,7 +455,7 @@ contract SietchVault is ReentrancyGuardTransient {
         }
         bytes memory record = DepositRecord.record(fields);
         _recordHashes[fields.depositNumber] = keccak256(record);
-        _packPayments[fields.depositNumber] = packPayment;
+        _packPayments[fields.depositNumber].amount = packPayment;
         emit Deposited(record, msg.sender);
     }
 }

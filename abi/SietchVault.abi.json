@@ -83,6 +83,19 @@
   {
     "inputs": [
       {
+        "internalType": "bytes",
+        "name": "record",
+        "type": "bytes"
+      }
+    ],
+    "name": "collectDepositFee",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "bytes32",
         "name": "keyRoot",
         "type": "bytes32"
@@ -129,6 +142,25 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "depositNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "depositRecordHash",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "feePot",
     "outputs": [
@@ -149,6 +181,24 @@
         "internalType": "address",
         "name": "",
         "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "moneyApart",
+    "outputs": [
+      {
+        "internalType": "uint96",
+        "name": "inAsset",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "inEth",
+        "type": "uint96"
       }
     ],
     "stateMutability": "view",
@@ -320,8 +370,40 @@
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "depositNumber",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "highestDepositCovered",
+        "type": "uint64"
+      }
+    ],
+    "name": "DepositNotCovered",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "depositNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "DepositSettled",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "DepositsClosed",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "FeePotRefusedEther",
     "type": "error"
   },
   {
@@ -344,6 +426,11 @@
       }
     ],
     "name": "NoValidAnswerAbout",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NothingToCollect",
     "type": "error"
   },
   {
@@ -408,6 +495,11 @@
       }
     ],
     "name": "TooLittleGasForQuestion",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "UnknownDepositRecord",
     "type": "error"
   },
   {

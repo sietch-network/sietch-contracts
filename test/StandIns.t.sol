@@ -6,6 +6,8 @@ import {Test} from "forge-std/Test.sol";
 import {IRootContract} from "../src/interfaces/IRootContract.sol";
 import {ISanctionsList} from "../src/interfaces/ISanctionsList.sol";
 import {MockUSDT} from "../src/mocks/MockUSDT.sol";
+import {BlockingToken} from "./utils/BlockingToken.sol";
+import {CallbackFeePot} from "./utils/CallbackFeePot.sol";
 import {CallbackToken} from "./utils/CallbackToken.sol";
 import {FeeOnTransferToken} from "./utils/FeeOnTransferToken.sol";
 import {FeePotStandIn} from "./utils/FeePotStandIn.sol";
@@ -15,13 +17,20 @@ import {SanctionsListStandIn} from "./utils/SanctionsListStandIn.sol";
 import {ShrinkingToken} from "./utils/ShrinkingToken.sol";
 import {SlowListStandIn} from "./utils/SlowListStandIn.sol";
 
-/// Called by the token that calls back. It counts the calls and can refuse.
+/// Called by the token and by the fee pot that call back. It counts the calls and can
+/// refuse.
 contract CallbackTarget {
     error NotNow();
 
     uint256 public calls;
 
     function ping(uint256 number) external returns (uint256) {
+        ++calls;
+        return number + 1;
+    }
+
+    /// Like `ping`, and it takes ether.
+    function pay(uint256 number) external payable returns (uint256) {
         ++calls;
         return number + 1;
     }
@@ -101,6 +110,47 @@ contract StandInsTest is Test {
         root.unlockPayments();
 
         root.setRefuses(false);
+        assertEq(root.takeDepositNumber(), 1);
+    }
+
+    // The interface says of both calls that they revert while the lock is on. A vault
+    // that sets the lock first would pass with a stand-in that answers anyway, and fail
+    // with the real root contract.
+
+    function test_the_root_contract_refuses_to_record_finished_roots_while_its_lock_is_on() public {
+        RootContractStandIn root = new RootContractStandIn();
+        root.setHighestDepositCovered(41);
+        vm.prank(alice);
+        root.lockPayments();
+
+        vm.expectRevert(RootContractStandIn.LockIsOn.selector);
+        root.recordFinishedRoots();
+        // Also for the one that holds the lock.
+        vm.expectRevert(RootContractStandIn.LockIsOn.selector);
+        vm.prank(alice);
+        root.recordFinishedRoots();
+
+        vm.prank(alice);
+        root.unlockPayments();
+        assertEq(root.recordFinishedRoots(), 41);
+    }
+
+    function test_the_root_contract_refuses_to_give_out_a_deposit_number_while_its_lock_is_on()
+        public
+    {
+        RootContractStandIn root = new RootContractStandIn();
+        vm.prank(alice);
+        root.lockPayments();
+
+        vm.expectRevert(RootContractStandIn.LockIsOn.selector);
+        root.takeDepositNumber();
+        vm.expectRevert(RootContractStandIn.LockIsOn.selector);
+        vm.prank(alice);
+        root.takeDepositNumber();
+
+        // No number was used up by the refused calls.
+        vm.prank(alice);
+        root.unlockPayments();
         assertEq(root.takeDepositNumber(), 1);
     }
 
@@ -196,6 +246,57 @@ contract StandInsTest is Test {
         assertEq(address(pot).balance, 4);
     }
 
+    function test_the_calling_fee_pot_calls_once_with_the_ether_set_while_it_receives_ether()
+        public
+    {
+        CallbackFeePot pot = new CallbackFeePot();
+        CallbackTarget target = new CallbackTarget();
+        vm.deal(address(pot), 10);
+        pot.setCallback(address(target), 4, abi.encodeCall(CallbackTarget.pay, (7)));
+        assertFalse(pot.calledBack());
+
+        (bool accepted,) = address(pot).call{value: 3}("");
+
+        assertTrue(accepted);
+        assertEq(target.calls(), 1);
+        assertTrue(pot.calledBack());
+        assertTrue(pot.callbackSucceeded());
+        assertEq(abi.decode(pot.callbackAnswer(), (uint256)), 8);
+        assertEq(address(pot).balance, 9);
+        assertEq(address(target).balance, 4);
+
+        (accepted,) = address(pot).call{value: 1}("");
+        assertTrue(accepted);
+        assertEq(target.calls(), 1);
+        assertEq(address(pot).balance, 10);
+    }
+
+    function test_the_calling_fee_pot_keeps_the_refusal_of_its_call_and_still_accepts_the_ether()
+        public
+    {
+        CallbackFeePot pot = new CallbackFeePot();
+        CallbackTarget target = new CallbackTarget();
+        pot.setCallback(address(target), 0, abi.encodeCall(CallbackTarget.refuse, ()));
+
+        (bool accepted,) = address(pot).call{value: 3}("");
+
+        assertTrue(accepted);
+        assertTrue(pot.calledBack());
+        assertFalse(pot.callbackSucceeded());
+        assertEq(pot.callbackAnswer(), abi.encodeWithSelector(CallbackTarget.NotNow.selector));
+        assertEq(address(pot).balance, 3);
+    }
+
+    function test_the_calling_fee_pot_accepts_ether_without_a_call_when_none_is_set() public {
+        CallbackFeePot pot = new CallbackFeePot();
+
+        (bool accepted,) = address(pot).call{value: 3}("");
+
+        assertTrue(accepted);
+        assertFalse(pot.calledBack());
+        assertEq(address(pot).balance, 3);
+    }
+
     function test_the_normal_token_moves_exactly_the_amount_sent() public {
         MockUSDT token = new MockUSDT();
         token.mint(alice, 100);
@@ -245,6 +346,44 @@ contract StandInsTest is Test {
         token.shrink(bob, 30);
         assertEq(token.balanceOf(bob), 70);
         assertEq(token.balanceOf(alice), 0);
+    }
+
+    function test_the_blocking_token_refuses_every_transfer_to_the_blocked_address_also_of_0()
+        public
+    {
+        BlockingToken token = new BlockingToken();
+        token.mint(alice, 100);
+        vm.prank(alice);
+        token.approve(address(this), 100);
+
+        vm.prank(alice);
+        token.transfer(bob, 10);
+        assertEq(token.balanceOf(bob), 10);
+
+        token.setBlocked(bob);
+
+        bytes memory refusal = abi.encodeWithSelector(BlockingToken.Blocked.selector, bob);
+        vm.expectRevert(refusal);
+        vm.prank(alice);
+        token.transfer(bob, 10);
+        vm.expectRevert(refusal);
+        vm.prank(alice);
+        token.transfer(bob, 0);
+        vm.expectRevert(refusal);
+        token.transferFrom(alice, bob, 10);
+        assertEq(token.balanceOf(bob), 10);
+        assertEq(token.balanceOf(alice), 90);
+
+        // Only transfers to it are refused: it still sends, and others still receive.
+        vm.prank(bob);
+        token.transfer(alice, 4);
+        assertEq(token.balanceOf(bob), 6);
+        assertEq(token.balanceOf(alice), 94);
+
+        token.setBlocked(address(0));
+        vm.prank(alice);
+        token.transfer(bob, 10);
+        assertEq(token.balanceOf(bob), 16);
     }
 
     function test_the_calling_token_calls_back_once_during_a_transfer() public {

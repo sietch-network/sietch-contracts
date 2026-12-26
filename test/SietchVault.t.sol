@@ -322,6 +322,7 @@ contract SietchVaultTest is Test {
     }
 
     // ETH comes in only through calls that book it (SIE-258 rule 24): `deposit` alone.
+    // `collectDepositFee` sent with ETH is in the tests of SIE-415.
 
     function test_a_token_vault_refuses_1_wei_with_empty_call_data() public {
         assertRefusesOneWei(address(new SietchVault(tokenVaultSetup())), "");
@@ -343,15 +344,17 @@ contract SietchVaultTest is Test {
         address[2] memory vaults = [
             address(new SietchVault(tokenVaultSetup())), address(new SietchVault(ethVaultSetup()))
         ];
-        bytes4[4] memory views = [
-            SietchVault.asset.selector,
-            SietchVault.listContract.selector,
-            SietchVault.feePot.selector,
-            SietchVault.terms.selector
+        bytes[6] memory views = [
+            abi.encodeCall(SietchVault.asset, ()),
+            abi.encodeCall(SietchVault.listContract, ()),
+            abi.encodeCall(SietchVault.feePot, ()),
+            abi.encodeCall(SietchVault.terms, ()),
+            abi.encodeCall(SietchVault.moneyApart, ()),
+            abi.encodeCall(SietchVault.depositRecordHash, (1))
         ];
         for (uint256 vault = 0; vault < vaults.length; ++vault) {
             for (uint256 number = 0; number < views.length; ++number) {
-                bytes memory call = abi.encodePacked(views[number]);
+                bytes memory call = views[number];
                 (bool answered,) = vaults[vault].call(call);
                 assertTrue(answered);
 
@@ -362,7 +365,7 @@ contract SietchVaultTest is Test {
 
     // A list of what is allowed, so that anything added to the ABI fails here: an owner,
     // an upgrade, a sweep, a call that runs several calls, a second way to take ETH.
-    function test_the_abi_is_four_views_deposit_one_event_the_constructor_and_a_closed_list_of_errors()
+    function test_the_abi_is_six_views_deposit_collectDepositFee_one_event_the_constructor_and_a_closed_list_of_errors()
         public
         view
     {
@@ -402,15 +405,17 @@ contract SietchVaultTest is Test {
         }
         // No two entries of one kind have the same name and types, so these counts and the
         // lists below allow exactly one ABI.
-        assertEq(functions, 5);
+        assertEq(functions, 8);
         assertEq(events, 1);
-        assertEq(errors, 19);
+        assertEq(errors, 24);
         assertEq(constructors, 1);
-        assertEq(entries, 26);
+        assertEq(entries, 34);
     }
 
     // Nothing may move one of these entries or add one without saying so. The fee and the
     // cap stand where SIE-407 put them, and SIE-412 added the five entries behind them.
+    // SIE-415 put the mark "settled" behind the 12 bytes of the pack payment, in the same
+    // place.
     function test_the_storage_layout_is_the_seven_entries_of_the_frame_and_the_deposits()
         public
         view
@@ -423,7 +428,22 @@ contract SietchVaultTest is Test {
         assertStored(artifact, 3, "_apartInAsset", "1", 0, "t_uint96");
         assertStored(artifact, 4, "_apartInEth", "1", 12, "t_uint96");
         assertStored(artifact, 5, "_recordHashes", "2", 0, "t_mapping(t_uint64,t_bytes32)");
-        assertStored(artifact, 6, "_packPayments", "3", 0, "t_mapping(t_uint64,t_uint96)");
+
+        // The name of a struct's type holds a number of the compiler that changes from
+        // build to build. So the name is only followed, and what it stands for is compared.
+        string memory entry = ".storageLayout.storage[6]";
+        assertEq(vm.parseJsonString(artifact, string.concat(entry, ".label")), "_packPayments");
+        assertEq(vm.parseJsonString(artifact, string.concat(entry, ".slot")), "3");
+        assertEq(vm.parseJsonUint(artifact, string.concat(entry, ".offset")), 0);
+        string memory map = typePath(artifact, string.concat(entry, ".type"));
+        assertEq(vm.parseJsonString(artifact, string.concat(map, ".encoding")), "mapping");
+        assertEq(vm.parseJsonString(artifact, string.concat(map, ".key")), "t_uint64");
+        string memory value = typePath(artifact, string.concat(map, ".value"));
+        assertEq(vm.parseJsonString(artifact, string.concat(value, ".encoding")), "inplace");
+        assertEq(vm.parseJsonString(artifact, string.concat(value, ".numberOfBytes")), "32");
+        assertMember(artifact, value, 0, "amount", "0", 0, "t_uint96");
+        assertMember(artifact, value, 1, "settled", "0", 12, "t_bool");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[2]")));
 
         assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[7]"));
     }
@@ -523,34 +543,43 @@ contract SietchVaultTest is Test {
         }
     }
 
-    /// Only `deposit` takes ETH.
+    /// Only `deposit` takes ETH. `collectDepositFee` changes the vault and takes none.
     function allowedMutability(string memory name) internal pure returns (string memory) {
-        return same(name, "deposit") ? "payable" : "view";
+        if (same(name, "deposit")) return "payable";
+        if (same(name, "collectDepositFee")) return "nonpayable";
+        return "view";
     }
 
-    /// The inputs of `deposit` in the order of ADR-101, section 10, "Vault". No view takes
-    /// an input.
+    /// The inputs of `deposit` in the order of ADR-101, section 10, "Vault", the deposit
+    /// record of `collectDepositFee` and the deposit number of the view "stored hash of a
+    /// deposit record". No other view takes an input.
     function allowedInputTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "deposit")) {
             return "bytes32;bytes32;bytes32;uint16;uint96;uint64;uint16;uint96;";
         }
+        if (same(name, "collectDepositFee")) return "bytes;";
+        if (same(name, "depositRecordHash")) return "uint64;";
         return "";
     }
 
-    /// The names and sizes of ADR-101, section 10, "Views". `deposit` returns nothing. Any
-    /// other name gives a text that no function has.
+    /// The names and sizes of ADR-101, section 10, "Views". `deposit` and
+    /// `collectDepositFee` return nothing. Any other name gives a text that no function
+    /// has.
     function allowedOutputTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "asset")) return "uint64;";
         if (same(name, "listContract")) return "address;";
         if (same(name, "feePot")) return "address;";
         if (same(name, "terms")) return "uint96;uint96;uint96;uint16;uint96;uint96;";
+        if (same(name, "moneyApart")) return "uint96;uint96;";
+        if (same(name, "depositRecordHash")) return "bytes32;";
         if (same(name, "deposit")) return "";
+        if (same(name, "collectDepositFee")) return "";
         return "not allowed";
     }
 
-    /// The errors of the pinned code, of the two OpenZeppelin parts and of `deposit`, the
-    /// last three for the sanctions list (SIE-414). Any other name gives a text that no
-    /// error has.
+    /// The errors of the pinned code, of the two OpenZeppelin parts and of `deposit`, three
+    /// of them for the sanctions list (SIE-414), and the last five of `collectDepositFee`
+    /// (SIE-415). Any other name gives a text that no error has.
     function allowedErrorTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "NoCode")) return "address;";
         if (same(name, "DelegatedAccount")) return "address;";
@@ -571,6 +600,11 @@ contract SietchVaultTest is Test {
         if (same(name, "AddressListed")) return "address;";
         if (same(name, "NoValidAnswerAbout")) return "address;";
         if (same(name, "TooLittleGasForQuestion")) return "uint256;uint256;";
+        if (same(name, "UnknownDepositRecord")) return "";
+        if (same(name, "DepositNotCovered")) return "uint64;uint64;";
+        if (same(name, "DepositSettled")) return "uint64;";
+        if (same(name, "NothingToCollect")) return "";
+        if (same(name, "FeePotRefusedEther")) return "";
         return "not allowed";
     }
 
@@ -583,6 +617,31 @@ contract SietchVaultTest is Test {
         string memory kind
     ) internal pure {
         string memory path = string.concat(".storageLayout.storage[", vm.toString(entry), "]");
+        assertEq(vm.parseJsonString(artifact, string.concat(path, ".label")), label);
+        assertEq(vm.parseJsonString(artifact, string.concat(path, ".slot")), slot, label);
+        assertEq(vm.parseJsonUint(artifact, string.concat(path, ".offset")), offset, label);
+        assertEq(vm.parseJsonString(artifact, string.concat(path, ".type")), kind, label);
+    }
+
+    /// Where the storage layout describes the type whose name stands at `path`.
+    function typePath(string memory artifact, string memory path)
+        internal
+        pure
+        returns (string memory)
+    {
+        return string.concat(".storageLayout.types['", vm.parseJsonString(artifact, path), "']");
+    }
+
+    function assertMember(
+        string memory artifact,
+        string memory structType,
+        uint256 member,
+        string memory label,
+        string memory slot,
+        uint256 offset,
+        string memory kind
+    ) internal pure {
+        string memory path = string.concat(structType, ".members[", vm.toString(member), "]");
         assertEq(vm.parseJsonString(artifact, string.concat(path, ".label")), label);
         assertEq(vm.parseJsonString(artifact, string.concat(path, ".slot")), slot, label);
         assertEq(vm.parseJsonUint(artifact, string.concat(path, ".offset")), offset, label);

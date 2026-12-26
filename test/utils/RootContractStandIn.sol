@@ -4,9 +4,11 @@ pragma solidity ^0.8.28;
 import {IRootContract} from "../../src/interfaces/IRootContract.sol";
 
 /// Stands in for the root contract. A test sets its answers and can make every call of
-/// the interface refuse. It does not check who calls.
+/// the interface refuse. While its lock is on, `takeDepositNumber` and
+/// `recordFinishedRoots` refuse, as the interface says. It does not check who calls.
 contract RootContractStandIn is IRootContract {
     error Refused();
+    error LockIsOn();
     error AlreadyLocked();
     error NotLocked();
     error NotTheLockHolder();
@@ -40,6 +42,7 @@ contract RootContractStandIn is IRootContract {
 
     function takeDepositNumber() external returns (uint64 depositNumber) {
         _refuseIfTold();
+        if (_lockHolder != address(0)) revert LockIsOn();
         depositNumber = _nextDepositNumber++;
     }
 
@@ -55,6 +58,7 @@ contract RootContractStandIn is IRootContract {
 
     function recordFinishedRoots() external view returns (uint64) {
         _refuseIfTold();
+        if (_lockHolder != address(0)) revert LockIsOn();
         return _highestDepositCovered;
     }
 

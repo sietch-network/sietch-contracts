@@ -6,7 +6,8 @@ import {SietchVault} from "../../src/SietchVault.sol";
 /// Shows what the vault keeps without a view of its own, and sets the stored deposit fee
 /// and the stored cap as a carried-out vote will. It checks none of the rules of such a
 /// vote. It also sets users' money, so that a test can start from a vault that is nearly
-/// full.
+/// full, and settles a deposit without sending anything, as the refund at the exit will
+/// (SIE-263).
 contract SietchVaultHarness is SietchVault {
     constructor(Setup memory setup) SietchVault(setup) {}
 
@@ -43,7 +44,15 @@ contract SietchVaultHarness is SietchVault {
     }
 
     function packPayment(uint64 depositNumber) external view returns (uint96) {
-        return _packPayments[depositNumber];
+        return _packPayments[depositNumber].amount;
+    }
+
+    function settled(uint64 depositNumber) external view returns (bool) {
+        return _packPayments[depositNumber].settled;
+    }
+
+    function settle(uint64 depositNumber, uint96 fee) external returns (uint96) {
+        return _settle(depositNumber, fee);
     }
 
     function setDepositFee(uint16 fee) external {

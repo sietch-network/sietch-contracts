@@ -1,12 +1,17 @@
 import { keccak256, shake256 } from "./hashes.ts";
 import { labels } from "./labels.ts";
-import { layouts, reader, Refused, Stop, toHex, toNumber } from "./layouts.ts";
+import { concat, labelBytes, layouts, reader, Refused, Stop, toHex, toNumber } from "./layouts.ts";
 import { isZero, treeReader, trees, zero } from "./trees.ts";
 
-export type Worked = { bytes?: string; result: string; keyIndex?: string; path?: string } | { refused: string };
+export type Worked = { bytes?: string; result: string; keyIndex?: string; signed?: string; path?: string } | { refused: string };
 
 // Bytes read from SHAKE256, typed from section 12 of the interface ADR.
 const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
+
+// The messages that are signed, typed from sections 3, 4 and 9 of the interface ADR. Both schemes
+// sign 40 bytes: ASCII SIETCH, the label of the message and the Keccak-256 of the full message.
+const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509"];
+const signedBytes = (label: string, hash: Uint8Array): Uint8Array => concat([Buffer.from("SIETCH", "ascii"), labelBytes(label), hash]);
 
 // Works out one case from its label and input alone. A refusal is a result. A case that cannot
 // be worked out throws a Stop.
@@ -28,7 +33,8 @@ export function workOut(label: unknown, input: unknown): Worked {
       const result = hash === "keccak256" ? keccak256(bytes) : shake256(bytes, shakeOutput[number]);
       const worked = { bytes: toHex(bytes), result: toHex(result) };
       // keyIndex is the number in the first two bytes of the output.
-      return number === "0x0903" ? { ...worked, keyIndex: String(toNumber(result.subarray(0, 2))) } : worked;
+      if (number === "0x0903") return { ...worked, keyIndex: String(toNumber(result.subarray(0, 2))) };
+      return signedLabels.includes(number) ? { ...worked, signed: toHex(signedBytes(number, result)) } : worked;
     };
   }
   try {

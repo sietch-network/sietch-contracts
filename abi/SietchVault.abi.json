@@ -262,6 +262,74 @@
     "type": "event"
   },
   {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "actionNumber",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint8",
+        "name": "result",
+        "type": "uint8"
+      }
+    ],
+    "name": "VoteEnded",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "bytes",
+        "name": "action",
+        "type": "bytes"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint8",
+        "name": "ownerSeats",
+        "type": "uint8"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint8",
+        "name": "watcherSeats",
+        "type": "uint8"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint32",
+        "name": "validatorSeats",
+        "type": "uint32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "takesEffectAt",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "lapsesAt",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "endsAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "VotePassed",
+    "type": "event"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
@@ -281,6 +349,65 @@
       }
     ],
     "name": "AmountReceivedTooLarge",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint96",
+        "name": "newCap",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "capInForce",
+        "type": "uint96"
+      }
+    ],
+    "name": "CapMoreThanDoubled",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint96",
+        "name": "newCap",
+        "type": "uint96"
+      },
+      {
+        "internalType": "uint96",
+        "name": "capInForce",
+        "type": "uint96"
+      }
+    ],
+    "name": "CapNotRaised",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "stopsAtLanding",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "stopsNow",
+        "type": "uint64"
+      }
+    ],
+    "name": "CapRaiseStopped",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "earliest",
+        "type": "uint64"
+      }
+    ],
+    "name": "CapRaiseTooEarly",
     "type": "error"
   },
   {
@@ -372,6 +499,22 @@
   {
     "inputs": [
       {
+        "internalType": "uint16",
+        "name": "fee",
+        "type": "uint16"
+      },
+      {
+        "internalType": "uint16",
+        "name": "highest",
+        "type": "uint16"
+      }
+    ],
+    "name": "DepositFeeTooHigh",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "uint64",
         "name": "depositNumber",
         "type": "uint64"
@@ -403,6 +546,11 @@
   },
   {
     "inputs": [],
+    "name": "DepositsNotOpen",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "FeePotRefusedEther",
     "type": "error"
   },
@@ -429,8 +577,30 @@
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "actionNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "NoWaitingVote",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "NothingToCollect",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "takesEffectAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "NoticeNotOver",
     "type": "error"
   },
   {
@@ -500,6 +670,33 @@
   {
     "inputs": [],
     "name": "UnknownDepositRecord",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lapsedAfter",
+        "type": "uint64"
+      }
+    ],
+    "name": "VoteLapsed",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "length",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "expected",
+        "type": "uint256"
+      }
+    ],
+    "name": "WrongActionLength",
     "type": "error"
   },
   {

@@ -7,7 +7,9 @@ import {SietchVault} from "../../src/SietchVault.sol";
 /// and the stored cap as a carried-out vote will. It checks none of the rules of such a
 /// vote. It also sets users' money, so that a test can start from a vault that is nearly
 /// full, and settles a deposit without sending anything, as the refund at the exit will
-/// (SIE-263).
+/// (SIE-263). `landDepositFeeVote`, `landCapRaise` and `carryOutVote` call the vault's own
+/// functions for an accepted vote, as `sendVote` and `carryOut` will once they have checked
+/// the vote (SIE-264). They add no check and leave none out.
 contract SietchVaultHarness is SietchVault {
     constructor(Setup memory setup) SietchVault(setup) {}
 
@@ -65,5 +67,31 @@ contract SietchVaultHarness is SietchVault {
 
     function setUsersMoney(uint96 amount) external {
         _usersMoney = amount;
+    }
+
+    function landDepositFeeVote(bytes calldata action, uint8 ownerSeats) external {
+        _landDepositFeeVote(action, ownerSeats);
+    }
+
+    function landCapRaise(bytes calldata action, uint8 ownerSeats) external {
+        _landCapRaise(action, ownerSeats);
+    }
+
+    function carryOutVote(uint64 actionNumber) external {
+        _carryOutVote(actionNumber);
+    }
+
+    function lastCapRaiseAt() external view returns (uint64) {
+        return _lastCapRaiseAt;
+    }
+
+    /// What is stored under an action number: all 0 where no vote waits.
+    function waitingVote(uint64 actionNumber)
+        external
+        view
+        returns (uint96 value, uint64 stops, uint16 code, uint64 takesEffectAt)
+    {
+        WaitingVote memory vote = _waitingVotes[actionNumber];
+        return (vote.value, vote.stops, vote.code, _takesEffectAt[actionNumber]);
     }
 }

@@ -6,6 +6,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
 import {IRootContract} from "./interfaces/IRootContract.sol";
+import {IVoteEvents} from "./interfaces/IVoteEvents.sol";
 import {DepositRecord} from "./lib/DepositRecord.sol";
 import {PinnedCode} from "./lib/PinnedCode.sol";
 import {SanctionsQuestion} from "./lib/SanctionsQuestion.sol";
@@ -14,13 +15,29 @@ import {SanctionsQuestion} from "./lib/SanctionsQuestion.sol";
 /// @notice Holds one asset of one generation (SIE-258). One contract for token vaults and
 ///         the ETH vault: the token address decides.
 /// @dev    What is fixed at deployment, the stored values, the views, `deposit` and
-///         `collectDepositFee`. Nothing here changes the deposit fee or the cap after
-///         deployment: the votes that do come with SIE-416. Deposit fees and pack payments
-///         are counted apart from users' money and stay in the vault until a finished root
-///         covers their deposit. Then `collectDepositFee` sends them to the fee pot, once.
+///         `collectDepositFee`. Deposit fees and pack payments are counted apart from
+///         users' money and stay in the vault until a finished root covers their deposit.
+///         Then `collectDepositFee` sends them to the fee pot, once.
 ///         It has no owner, no proxy, no upgrade, no receive, no fallback and no call that
 ///         runs several calls in one. `deposit` is its only payable function.
-contract SietchVault is ReentrancyGuardTransient {
+///
+///         It also holds what an accepted vote on the deposit fee or on the cap does when
+///         it lands and when it is carried out (SIE-542): the internal functions
+///         `_landDepositFeeVote`, `_landCapRaise` and `_carryOutVote`. No call reaches
+///         them yet: `sendVote` and `carryOut` come with SIE-264, and until then nothing
+///         changes the deposit fee or the cap after deployment.
+///
+///         Not checked in those three functions, and owned by their callers (SIE-264):
+///         - the head of the action: label, interface version, chain ID, contract,
+///           generation, action code and end date,
+///         - the signatures and the seats, and that they are enough for the action,
+///         - that an action number is used only once: a vote that lands is stored under
+///           its number without a look at what stands there, so a second one with the
+///           same number would replace the first,
+///         - the guard against a call from inside another call (`nonReentrant`),
+///         - the refusal while the root contract's lock is on.
+///         Cancelling a waiting vote (`0x000E`) is SIE-264 too: no function here does it.
+contract SietchVault is ReentrancyGuardTransient, IVoteEvents {
     using SafeERC20 for IERC20;
 
     /// What the constructor is given. All of it is fixed at deployment except `cap`, which
@@ -58,6 +75,35 @@ contract SietchVault is ReentrancyGuardTransient {
     uint256 internal constant RECORD_NUMBER_AT = 4;
     uint256 internal constant RECORD_RECEIVED_AT = 118;
     uint256 internal constant RECORD_CREDITED_AT = 130;
+
+    /// Where the action number (8 bytes) and the action's own value start in an action
+    /// `0x0508` (ADR-101 section 9).
+    uint256 internal constant ACTION_NUMBER_AT = 60;
+    uint256 internal constant ACTION_VALUE_AT = 76;
+
+    /// The two actions that a vault takes, with the bytes of the whole action: "set the
+    /// deposit fee" with a fee of 2 bytes (ADR-101 section 9), and "raise the cap of a
+    /// vault" with a cap of 12 bytes (ADR-113 point 4).
+    uint16 internal constant FEE_CODE = 0x0012;
+    uint256 internal constant FEE_ACTION_LENGTH = 78;
+    uint16 internal constant CAP_CODE = 0x001C;
+    uint256 internal constant CAP_ACTION_LENGTH = 88;
+
+    /// The deposit fee is never above 0.15% (SIE-258 rule 9).
+    uint16 internal constant HIGHEST_DEPOSIT_FEE = 15;
+
+    /// A raise of the fee or of the cap is carried out from the end of this notice on
+    /// (SIE-258 rules 2 and 9), until `TIME_TO_CARRY_OUT` later, both seconds included
+    /// (SIE-264 rule 11).
+    uint64 internal constant NOTICE = 30 days;
+    uint64 internal constant TIME_TO_CARRY_OUT = 3 days;
+
+    /// At least this long, 7,776,000 seconds, lies between the block in which one raise of
+    /// the cap is carried out and the block in which the next one is (ADR-113 point 5).
+    uint64 internal constant BETWEEN_CAP_RAISES = 90 days;
+
+    /// The result "carried out" in `VoteEnded`.
+    uint8 internal constant CARRIED_OUT = 1;
 
     uint64 internal immutable ASSET;
     address internal immutable TOKEN;
@@ -110,6 +156,33 @@ contract SietchVault is ReentrancyGuardTransient {
     /// them.
     mapping(uint64 depositNumber => PackPayment) internal _packPayments;
 
+    /// The time of the block in which the last raise of the cap was carried out. 0 until
+    /// the first one is, and 0 is never compared (ADR-113 point 5).
+    uint64 internal _lastCapRaiseAt;
+
+    /// A vote that has landed and waits for the end of its notice: a raise of the deposit
+    /// fee, or a raise of the cap.
+    struct WaitingVote {
+        // The new fee in steps of 0.01%, or the new cap in the asset's smallest unit.
+        uint96 value;
+        // For a raise of the cap: the root contract's number of stops when this raise
+        // landed. One saved number for each raise, never one for the vault (ADR-113
+        // point 5).
+        uint64 stops;
+        // `FEE_CODE` or `CAP_CODE`. 0 only where nothing waits.
+        uint16 code;
+    }
+
+    /// The waiting votes, by action number. An entry is deleted when its vote is carried
+    /// out. One that has lapsed or was stopped stays and can never be carried out.
+    mapping(uint64 actionNumber => WaitingVote) internal _waitingVotes;
+
+    /// The end of the notice of each waiting vote, by action number. It stands apart from
+    /// `WaitingVote` on purpose: Slither follows a stored entry as a whole, so with a time
+    /// in the entry it takes the cap for a value worked out from the block time and
+    /// reports the `%` of the minimum deposit as a weak random number (weak-prng, high).
+    mapping(uint64 actionNumber => uint64) internal _takesEffectAt;
+
     /// @notice A deposit was taken (ADR-101 section 10, "Layout of `Deposited`").
     /// @param record The deposit record of ADR-101 section 6, 203 bytes.
     /// @param caller The direct caller of `deposit`. It is not part of the record.
@@ -150,6 +223,32 @@ contract SietchVault is ReentrancyGuardTransient {
     /// The deposit paid no fee and no pack.
     error NothingToCollect();
     error FeePotRefusedEther();
+    /// The action does not have the bytes of its code: 78 for the deposit fee, 88 for the
+    /// cap.
+    error WrongActionLength(uint256 length, uint256 expected);
+    /// The vote names a deposit fee above the highest one (SIE-258 rule 9).
+    error DepositFeeTooHigh(uint16 fee, uint16 highest);
+    // The next five are the errors of a raise of the cap, as ADR-113 point 5 names them.
+
+    /// The new cap is not above the cap in force.
+    error CapNotRaised(uint96 newCap, uint96 capInForce);
+    /// The new cap is above twice the cap in force.
+    error CapMoreThanDoubled(uint96 newCap, uint96 capInForce);
+    /// Less than 7,776,000 seconds have passed since the last raise was carried out.
+    /// `earliest` is that time + 7,776,000.
+    error CapRaiseTooEarly(uint64 earliest);
+    /// The root contract does not call deposits open.
+    error DepositsNotOpen();
+    /// The number of stops is not the one saved with this raise when it landed.
+    error CapRaiseStopped(uint64 stopsAtLanding, uint64 stopsNow);
+    /// No vote waits under the action number: none that had to wait landed with it, or it
+    /// was carried out.
+    error NoWaitingVote(uint64 actionNumber);
+    /// The notice of the vote ends at `takesEffectAt`, which is later than this block.
+    error NoticeNotOver(uint64 takesEffectAt);
+    /// The vote was not carried out within 3 days after its notice ended: `lapsedAfter` was
+    /// the last second for it.
+    error VoteLapsed(uint64 lapsedAfter);
 
     /// @dev Reverts with an error of `PinnedCode` unless the verifier holds exactly the
     ///      code with the expected hash.
@@ -457,5 +556,111 @@ contract SietchVault is ReentrancyGuardTransient {
         _recordHashes[fields.depositNumber] = keccak256(record);
         _packPayments[fields.depositNumber].amount = packPayment;
         emit Deposited(record, msg.sender);
+    }
+
+    /// An accepted vote on the deposit fee lands (SIE-258 rule 9). A fee above the one in
+    /// force waits for its notice and is put in force by `_carryOutVote`. Any other fee is
+    /// in force at once, and `VoteEnded` follows `VotePassed` in the same call: readers keep
+    /// a vote with this code by its number until `VoteEnded` comes.
+    /// The root contract is not asked: closed deposits and stops concern only the cap.
+    /// @dev   The caller owns what the head of this contract lists as not checked here.
+    /// @param action The action `0x0508` with code `0x0012`, 78 bytes. The action number
+    ///        and the new fee are read from it, so the event and the stored fee cannot
+    ///        differ.
+    /// @param ownerSeats The owner seats that signed, for the event.
+    function _landDepositFeeVote(bytes calldata action, uint8 ownerSeats) internal {
+        if (action.length != FEE_ACTION_LENGTH) {
+            revert WrongActionLength(action.length, FEE_ACTION_LENGTH);
+        }
+        uint64 actionNumber = _actionNumber(action);
+        uint16 newFee = uint16(bytes2(action[ACTION_VALUE_AT:FEE_ACTION_LENGTH]));
+        if (newFee > HIGHEST_DEPOSIT_FEE) revert DepositFeeTooHigh(newFee, HIGHEST_DEPOSIT_FEE);
+
+        if (newFee > _depositFee) {
+            uint64 takesEffectAt = uint64(block.timestamp) + NOTICE;
+            _waitingVotes[actionNumber] = WaitingVote({value: newFee, stops: 0, code: FEE_CODE});
+            _takesEffectAt[actionNumber] = takesEffectAt;
+            emit VotePassed(
+                action, ownerSeats, 0, 0, takesEffectAt, takesEffectAt + TIME_TO_CARRY_OUT, 0
+            );
+        } else {
+            _depositFee = newFee;
+            emit VotePassed(action, ownerSeats, 0, 0, uint64(block.timestamp), 0, 0);
+            emit VoteEnded(actionNumber, CARRIED_OUT);
+        }
+    }
+
+    /// An accepted raise of the cap lands (SIE-258 rule 2, ADR-113 points 4 and 5). It
+    /// always waits for its notice. The root contract's number of stops is saved with this
+    /// raise. Whether another raise came too short a time ago is asked only when this one
+    /// is carried out.
+    /// @dev   The caller owns what the head of this contract lists as not checked here.
+    /// @param action The action `0x0508` with code `0x001C`, 88 bytes. The action number
+    ///        and the new cap are read from it, so the event and the stored cap cannot
+    ///        differ.
+    /// @param ownerSeats The owner seats that signed, for the event.
+    function _landCapRaise(bytes calldata action, uint8 ownerSeats) internal {
+        if (action.length != CAP_ACTION_LENGTH) {
+            revert WrongActionLength(action.length, CAP_ACTION_LENGTH);
+        }
+        uint64 actionNumber = _actionNumber(action);
+        uint96 newCap = uint96(bytes12(action[ACTION_VALUE_AT:CAP_ACTION_LENGTH]));
+        uint96 capInForce = _cap;
+        if (newCap <= capInForce) revert CapNotRaised(newCap, capInForce);
+        // Twice the cap is worked out in 32 bytes: in 12 it could wrap.
+        if (newCap > 2 * uint256(capInForce)) revert CapMoreThanDoubled(newCap, capInForce);
+        if (!ROOT_CONTRACT.depositsOpen()) revert DepositsNotOpen();
+
+        uint64 takesEffectAt = uint64(block.timestamp) + NOTICE;
+        _waitingVotes[actionNumber] =
+            WaitingVote({value: newCap, stops: ROOT_CONTRACT.numberOfStops(), code: CAP_CODE});
+        _takesEffectAt[actionNumber] = takesEffectAt;
+        emit VotePassed(
+            action, ownerSeats, 0, 0, takesEffectAt, takesEffectAt + TIME_TO_CARRY_OUT, 0
+        );
+    }
+
+    /// Carries out the vote that waits under `actionNumber`: from the second in which its
+    /// notice ends until `TIME_TO_CARRY_OUT` later, both included, and only once, because
+    /// its entry is deleted.
+    /// A raise of the cap also needs open deposits, the number of stops that was saved with
+    /// it, and `BETWEEN_CAP_RAISES` since the last raise was carried out (ADR-113 point 5).
+    /// Its new cap is not compared with the cap in force again. A raise of the fee needs
+    /// none of the three, and the root contract is not asked.
+    /// Whether a vote waits is told by its stored code, never by its number of stops: an
+    /// empty entry holds 0 stops, which is what the root contract counts at the start.
+    /// @dev   The caller owns what the head of this contract lists as not checked here.
+    function _carryOutVote(uint64 actionNumber) internal {
+        WaitingVote memory vote = _waitingVotes[actionNumber];
+        if (vote.code == 0) revert NoWaitingVote(actionNumber);
+        uint64 takesEffectAt = _takesEffectAt[actionNumber];
+        if (block.timestamp < takesEffectAt) revert NoticeNotOver(takesEffectAt);
+        uint64 lapsedAfter = takesEffectAt + TIME_TO_CARRY_OUT;
+        if (block.timestamp > lapsedAfter) revert VoteLapsed(lapsedAfter);
+
+        if (vote.code == CAP_CODE) {
+            if (!ROOT_CONTRACT.depositsOpen()) revert DepositsNotOpen();
+            uint64 stopsNow = ROOT_CONTRACT.numberOfStops();
+            if (stopsNow != vote.stops) revert CapRaiseStopped(vote.stops, stopsNow);
+            uint64 lastRaiseAt = _lastCapRaiseAt;
+            if (lastRaiseAt != 0) {
+                uint64 earliest = lastRaiseAt + BETWEEN_CAP_RAISES;
+                if (block.timestamp < earliest) revert CapRaiseTooEarly(earliest);
+            }
+            _cap = vote.value;
+            // It fits into 8 bytes for longer than Ethereum can run.
+            _lastCapRaiseAt = uint64(block.timestamp);
+        } else {
+            // A fee was stored, which is at most `HIGHEST_DEPOSIT_FEE`.
+            _depositFee = uint16(vote.value);
+        }
+        delete _waitingVotes[actionNumber];
+        delete _takesEffectAt[actionNumber];
+        emit VoteEnded(actionNumber, CARRIED_OUT);
+    }
+
+    /// The action number of an action `0x0508` that is at least 68 bytes long.
+    function _actionNumber(bytes calldata action) private pure returns (uint64) {
+        return uint64(bytes8(action[ACTION_NUMBER_AT:ACTION_NUMBER_AT + 8]));
     }
 }

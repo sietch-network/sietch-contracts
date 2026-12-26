@@ -19,6 +19,7 @@ contract RootContractStandIn is IRootContract {
     uint64 internal _nextDepositNumber = 1;
     uint64 internal _highestDepositCovered;
     address internal _lockHolder;
+    uint64 internal _numberOfStops;
 
     function setRefuses(bool refuses) external {
         _refuses = refuses;
@@ -38,6 +39,10 @@ contract RootContractStandIn is IRootContract {
 
     function setHighestDepositCovered(uint64 number) external {
         _highestDepositCovered = number;
+    }
+
+    function setNumberOfStops(uint64 number) external {
+        _numberOfStops = number;
     }
 
     function takeDepositNumber() external returns (uint64 depositNumber) {
@@ -60,6 +65,11 @@ contract RootContractStandIn is IRootContract {
         _refuseIfTold();
         if (_lockHolder != address(0)) revert LockIsOn();
         return _highestDepositCovered;
+    }
+
+    function numberOfStops() external view returns (uint64) {
+        _refuseIfTold();
+        return _numberOfStops;
     }
 
     function paymentLocked() external view returns (bool) {

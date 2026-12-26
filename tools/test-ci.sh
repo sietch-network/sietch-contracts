@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Test of the failure annotation, the cleanup, the hiding of the contract build's and
-# Slither's output, the build and Slither arguments in tools/ci.sh, and of the Makefile
-# passing Slither the same ones. It runs a copy of the script against fake tools, so no
-# real tool is started.
+# Slither's output, the build and Slither arguments in tools/ci.sh, of the Makefile
+# passing Slither the same ones, and of what tools/test-ci-real.sh runs for which names.
+# It runs copies of the scripts against fake tools, so no forge, cargo, slither, node or
+# npm is started.
 # The captured output is never printed: GitHub would read its ::error lines as real.
 set -euo pipefail
 
@@ -309,5 +310,254 @@ expect_slither_exit_line 0
 expect_no_annotation
 expect_temp_folder_removed
 expect_slither_call
+
+# tools/test-ci-real.sh runs below in a made-up repository, against tools that fail on
+# the deliberate error of each case, so that what it runs for which names shows.
+export REAL_PYTHON REAL_TAR
+REAL_PYTHON=$(command -v python3)
+REAL_TAR=$(command -v tar)
+
+mkdir "$work/selftest-bin"
+cat >"$work/selftest-bin/fake" <<'FAKE'
+#!/usr/bin/env bash
+name=${0##*/}
+case $name in
+    tar)
+        echo copy >>"$CALLS_LOG"
+        exec "$REAL_TAR" "$@"
+        ;;
+    python3)
+        # The self-test's own edit of the vector file.
+        [[ "$1" != -I ]] || exec "$REAL_PYTHON" "$@"
+        ;;
+esac
+echo "output of $name"
+case "$name $*" in
+    "forge fmt --check") [[ ! -e src/lib/CiBadFormat.sol ]] ;;
+    "forge test") [[ ! -e test/CiFailing.t.sol ]] ;;
+    "python3 -B tools/vectors/compare.py") cmp -s vectors/sietch-vectors.json "$ORIGINAL/vectors/sietch-vectors.json" ;;
+    "python3 tools/gas-snapshot.py")
+        probe=harmless
+        [[ -f src/lib/CiProbe.sol ]] || probe=missing
+        ! grep -qs selfdestruct src/lib/CiProbe.sol || probe=unsafe
+        verifier=unchanged
+        ! grep -q ciProbe src/SietchVerifier.sol || verifier=changed
+        echo "gas numbers: probe $probe, verifier $verifier" >>"$CALLS_LOG"
+        ;;
+    "cargo run "*)
+        cp abi/* "${!#}"/
+        ! grep -q ciProbe src/SietchVerifier.sol || : >"${!#}/changed"
+        ;;
+    "slither "*) ! grep -qs selfdestruct src/lib/CiProbe.sol || exit 255 ;;
+esac
+FAKE
+chmod +x "$work/selftest-bin/fake"
+for tool in forge python3 cargo slither node npm tar; do
+    cp "$work/selftest-bin/fake" "$work/selftest-bin/$tool"
+done
+
+selftest=$work/selftest
+mkdir -p "$selftest"/{abi,lib,script,src/lib,test,tmp,tools/vectors/b,vectors,vendor}
+cp "$repo/tools/ci.sh" "$repo/tools/test-ci-real.sh" "$selftest/tools/"
+: >"$selftest/tools/vectors/b/made-up.test.ts"
+: >"$selftest/foundry.toml"
+printf 'contract SietchVerifier {\n}\n' >"$selftest/src/SietchVerifier.sol"
+: >"$selftest/abi/SietchVerifier.abi.json"
+printf '{"result": "0x00"}\n' >"$selftest/vectors/sietch-vectors.json"
+
+# run_selftest [<argument>...]
+run_selftest() {
+    : >"$selftest/calls"
+    status=0
+    PATH="$work/selftest-bin:$PATH" TMPDIR="$selftest/tmp" CALLS_LOG="$selftest/calls" ORIGINAL="$selftest" \
+        bash "$selftest/tools/test-ci-real.sh" "$@" >"$selftest/stdout" 2>"$selftest/stderr" || status=$?
+}
+
+# expect_cases <the gas numbers written, a line each> <line printed>...
+expect_cases() {
+    local numbers=$1
+    shift
+    expect_status 0
+    [[ "$(cat "$selftest/stdout")" == "$(printf '%s\n' "$@")" ]] ||
+        fail "these lines and no other: $*"
+    ! grep -q "output of" "$selftest/stderr" || fail "no captured output on stderr"
+    [[ "$(grep '^gas numbers' "$selftest/calls" || true)" == "$numbers" ]] ||
+        fail "exactly these gas numbers written: ${numbers:-none}"
+}
+
+# expect_refused <name>
+expect_refused() {
+    [[ $status -ne 0 ]] || fail "a status other than 0"
+    [[ "$(cat "$selftest/stderr")" == "error: no case named '$1'" && ! -s "$selftest/stdout" ]] ||
+        fail "only the refusal of '$1'"
+    [[ ! -s "$selftest/calls" ]] || fail "nothing copied and no case run"
+}
+
+ok_control="ok: control: failed step: none"
+ok_vector_file="ok: vector-file: failed step: Vector file matches both programs"
+ok_formatting="ok: formatting: failed step: Solidity formatting"
+ok_failing_test="ok: failing-test: failed step: Contract tests"
+ok_slither="ok: slither: failed step: Slither"
+ok_abi="ok: abi: failed step: abi/ matches a fresh export"
+probe_numbers="gas numbers: probe harmless, verifier unchanged"
+abi_numbers="gas numbers: probe harmless, verifier changed"
+
+new_case "The list of the self-test's cases"
+run_selftest --list
+expect_status 0
+[[ "$(cat "$selftest/stdout")" == $'control\nvector-file\nformatting\nfailing-test\nslither\nabi' ]] ||
+    fail "the six case names"
+[[ ! -s "$selftest/calls" ]] || fail "nothing copied and no case run"
+
+new_case "The self-test without a name runs all cases"
+run_selftest
+expect_cases "$probe_numbers"$'\n'"$abi_numbers" \
+    "$ok_control" "$ok_vector_file" "$ok_formatting" "$ok_failing_test" "$ok_slither" "$ok_abi"
+
+new_case "The self-test runs named cases in its own order"
+run_selftest abi failing-test control
+expect_cases "$probe_numbers"$'\n'"$abi_numbers" "$ok_control" "$ok_failing_test" "$ok_abi"
+
+new_case "The self-test writes the gas numbers once for control and slither"
+run_selftest slither control
+expect_cases "$probe_numbers" "$ok_control" "$ok_slither"
+
+new_case "The self-test's control alone"
+run_selftest control
+expect_cases "$probe_numbers" "$ok_control"
+
+new_case "The self-test's Slither case alone"
+run_selftest slither
+expect_cases "$probe_numbers" "$ok_slither"
+
+new_case "The self-test's ABI case alone"
+run_selftest abi
+expect_cases "$abi_numbers" "$ok_abi"
+
+new_case "The self-test's cases that need no gas numbers"
+run_selftest vector-file formatting failing-test
+expect_cases "" "$ok_vector_file" "$ok_formatting" "$ok_failing_test"
+
+new_case "The self-test refuses an unknown name"
+run_selftest nope
+expect_refused nope
+
+new_case "The self-test refuses an empty name"
+run_selftest ""
+expect_refused ""
+
+new_case "The self-test refuses an unknown name after a known one"
+run_selftest control nope
+expect_refused nope
+
+new_case "The self-test refuses two names in one argument"
+run_selftest "control vector-file"
+expect_refused "control vector-file"
+
+new_case "The self-test lists only when asked for nothing else"
+run_selftest --list control
+expect_refused --list
+
+# Prints each way the jobs of a workflow fail to run tools/ci.sh and every case of the
+# self-test exactly once, and nothing when they do. It reads the text: GitHub's runner
+# has no YAML package.
+# workflow_problems <workflow> <case names, a line each>
+workflow_problems() {
+    local workflow=$1 cases=$2 command name named='' ci=0 count words outside
+    [[ -n "$cases" ]] || echo "the self-test lists no case"
+    [[ $(grep -cxF '      - run: ${{ matrix.command }}' "$workflow") -eq 1 ]] ||
+        echo "no step runs the command of the matrix"
+    outside=$(grep -E '^[^#]*tools/(ci|test-ci-real)\.sh' "$workflow" |
+        grep -vE '^ *(- )?(part|command): ' || true)
+    [[ -z "$outside" ]] || echo "a step outside the matrix runs tools/ci.sh or the self-test"
+    while IFS= read -r command; do
+        case $command in
+            '') ;;
+            'bash tools/ci.sh') ci=$((ci + 1)) ;;
+            'bash tools/test-ci-real.sh '[a-z]*)
+                read -r -a words <<<"${command#bash tools/test-ci-real.sh }"
+                named+=$(printf '%s\n' "${words[@]}")$'\n'
+                ;;
+            *) echo "a job runs '$command'" ;;
+        esac
+    done <<<"$(sed -n 's/^ *command: //p' "$workflow")"
+    [[ $ci -eq 1 ]] || echo "tools/ci.sh is in $ci jobs"
+    while IFS= read -r name; do
+        count=$(grep -cxF -- "$name" <<<"$named")
+        [[ -z "$name" || $count -eq 1 ]] || echo "case $name is in $count jobs"
+    done <<<"$cases"
+    while IFS= read -r name; do
+        [[ -z "$name" ]] || grep -qxF -- "$name" <<<"$cases" ||
+            echo "the self-test has no case $name"
+    done <<<"$named"
+}
+
+workflow=$repo/.github/workflows/check.yml
+cases=$(bash "$repo/tools/test-ci-real.sh" --list)
+
+# changed_workflow <sed script>: leaves the path of a changed copy in $changed.
+changed_workflow() {
+    changed=$work/changed.yml
+    sed "$1" "$workflow" >"$changed"
+    ! cmp -s "$workflow" "$changed" || fail "the edit '$1' to change the workflow"
+}
+
+# expect_problems <workflow> <case names> <problem>...
+expect_problems() {
+    local found
+    found=$(workflow_problems "$1" "$2")
+    shift 2
+    [[ "$found" == "$(printf '%s\n' "$@")" ]] || fail "'$*', got '$found'"
+}
+
+self_test='command: bash tools\/test-ci-real\.sh'
+
+new_case "The workflow runs tools/ci.sh and every case in one job each"
+found=$(workflow_problems "$workflow" "$cases")
+[[ -z "$found" ]] || fail "no problem, got '$found'"
+
+new_case "A case is in no job"
+changed_workflow "/$self_test/s/ failing-test//"
+expect_problems "$changed" "$cases" "case failing-test is in 0 jobs"
+
+new_case "A case is in two jobs"
+changed_workflow "s/$self_test slither\$/& abi/"
+expect_problems "$changed" "$cases" "case abi is in 2 jobs"
+
+new_case "The workflow names a case that the self-test does not have"
+changed_workflow "s/$self_test slither\$/& nope/"
+expect_problems "$changed" "$cases" "the self-test has no case nope"
+
+new_case "tools/ci.sh is in no job"
+changed_workflow '/command: bash tools\/ci\.sh$/d'
+expect_problems "$changed" "$cases" "tools/ci.sh is in 0 jobs"
+
+new_case "tools/ci.sh is in two jobs"
+changed_workflow '/command: bash tools\/ci\.sh$/p'
+expect_problems "$changed" "$cases" "tools/ci.sh is in 2 jobs"
+
+new_case "A job runs the self-test without a name"
+changed_workflow "s/$self_test slither\$/&\\
+            command: bash tools\\/test-ci-real.sh/"
+expect_problems "$changed" "$cases" "a job runs 'bash tools/test-ci-real.sh'"
+
+new_case "A step outside the matrix runs tools/ci.sh"
+changed_workflow 's/^      - run: bash tools\/test-ci\.sh$/&\
+      - run: bash tools\/ci.sh/'
+expect_problems "$changed" "$cases" "a step outside the matrix runs tools/ci.sh or the self-test"
+
+new_case "No step runs the command of the matrix"
+changed_workflow '/run: ${{ matrix\.command }}$/d'
+expect_problems "$changed" "$cases" "no step runs the command of the matrix"
+
+# The self-test jobs are removed too, so that no other rule can refuse.
+new_case "The self-test lists no case"
+changed_workflow "/$self_test/d"
+expect_problems "$changed" "" "the self-test lists no case"
+
+new_case "The workflow has no command"
+changed_workflow '/^ *command: /d'
+found=$(workflow_problems "$changed" "$cases")
+grep -qxF "tools/ci.sh is in 0 jobs" <<<"$found" || fail "tools/ci.sh reported as in no job"
 
 echo "tools/test-ci.sh: all cases passed"

@@ -35,6 +35,15 @@ interface IRootContract {
     ///         out of date.
     function recordFinishedRoots() external returns (uint64 highestDepositCovered);
 
+    /// @notice The number of stops (ADR-113 point 5). It starts at 0 and only rises.
+    /// @dev    Anyone may ask, and it does not revert. It rises by exactly 1 with each of
+    ///         these, and with nothing else: a rejection of a root (`0x0008`), a void by
+    ///         path (`voidRoot`), a vote to close deposits (`0x0004`), also while they are
+    ///         closed already, a shutdown vote (`0x0010`) and the backup switch (`0x0011`).
+    ///         A vault keeps the number with each raise of its cap that lands, and refuses
+    ///         to carry the raise out once the number has changed.
+    function numberOfStops() external view returns (uint64);
+
     /// @notice Whether the lock is on: a vault of the generation is sending money.
     /// @dev    Anyone may ask, and it does not revert. While the answer is true, every
     ///         call that changes anything in the root contract or in a vault of the

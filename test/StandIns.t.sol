@@ -52,17 +52,20 @@ contract StandInsTest is Test {
         assertFalse(root.depositsOpen());
         assertEq(root.creditPrice(), 0);
         assertEq(root.recordFinishedRoots(), 0);
+        assertEq(root.numberOfStops(), 0);
         assertEq(root.takeDepositNumber(), 1);
         assertEq(root.takeDepositNumber(), 2);
 
         standIn.setDepositsOpen(true);
         standIn.setCreditPrice(4_000_000_000_000);
         standIn.setHighestDepositCovered(41);
+        standIn.setNumberOfStops(18_446_744_073_709_551_615);
         standIn.setNextDepositNumber(4_294_967_295);
 
         assertTrue(root.depositsOpen());
         assertEq(root.creditPrice(), 4_000_000_000_000);
         assertEq(root.recordFinishedRoots(), 41);
+        assertEq(root.numberOfStops(), 18_446_744_073_709_551_615);
         assertEq(root.takeDepositNumber(), 4_294_967_295);
     }
 
@@ -102,6 +105,8 @@ contract StandInsTest is Test {
         root.creditPrice();
         vm.expectRevert(RootContractStandIn.Refused.selector);
         root.recordFinishedRoots();
+        vm.expectRevert(RootContractStandIn.Refused.selector);
+        root.numberOfStops();
         vm.expectRevert(RootContractStandIn.Refused.selector);
         root.paymentLocked();
         vm.expectRevert(RootContractStandIn.Refused.selector);

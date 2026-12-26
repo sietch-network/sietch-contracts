@@ -365,7 +365,9 @@ contract SietchVaultTest is Test {
 
     // A list of what is allowed, so that anything added to the ABI fails here: an owner,
     // an upgrade, a sweep, a call that runs several calls, a second way to take ETH.
-    function test_the_abi_is_six_views_deposit_collectDepositFee_one_event_the_constructor_and_a_closed_list_of_errors()
+    // The votes on the deposit fee and on the cap (SIE-542) add two events and ten errors,
+    // and no function: nothing outside the vault can reach them before SIE-264.
+    function test_the_abi_is_six_views_deposit_collectDepositFee_three_events_the_constructor_and_a_closed_list_of_errors()
         public
         view
     {
@@ -391,11 +393,14 @@ contract SietchVaultTest is Test {
                 assertEq(types(artifact, entries, ".outputs["), allowedOutputTypes(name), name);
                 ++functions;
             } else if (same(kind, "event")) {
-                assertEq(name, "Deposited");
-                assertEq(inputs, "bytes;address;");
-                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".inputs[0].indexed")));
-                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".inputs[1].indexed")));
-                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".anonymous")));
+                assertEq(inputs, allowedEventTypes(name), name);
+                for (uint256 place = 0;; ++place) {
+                    string memory value =
+                        string.concat(abiPath(entries, ".inputs["), vm.toString(place), "]");
+                    if (!vm.keyExistsJson(artifact, value)) break;
+                    assertFalse(vm.parseJsonBool(artifact, string.concat(value, ".indexed")), name);
+                }
+                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".anonymous")), name);
                 ++events;
             } else {
                 assertEq(kind, "error");
@@ -406,17 +411,19 @@ contract SietchVaultTest is Test {
         // No two entries of one kind have the same name and types, so these counts and the
         // lists below allow exactly one ABI.
         assertEq(functions, 8);
-        assertEq(events, 1);
-        assertEq(errors, 24);
+        assertEq(events, 3);
+        assertEq(errors, 34);
         assertEq(constructors, 1);
-        assertEq(entries, 34);
+        assertEq(entries, 46);
     }
 
     // Nothing may move one of these entries or add one without saying so. The fee and the
     // cap stand where SIE-407 put them, and SIE-412 added the five entries behind them.
     // SIE-415 put the mark "settled" behind the 12 bytes of the pack payment, in the same
-    // place.
-    function test_the_storage_layout_is_the_seven_entries_of_the_frame_and_the_deposits()
+    // place. SIE-542 added the last three behind them: the time of the last raise of the
+    // cap, the waiting votes, and the end of each one's notice. A waiting vote fills two
+    // places, one in each of the two mappings.
+    function test_the_storage_layout_is_the_seven_entries_of_the_frame_and_the_deposits_and_the_three_of_the_votes()
         public
         view
     {
@@ -445,7 +452,26 @@ contract SietchVaultTest is Test {
         assertMember(artifact, value, 1, "settled", "0", 12, "t_bool");
         assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[2]")));
 
-        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[7]"));
+        assertStored(artifact, 7, "_lastCapRaiseAt", "4", 0, "t_uint64");
+
+        entry = ".storageLayout.storage[8]";
+        assertEq(vm.parseJsonString(artifact, string.concat(entry, ".label")), "_waitingVotes");
+        assertEq(vm.parseJsonString(artifact, string.concat(entry, ".slot")), "5");
+        assertEq(vm.parseJsonUint(artifact, string.concat(entry, ".offset")), 0);
+        map = typePath(artifact, string.concat(entry, ".type"));
+        assertEq(vm.parseJsonString(artifact, string.concat(map, ".encoding")), "mapping");
+        assertEq(vm.parseJsonString(artifact, string.concat(map, ".key")), "t_uint64");
+        value = typePath(artifact, string.concat(map, ".value"));
+        assertEq(vm.parseJsonString(artifact, string.concat(value, ".encoding")), "inplace");
+        assertEq(vm.parseJsonString(artifact, string.concat(value, ".numberOfBytes")), "32");
+        assertMember(artifact, value, 0, "value", "0", 0, "t_uint96");
+        assertMember(artifact, value, 1, "stops", "0", 12, "t_uint64");
+        assertMember(artifact, value, 2, "code", "0", 20, "t_uint16");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[3]")));
+
+        assertStored(artifact, 9, "_takesEffectAt", "6", 0, "t_mapping(t_uint64,t_uint64)");
+
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[10]"));
     }
 
     // What a wallet reads by a storage path (SIE-258 rule 22). Each raw place is written
@@ -577,9 +603,20 @@ contract SietchVaultTest is Test {
         return "not allowed";
     }
 
+    /// `Deposited` as in ADR-101 section 10, and the two events of a vote with the types of
+    /// SIE-542, in the order in which ADR-101 lists what they carry. Any other name gives a
+    /// text that no event has.
+    function allowedEventTypes(string memory name) internal pure returns (string memory) {
+        if (same(name, "Deposited")) return "bytes;address;";
+        if (same(name, "VotePassed")) return "bytes;uint8;uint8;uint32;uint64;uint64;uint64;";
+        if (same(name, "VoteEnded")) return "uint64;uint8;";
+        return "not allowed";
+    }
+
     /// The errors of the pinned code, of the two OpenZeppelin parts and of `deposit`, three
-    /// of them for the sanctions list (SIE-414), and the last five of `collectDepositFee`
-    /// (SIE-415). Any other name gives a text that no error has.
+    /// of them for the sanctions list (SIE-414), five of `collectDepositFee` (SIE-415), and
+    /// the last ten of the votes on the deposit fee and on the cap (SIE-542): five of them
+    /// are those of ADR-113 point 5. Any other name gives a text that no error has.
     function allowedErrorTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "NoCode")) return "address;";
         if (same(name, "DelegatedAccount")) return "address;";
@@ -605,6 +642,16 @@ contract SietchVaultTest is Test {
         if (same(name, "DepositSettled")) return "uint64;";
         if (same(name, "NothingToCollect")) return "";
         if (same(name, "FeePotRefusedEther")) return "";
+        if (same(name, "WrongActionLength")) return "uint256;uint256;";
+        if (same(name, "DepositFeeTooHigh")) return "uint16;uint16;";
+        if (same(name, "CapNotRaised")) return "uint96;uint96;";
+        if (same(name, "CapMoreThanDoubled")) return "uint96;uint96;";
+        if (same(name, "CapRaiseTooEarly")) return "uint64;";
+        if (same(name, "DepositsNotOpen")) return "";
+        if (same(name, "CapRaiseStopped")) return "uint64;uint64;";
+        if (same(name, "NoWaitingVote")) return "uint64;";
+        if (same(name, "NoticeNotOver")) return "uint64;";
+        if (same(name, "VoteLapsed")) return "uint64;";
         return "not allowed";
     }
 

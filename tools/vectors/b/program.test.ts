@@ -330,9 +330,18 @@ test("the test's own layouts fill each length of this round and cover every labe
   for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
 });
 
-test("the program's table has 72 labels, each once, with the lengths and hash functions typed here", () => {
-  assert.equal(labels.length, 72);
-  assert.equal(new Set(labels.map((label) => label.number)).size, 72);
+test("the program's table has the three labels of the SIETCH reserves and not 0x0512", () => {
+  const found = (number: string) => labels.find((label) => label.number === number);
+  assert.deepEqual(found("0x050f"), { number: "0x050f", hash: "keccak256", length: 198 });
+  assert.deepEqual(found("0x0510"), { number: "0x0510", hash: "keccak256", length: null });
+  assert.deepEqual(found("0x0511"), { number: "0x0511", hash: "keccak256", length: 100 });
+  assert.equal(found("0x0512"), undefined);
+  assert.ok(!(JSON.parse(labelsText) as Fields[]).some((entry) => entry.number === "0x0512"));
+});
+
+test("the program's table has 75 labels, each once, with the lengths and hash functions typed here", () => {
+  assert.equal(labels.length, 75);
+  assert.equal(new Set(labels.map((label) => label.number)).size, 75);
   for (const label of labels) {
     assert.match(label.number, /^0x[0-9a-f]{4}$/);
     assert.equal(label.hash, /^0x09(0[1-9a-f]|1[0-3])$/.test(label.number) ? "shake256" : "keccak256", label.number);
@@ -1104,16 +1113,16 @@ for (const [what, change, message] of [
   ["number", (file: Fields[]) => (file[4].number = "0x0115"), "label 0x0115: not in the program's table"],
   ["hash function", (file: Fields[]) => (file[4].hash = "shake256"), "label 0x0105: the hash function differs from labels.json"],
   ["length", (file: Fields[]) => (file[4].length = "67"), "label 0x0105: the length differs from labels.json"],
-  ["number, of a label of a later round", (file: Fields[]) => (file[71].number = "0xff04"), "label 0xff04: not in the program's table"],
-  ["hash function, of a label of a later round", (file: Fields[]) => (file[40].hash = "shake256"), "label 0x0602: the hash function differs from labels.json"],
-  ["length, of a label of a later round", (file: Fields[]) => (file[40].length = "226"), "label 0x0602: the length differs from labels.json"],
+  ["number, of a label of a later round", (file: Fields[]) => (file[74].number = "0xff04"), "label 0xff04: not in the program's table"],
+  ["hash function, of a label of a later round", (file: Fields[]) => (file[43].hash = "shake256"), "label 0x0602: the hash function differs from labels.json"],
+  ["length, of a label of a later round", (file: Fields[]) => (file[43].length = "226"), "label 0x0602: the length differs from labels.json"],
   ["label removed", (file: Fields[]) => file.splice(4, 1), "label 0x0105: not in labels.json"],
   ["label added", (file: Fields[]) => file.push({ number: "0xff04", name: "One more", hash: "keccak256", length: "66" }), "label 0xff04: not in the program's table"],
   ["label added twice", (file: Fields[]) => file.push(file[4]), "label 0x0105: twice in labels.json"],
 ] as [string, (file: Fields[]) => void, string][]) {
   test(`the program stops before the first case and writes nothing: ${what} changed in labels.json`, (t) => {
     const file = JSON.parse(labelsText);
-    assert.deepEqual([file[4].number, file[40].number, file[71].number], ["0x0105", "0x0602", "0xff03"]);
+    assert.deepEqual([file[4].number, file[43].number, file[74].number], ["0x0105", "0x0602", "0xff03"]);
     change(file);
     const first = changed("note-0001", "unknown label", (c) => (c.label = "0xabcd"));
     stops(runOn(t, [first], JSON.stringify(file)), message);

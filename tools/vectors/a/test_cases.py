@@ -20,6 +20,7 @@ from pathlib import Path
 
 import main
 from keccak import keccak256
+from table import LABELS
 from test_a import FOLDER, copy_folder
 
 
@@ -927,6 +928,14 @@ class Stops(unittest.TestCase):
 
     def test_at_a_label_that_stands_twice(self):
         self.assert_labels_stop("0x0101", lambda labels: labels.append(labels[0]))
+
+
+class Table(unittest.TestCase):
+    def test_the_labels_of_the_sietch_reserves(self):
+        self.assertEqual(LABELS.get("0x050f"), ("keccak256", 198))
+        self.assertEqual(LABELS.get("0x0510"), ("keccak256", None))
+        self.assertEqual(LABELS.get("0x0511"), ("keccak256", 100))
+        self.assertNotIn("0x0512", LABELS)
 
 
 class CommandLine(unittest.TestCase):

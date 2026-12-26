@@ -14,10 +14,10 @@ from pathlib import Path
 
 VECTORS = Path(__file__).resolve().parents[2] / "vectors"
 INPUTS = "inputs.json"
-# Cases that wait until both programs know them. Neither file need be there. The tests of
-# both programs work out inputs-next.json, so cases that a program does not know yet wait
-# in the other file.
-WAITING_INPUTS = ("inputs-next.json", "inputs-round-2b.json")
+# Cases that wait until both programs know them. None of the files need be there. The
+# tests of both programs work out inputs-next.json, so cases that a program does not know
+# yet wait in the other files.
+WAITING_INPUTS = ("inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json")
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
 
@@ -56,44 +56,85 @@ VARYING_WITH_LENGTH_CASES = frozenset({"0x0303", "0x050d", "0x050e", "0xff03"})
 # Hex fields that may have any length, so one byte less or more in them is no wrong length.
 VARYING_HEX_FIELDS = frozenset({"networkName"})
 
+# The events, the question and the calls of ADR-101 section 10 that have cases and no
+# label number. A case names one of them in `label`. labels.json holds none of them,
+# because it equals the label table of the ADR.
+NAMES = (
+    "Deposited",
+    "RootRejected",
+    "RootVoided",
+    "RootDelayed",
+    "PayoutRefused",
+    "ExitEntry",
+    "isSanctioned",
+    "refundDeposit",
+    "payExit",
+    "collectDepositFee",
+)
+DEPOSITED = "Deposited"
+# One layout for all routes, and each route has a good case. The codes are typed from the
+# table of routes in ADR-101 section 10.
+PAYOUT_REFUSED = "PayoutRefused"
+ROUTES = ("1", "2", "3", "4", "5", "6")
+# One layout for each kind of exit entry, as for the action codes. The kinds are typed
+# from "What payExit takes" in ADR-101 section 10.
+PAY_EXIT = "payExit"
+ENTRY_KINDS = ("2", "3", "4", "5", "6")
+# An entry of this kind holds a claim record or a request record. They are told apart by
+# `kind` of the record 0x0602.
+KIND_WITH_TWO_RECORDS = "5"
+RECORD_KINDS = {"2": "claim", "1": "request"}
+
 REASONS = frozenset(
     """
     length leftover unknown-code version position deposit-number share-zero amount
-    fee-above-share digits order message-not-zero signature path line-count seats
+    fee-above-share digits order message-not-zero signature path line-count seats padding
     """.split()
 )
+# The fields that name the fault of a refused case of a name, each with its reason. Such
+# a case has exactly one of them.
+FAULT_FIELDS = {
+    "extraBytes": "length",
+    "missingBytes": "length",
+    "recordLength": "length",
+    "changedByte": "padding",
+}
+# extraBytes is older than the names and also stands in cases of the label 0x0508.
+ONLY_IN_A_NAME = FAULT_FIELDS.keys() - {"extraBytes"}
 
 # Every field of an input by its form, so a misspelled name cannot pass unchecked.
 HEX_FIELDS = frozenset(
     """
-    actionCode address backupBridgeKey backupKey blobChain bridgeKey cancelledActionCode
-    changeNoteHash child0 child1 child2 child3 codeHash contract dataHash
-    depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash extraBytes feePot
-    firstMarker firstNewKey interfaceVersion key keyRoot lastSietchBlockHash leaf
-    leanSphincsKey lineId linkKey listContract marker nameAndKeysHash networkName
-    newAddress newOracleContract newRootContract newSetHash nextSetHash node noteHash
-    noteLeaf noteTreeRoot number oldKey oneTimeKey owner paidSeatsMap parentRootHash
-    payAddress payerSecret publicKey randomNumber randomness receiver requestAnswersRoot
-    rootContract rootHash salt secondMarker secondNewKey seed sietchBlockHash
-    signingSetHash slhDsaKey spendLabelTreeRoot spendSecret spendSecretHash
-    stateHashBefore taggingBlockHash token value votingKeyMlDsa votingKeySlhDsa
-    withdrawalLinesRoot withdrawalTag
+    actionCode address backupBridgeKey backupKey blobChain bridgeKey caller
+    cancelledActionCode changeNoteHash child0 child1 child2 child3 codeHash contract
+    dataHash depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash
+    extraBytes feePot firstMarker firstNewKey interfaceVersion key keyPath keyRoot
+    lastSietchBlockHash leaf leanSphincsKey lineId linkKey listContract marker
+    nameAndKeysHash networkName newAddress newOracleContract newRootContract newSetHash
+    nextSetHash node noteHash noteLeaf noteTreeRoot number oldKey oldMarker1 oldMarker2
+    oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap parentRootHash
+    payAddress payHash payerSecret publicKey randomNumber randomness receiver
+    requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
+    sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
+    spendSecretHash stateHashBefore taggingBlockHash token value votingKeyMlDsa
+    votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
     """.split()
 )
 NUMBER_FIELDS = frozenset(
     """
-    actionNumber addressNumber alreadyTaken amount amountCredited amountReceived answer
-    archiveWeiADay asset batchNumber cancelledActionNumber chainId currentQuickNumber
-    currentRestartNumber dataLength date dayMade deadline depositNumber endDate
-    ethereumBlockNumber ethereumBlockTime feeCharged feeCredits fileDate firstSeat
-    gasDeposit generation highestDepositCovered highestFeeAccepted holdActionNumber
-    index keyIndex keyType kind landingPart lastNormalRequestAnswered
-    lastReopenedPlaceAnswered lastSietchBlockNumber lengthInSeconds level lineEWeiADay
-    lineIndex messageNumber newCap newFee newGeneration notesInTree numberOfLines
-    outputIndex payoutTip place position queue quickFee recordNumber reference
-    requestNumber restartNumber revealBlock revealTime rootHeight sealTime seat
-    secondSeat share sibling sietchBlockNumber taggingBlockNumber tokenAmount
-    updateNumber validatorWeiADay version watcherWeiADay weiPerCredit
+    actionNumber addressNumber age alreadyTaken amount amountCredited amountReceived
+    answer archiveWeiADay asset batchNumber cancelledActionNumber chainId
+    currentQuickNumber currentRestartNumber dataLength date dayMade deadline
+    depositNumber endDate entryKind ethereumBlockNumber ethereumBlockTime feeCharged
+    feeCredits fileDate filedAt firstSeat gasDeposit generation highestDepositCovered
+    highestFeeAccepted holdActionNumber index keyIndex keyType kind landingPart
+    lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
+    lengthInSeconds level lineEWeiADay lineIndex messageNumber missingBytes newCap
+    newFee newGeneration notesInTree numberOfLines outputIndex payoutTip place position
+    queue quickFee recordLength recordNumber reference requestNumber restartNumber
+    revealBlock revealTime rootHeight route sealTime seat secondSeat share sibling
+    sietchBlockNumber taggingBlockNumber tokenAmount updateNumber validatorWeiADay vault
+    version watcherWeiADay weiPerCredit withdrawalAge
     """.split()
 )
 # The fields that change a path by key, each with the one key that it holds.
@@ -121,6 +162,7 @@ GROUP_FIELDS = frozenset(
 )
 
 HEX = re.compile(r"0x(?:[0-9a-f]{2})*")
+ONE_BYTE = re.compile(r"0x[0-9a-f]{2}")
 DECIMAL = re.compile(r"0|[1-9][0-9]*")
 LABEL_NUMBER = re.compile(r"0x[0-9a-f]{4}")
 
@@ -208,17 +250,31 @@ def check_fields(fields: dict, forbidden: dict, file: str):
             if not matches(DECIMAL, value):
                 raise Refused(f"field {name} is not decimal text")
             check_sample_value(name, value, forbidden)
+        elif name == "changedByte":
+            check_changed_byte(value)
         elif name in GROUP_FIELDS:
             group = value if isinstance(value, list) else [value]
             if not all(isinstance(item, dict) for item in group):
                 raise Refused(f"field {name} is not an object or a list of objects")
             for item in group:
                 for below in item:
-                    if below in KEY_PATH_FIELDS:
+                    if below in KEY_PATH_FIELDS or below in ONLY_IN_A_NAME:
                         raise Refused(f"field {below} does not stand at the top of the input")
                 check_fields(item, forbidden, file)
         else:
             raise Refused(f"unknown field {name}")
+
+
+def check_changed_byte(held):
+    """The one place where an offset stands: it is the fault itself."""
+    if not isinstance(held, dict) or sorted(held) != ["offset", "value"]:
+        raise Refused("field changedByte must hold offset and value and nothing else")
+    if not matches(DECIMAL, held["offset"]):
+        raise Refused("field offset is not decimal text")
+    if not matches(ONE_BYTE, held["value"]):
+        raise Refused("field value of changedByte is not one byte as lower-case hex")
+    if held["value"] == "0x00":
+        raise Refused("field value of changedByte is 0x00, which a padding byte has already")
 
 
 def check_sample_value(name: str, value: str, forbidden: dict):
@@ -248,6 +304,37 @@ def check_key_path_fields(case: dict):
             )
 
 
+def check_fault_fields(case: dict):
+    fields, reason = case["input"], case.get("refused")
+    faults = [name for name in FAULT_FIELDS if name in fields]
+    if case["label"] not in NAMES:
+        for name in faults:
+            if name in ONLY_IN_A_NAME:
+                raise Refused(f"field {name} is only for a case of a name")
+        if reason == "padding":
+            raise Refused("the reason padding is only for a case of a name")
+        return
+    if "refused" not in case:
+        if faults:
+            raise Refused(f"field {faults[0]} is only for a refused case")
+        return
+    if len(faults) != 1:
+        raise Refused(
+            f"a refused case of a name has exactly one of {', '.join(FAULT_FIELDS)}"
+        )
+    [fault] = faults
+    if FAULT_FIELDS[fault] != reason:
+        raise Refused(
+            f"field {fault} goes with the reason {FAULT_FIELDS[fault]}, not {reason!r}"
+        )
+    if fault == "recordLength" and case["label"] != DEPOSITED:
+        raise Refused(f"field recordLength is only for {DEPOSITED}")
+    if fault == "missingBytes" and int(fields[fault]) < 1:
+        raise Refused("field missingBytes is not at least 1")
+    if fault == "extraBytes" and fields[fault] == "0x":
+        raise Refused("field extraBytes holds no byte")
+
+
 def check_case(case: dict, lengths: dict, file: str):
     for key in case:
         if key in EXPECTED_VALUES:
@@ -258,7 +345,7 @@ def check_case(case: dict, lengths: dict, file: str):
         if key not in case:
             raise Refused(f"the key {key} is missing")
     label = case["label"]
-    if not isinstance(label, str) or label not in lengths:
+    if not isinstance(label, str) or (label not in lengths and label not in NAMES):
         raise Refused(f"label {label!r} is not in labels.json")
     if "refused" in case:
         reason = case["refused"]
@@ -279,6 +366,12 @@ def check_case(case: dict, lengths: dict, file: str):
         raise Refused(
             f"a good case of label {ACTION} has an action code of the list, not {code!r}"
         )
+    kind = case["input"].get("entryKind")
+    if label == PAY_EXIT and "refused" not in case and kind not in ENTRY_KINDS:
+        raise Refused(
+            f"a good case of {PAY_EXIT} has an entry kind of the list, not {kind!r}"
+        )
+    check_fault_fields(case)
 
 
 def case_problems(files: dict[str, list], lengths: dict) -> list[str]:
@@ -322,7 +415,8 @@ def size_change(good: dict, other: dict) -> int | None:
 
 def layouts(cases: list, lengths: dict) -> list[tuple[str, str, list]]:
     """Every layout as its name, its label and its cases. A case of an action whose code
-    is not on the list belongs to none."""
+    is not on the list belongs to none, nor does a case of payExit whose entry kind is
+    not."""
     found = []
     for label in lengths:
         own = [case for case in cases if case["label"] == label]
@@ -332,12 +426,55 @@ def layouts(cases: list, lengths: dict) -> list[tuple[str, str, list]]:
         for code in ACTION_CODES:
             coded = [case for case in own if case["input"].get("actionCode") == code]
             found.append((f"label {label} with action code {code}", label, coded))
+    for name in NAMES:
+        own = [case for case in cases if case["label"] == name]
+        if name != PAY_EXIT:
+            found.append((name, name, own))
+            continue
+        for kind in ENTRY_KINDS:
+            of_kind = [case for case in own if case["input"].get("entryKind") == kind]
+            found.append((f"{name} with entry kind {kind}", name, of_kind))
+    return found
+
+
+def named_coverage_problems(name: str, label: str, own: list) -> list[str]:
+    """What the cases of a name, or of one kind of payExit, lack."""
+    good = [case["input"] for case in own if "refused" not in case]
+    if not good:
+        return [f"{name} has no good case"]
+    # A fault field stands in refused cases only, so no good case passes for one of these.
+    every = [case["input"] for case in own]
+    found = []
+    if not any(other == {**fields, "missingBytes": "1"} for fields in good for other in every):
+        found.append(f"{name} has no refused case with one byte missing")
+    if not any(
+        matches(ONE_BYTE, other.get("extraBytes"))
+        and other == {**fields, "extraBytes": other["extraBytes"]}
+        for fields in good
+        for other in every
+    ):
+        found.append(f"{name} has no refused case with one byte more")
+    if label == PAYOUT_REFUSED:
+        found += [
+            f"{name} has no good case of route {route}"
+            for route in ROUTES
+            if all(fields.get("route") != route for fields in good)
+        ]
+    if label == PAY_EXIT and good[0]["entryKind"] == KIND_WITH_TWO_RECORDS:
+        found += [
+            f"{name} has no good case with a {word} record"
+            for kind, word in RECORD_KINDS.items()
+            if all(fields.get("kind") != kind for fields in good)
+        ]
     return found
 
 
 def coverage_problems(cases: list, lengths: dict) -> list[str]:
     found = []
     for name, label, own in layouts(cases, lengths):
+        if label in NAMES:
+            found += named_coverage_problems(name, label, own)
+            continue
         if label in LATER_ROUNDS:
             if own:
                 found.append(f"{name} has a case, take it off the later-round list")

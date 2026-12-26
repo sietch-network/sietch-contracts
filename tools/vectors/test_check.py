@@ -1337,6 +1337,26 @@ class ReservesFile(RoundFile):
         return self.reserves
 
 
+class StrictEventsFile(RoundFile):
+    """inputs-strict-events.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-strict-events.json"
+
+    def setUp(self):
+        super().setUp()
+        # None: there is no such file.
+        self.strict = None
+
+    def new_cases(self, *cases) -> dict:
+        self.strict = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.strict
+
+    def write(self):
+        super().write()
+        if self.strict is not None:
+            (self.folder / self.NAME).write_text(json.dumps(self.strict))
+
+
 class KeyPathFields(Made):
     """The fields that change the path of a tree by key."""
 
@@ -2078,7 +2098,7 @@ class FaultFields(Named):
 
 
 class ChangedByte(Named):
-    """`changedByte` holds the offset of one byte and its new value, which is not zero."""
+    """`changedByte` holds the offset of one byte and its new value."""
 
     HOLDS = "case z: field changedByte must hold offset and value and nothing else"
     VALUE = "case z: field value of changedByte is not one byte as lower-case hex"
@@ -2132,6 +2152,81 @@ class ChangedByte(Named):
                 self.setUp()
                 self.named("RootRejected")["input"].update(fields)
                 self.assert_only("case RootRejected: unknown field offset")
+
+
+# SIE-572, "Check": the reasons that `changedByte` goes with, for each event and the question.
+BYTE_REASONS = {
+    "Deposited": ("padding", "unknown-code", "version"),
+    "RootRejected": ("padding",),
+    "RootVoided": ("padding",),
+    "RootDelayed": ("padding",),
+    "PayoutRefused": ("padding", "unknown-code"),
+    "ExitEntry": ("padding", "unknown-code"),
+    "isSanctioned": ("padding", "unknown-code"),
+}
+
+
+class ChangedByteReasons(Named):
+    """Which names and reasons `changedByte` goes with, and when its value may be zero."""
+
+    CALL = "case z: field changedByte is not for a case of a call"
+
+    def change(self, origin: str, reason: str, value: str = "0x01"):
+        self.refuse(origin, reason, changedByte={"offset": "31", "value": value})
+
+    def origin(self, name: str) -> str:
+        return "PayoutRefused-1" if name == "PayoutRefused" else name
+
+    def test_each_allowed_pair(self):
+        for name, reasons in BYTE_REASONS.items():
+            for reason in reasons:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(self.origin(name), reason)
+                    self.assertEqual(self.found(), [])
+
+    def test_every_other_pair(self):
+        for name, reasons in BYTE_REASONS.items():
+            for reason in ("padding", "unknown-code", "version", "length"):
+                if reason in reasons:
+                    continue
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(self.origin(name), reason)
+                    self.assert_only(
+                        "case z: field changedByte goes with the reason "
+                        f"{' or '.join(reasons)}, not {reason!r}"
+                    )
+
+    def test_in_a_case_of_refund_deposit(self):
+        self.change("refundDeposit", "padding")
+        self.assert_only(self.CALL)
+
+    def test_in_a_case_of_pay_exit(self):
+        self.change("payExit-2", "padding")
+        self.assert_only(self.CALL)
+
+    def test_in_a_case_of_collect_deposit_fee(self):
+        self.change("collectDepositFee", "padding")
+        self.assert_only(self.CALL)
+
+    def test_the_value_0x00_with_the_reason_padding(self):
+        for name in BYTE_REASONS:
+            with self.subTest(name):
+                self.setUp()
+                self.change(self.origin(name), "padding", "0x00")
+                self.assert_only(
+                    "case z: field value of changedByte is 0x00, "
+                    "which a padding byte has already"
+                )
+
+    def test_the_value_0x00_with_the_other_reasons(self):
+        for name, reasons in BYTE_REASONS.items():
+            for reason in set(reasons) - {"padding"}:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(self.origin(name), reason, "0x00")
+                    self.assertEqual(self.found(), [])
 
 
 ZERO_ADDRESS = "0x" + "00" * 20
@@ -2306,6 +2401,66 @@ class TheCommittedEventsAndCalls(unittest.TestCase):
             with self.subTest(case["id"]):
                 faults = [name for name in FAULT_FIELDS if name in case["input"]]
                 self.assertEqual(len(faults), 1 if "refused" in case else 0)
+
+
+# SIE-572, table "Cases": the name, `madeFrom`, the offset, the value and the reason.
+FORCED = "exit-entry-forced-debt-older-age"
+CHANGE = "exit-entry-change-two-notes-older-age"
+STRICT_EVENT_CASES = [
+    ("Deposited", "deposited", "0", "0x01", "padding"),
+    ("Deposited", "deposited", "31", "0x60", "padding"),
+    ("Deposited", "deposited", "32", "0x01", "padding"),
+    ("Deposited", "deposited", "43", "0x01", "padding"),
+    ("Deposited", "deposited", "64", "0x01", "padding"),
+    ("Deposited", "deposited", "94", "0x01", "padding"),
+    ("Deposited", "deposited", "299", "0x01", "padding"),
+    ("Deposited", "deposited", "319", "0x01", "padding"),
+    ("Deposited", "deposited", "96", "0x07", "unknown-code"),
+    ("Deposited", "deposited", "97", "0x02", "unknown-code"),
+    ("Deposited", "deposited", "246", "0x00", "version"),
+    ("Deposited", "deposited", "246", "0x02", "version"),
+    ("PayoutRefused", "payout-refused-quick", "0", "0x01", "padding"),
+    ("PayoutRefused", "payout-refused-quick", "30", "0x01", "padding"),
+    ("PayoutRefused", "payout-refused-quick", "96", "0x01", "padding"),
+    ("PayoutRefused", "payout-refused-quick", "107", "0x01", "padding"),
+    ("PayoutRefused", "payout-refused-quick", "31", "0x00", "unknown-code"),
+    ("PayoutRefused", "payout-refused-quick", "31", "0x07", "unknown-code"),
+    ("ExitEntry", CHANGE, "63", "0x01", "unknown-code"),
+    ("ExitEntry", CHANGE, "63", "0x07", "unknown-code"),
+    ("ExitEntry", FORCED, "320", "0x01", "padding"),
+    ("ExitEntry", FORCED, "343", "0x01", "padding"),
+    ("isSanctioned", "is-sanctioned", "0", "0x01", "unknown-code"),
+    ("isSanctioned", "is-sanctioned", "3", "0x01", "unknown-code"),
+    ("isSanctioned", "is-sanctioned", "4", "0x01", "padding"),
+    ("isSanctioned", "is-sanctioned", "15", "0x01", "padding"),
+]
+
+
+class TheCommittedStrictEventCases(unittest.TestCase):
+    """The refused event data of ADR-117, while the cases wait and once they stand in
+    inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-strict-events.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.cases = cases
+        self.by_id = {case["id"]: case for case in cases}
+
+    def test_every_row_of_the_issue_has_its_case(self):
+        for name, origin, offset, value, reason in STRICT_EVENT_CASES:
+            with self.subTest(name, offset=offset, value=value):
+                good = self.by_id[origin]["input"]
+                wanted = {**good, "changedByte": {"offset": offset, "value": value}}
+                found = [
+                    case.get("refused")
+                    for case in self.cases
+                    if case["label"] == name
+                    and case.get("madeFrom") == origin
+                    and case["input"] == wanted
+                ]
+                self.assertEqual(found, [reason])
 
 
 # SIE-553, "Form": the three messages of a SIETCH reserve with the fields of each, here

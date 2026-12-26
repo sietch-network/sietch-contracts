@@ -1,0 +1,593 @@
+{
+  "interfaceVersion": "0x0100",
+  "cases": [
+    {
+      "id": "deposited-padding-first-word-first-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "0",
+          "value": "0x01"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-padding-first-word-last-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "31",
+          "value": "0x60"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-padding-before-caller-first-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "32",
+          "value": "0x01"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-padding-before-caller-last-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "43",
+          "value": "0x01"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-padding-before-record-length-first-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "64",
+          "value": "0x01"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-padding-before-record-length-last-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "94",
+          "value": "0x01"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-padding-after-record-first-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "299",
+          "value": "0x01"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-padding-after-record-last-byte",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "319",
+          "value": "0x01"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-record-label-0x0701",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "96",
+          "value": "0x07"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "unknown-code",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-record-label-0x0602",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "97",
+          "value": "0x02"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "unknown-code",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-record-note-version-0",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "246",
+          "value": "0x00"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "version",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "deposited-record-note-version-2",
+      "label": "Deposited",
+      "input": {
+        "amountCredited": "9990000",
+        "amountReceived": "10000000",
+        "asset": "2",
+        "caller": "0x606162636465666768696a6b6c6d6e6f70717273",
+        "changedByte": {
+          "offset": "246",
+          "value": "0x02"
+        },
+        "depositNumber": "7",
+        "ethereumBlockNumber": "21000000",
+        "ethereumBlockTime": "1798000000",
+        "feeCharged": "10",
+        "feeCredits": "171",
+        "generation": "32768",
+        "highestFeeAccepted": "50",
+        "keyIndex": "3",
+        "keyRoot": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "randomness": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "spendSecretHash": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "version": "1"
+      },
+      "refused": "version",
+      "madeFrom": "deposited"
+    },
+    {
+      "id": "payout-refused-padding-before-route-first-byte",
+      "label": "PayoutRefused",
+      "input": {
+        "changedByte": {
+          "offset": "0",
+          "value": "0x01"
+        },
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "payout-refused-padding-before-route-last-byte",
+      "label": "PayoutRefused",
+      "input": {
+        "changedByte": {
+          "offset": "30",
+          "value": "0x01"
+        },
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "payout-refused-padding-before-receiver-first-byte",
+      "label": "PayoutRefused",
+      "input": {
+        "changedByte": {
+          "offset": "96",
+          "value": "0x01"
+        },
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "payout-refused-padding-before-receiver-last-byte",
+      "label": "PayoutRefused",
+      "input": {
+        "changedByte": {
+          "offset": "107",
+          "value": "0x01"
+        },
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "padding",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "payout-refused-route-0",
+      "label": "PayoutRefused",
+      "input": {
+        "changedByte": {
+          "offset": "31",
+          "value": "0x00"
+        },
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "unknown-code",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "payout-refused-route-7",
+      "label": "PayoutRefused",
+      "input": {
+        "changedByte": {
+          "offset": "31",
+          "value": "0x07"
+        },
+        "lineId": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "marker": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+        "route": "1"
+      },
+      "refused": "unknown-code",
+      "madeFrom": "payout-refused-quick"
+    },
+    {
+      "id": "exit-entry-kind-1",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "63",
+          "value": "0x01"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "unknown-code",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-kind-7",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1204",
+        "amount": "3000000000000000000",
+        "changedByte": {
+          "offset": "63",
+          "value": "0x07"
+        },
+        "entryKind": "5",
+        "filedAt": "1798100400",
+        "marker": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223",
+        "oldMarker1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "oldMarker2": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "oldSpend1": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "oldSpend2": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "owner": "0x4445464748494a4b4c4d4e4f5051525354555657",
+        "payHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "receiver": "0x6465666768696a6b6c6d6e6f7071727374757677",
+        "vault": "1",
+        "withdrawalAge": "902"
+      },
+      "refused": "unknown-code",
+      "madeFrom": "exit-entry-change-two-notes-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-request-number-first-byte",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1203",
+        "amount": "7500000000",
+        "changedByte": {
+          "offset": "320",
+          "value": "0x01"
+        },
+        "entryKind": "4",
+        "filedAt": "1798100300",
+        "marker": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122",
+        "oldMarker1": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x0000000000000000000000000000000000000000000000000102030405060708",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x434445464748494a4b4c4d4e4f50515253545556",
+        "payHash": "0x232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142",
+        "receiver": "0x636465666768696a6b6c6d6e6f70717273747576",
+        "vault": "2",
+        "withdrawalAge": "901"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-forced-debt-older-age"
+    },
+    {
+      "id": "exit-entry-padding-before-request-number-last-byte",
+      "label": "ExitEntry",
+      "input": {
+        "age": "1203",
+        "amount": "7500000000",
+        "changedByte": {
+          "offset": "343",
+          "value": "0x01"
+        },
+        "entryKind": "4",
+        "filedAt": "1798100300",
+        "marker": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122",
+        "oldMarker1": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122",
+        "oldMarker2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "oldSpend1": "0x0000000000000000000000000000000000000000000000000102030405060708",
+        "oldSpend2": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "owner": "0x434445464748494a4b4c4d4e4f50515253545556",
+        "payHash": "0x232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142",
+        "receiver": "0x636465666768696a6b6c6d6e6f70717273747576",
+        "vault": "2",
+        "withdrawalAge": "901"
+      },
+      "refused": "padding",
+      "madeFrom": "exit-entry-forced-debt-older-age"
+    },
+    {
+      "id": "is-sanctioned-selector-first-byte",
+      "label": "isSanctioned",
+      "input": {
+        "address": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "changedByte": {
+          "offset": "0",
+          "value": "0x01"
+        }
+      },
+      "refused": "unknown-code",
+      "madeFrom": "is-sanctioned"
+    },
+    {
+      "id": "is-sanctioned-selector-last-byte",
+      "label": "isSanctioned",
+      "input": {
+        "address": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "changedByte": {
+          "offset": "3",
+          "value": "0x01"
+        }
+      },
+      "refused": "unknown-code",
+      "madeFrom": "is-sanctioned"
+    },
+    {
+      "id": "is-sanctioned-padding-before-address-first-byte",
+      "label": "isSanctioned",
+      "input": {
+        "address": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "changedByte": {
+          "offset": "4",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "is-sanctioned"
+    },
+    {
+      "id": "is-sanctioned-padding-before-address-last-byte",
+      "label": "isSanctioned",
+      "input": {
+        "address": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3",
+        "changedByte": {
+          "offset": "15",
+          "value": "0x01"
+        }
+      },
+      "refused": "padding",
+      "madeFrom": "is-sanctioned"
+    }
+  ]
+}

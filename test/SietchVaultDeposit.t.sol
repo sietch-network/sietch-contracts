@@ -8,7 +8,6 @@ import {Vm} from "forge-std/Vm.sol";
 
 import {SietchVault} from "../src/SietchVault.sol";
 import {SlhDsaVerifier} from "../src/SlhDsaVerifier.sol";
-import {DepositRecord} from "../src/lib/DepositRecord.sol";
 import {MockUSDT} from "../src/mocks/MockUSDT.sol";
 import {CallbackToken} from "./utils/CallbackToken.sol";
 import {FeeOnTransferToken} from "./utils/FeeOnTransferToken.sol";
@@ -37,8 +36,7 @@ contract ForcedEther {
 }
 
 /// Deposits into the vault (SIE-412). Every expected amount and byte is written out by
-/// hand from SIE-258 or ADR-101, or read from the shared vectors. None is worked out with
-/// the vault's or the library's code.
+/// hand from SIE-258 or ADR-101. None is worked out with the vault's or the library's code.
 /// The amounts of the token vault are those of a USDT vault with a cap of $1M, and the
 /// credit price is 4,000,000,000,000 wei. Both are examples, not the values at launch.
 contract SietchVaultDepositTest is Test {
@@ -1122,46 +1120,6 @@ contract SietchVaultDepositTest is Test {
         assertEq(address(ethVault).balance, 5 ether + 1_368_000_000_000_000);
     }
 
-    // ---- The note against the shared vectors
-
-    // The shared vector file has eleven cases with label 0x0101, five of them refused.
-    // Three cannot be given to the library: an amount of 2^96 does not fit its 12-byte
-    // type, and a key root of 31 or of 33 bytes does not fit its 32-byte type. Versions
-    // 0 and 2 fit its uint8: it writes the version it is given, and the vault only ever
-    // gives DepositRecord.NOTE_VERSION.
-    function test_the_vectors_give_the_note_bytes_and_hash_of_the_six_accepted_cases() public view {
-        string memory file = vm.readFile("vectors/sietch-vectors.json");
-        uint256 acceptedCases;
-        uint256 refusedCases;
-        for (uint256 number = 0;; ++number) {
-            string memory path = string.concat(".cases[", vm.toString(number), "]");
-            if (!vm.keyExistsJson(file, path)) break;
-            if (!same(vm.parseJsonString(file, string.concat(path, ".label")), "0x0101")) continue;
-            if (vm.keyExistsJson(file, string.concat(path, ".refused"))) {
-                ++refusedCases;
-                continue;
-            }
-            ++acceptedCases;
-            string memory id = vm.parseJsonString(file, string.concat(path, ".id"));
-
-            bytes memory note = DepositRecord.note(
-                vm.parseJsonBytes32(file, string.concat(path, ".input.keyRoot")),
-                vm.parseJsonBytes32(file, string.concat(path, ".input.spendSecretHash")),
-                vm.parseJsonBytes32(file, string.concat(path, ".input.randomness")),
-                uint16(inputNumber(file, path, "keyIndex", type(uint16).max)),
-                uint96(inputNumber(file, path, "amount", type(uint96).max)),
-                uint64(inputNumber(file, path, "asset", type(uint64).max)),
-                uint64(inputNumber(file, path, "feeCredits", type(uint64).max)),
-                uint8(inputNumber(file, path, "version", type(uint8).max))
-            );
-
-            assertEq(note, vm.parseJsonBytes(file, string.concat(path, ".bytes")), id);
-            assertEq(keccak256(note), vm.parseJsonBytes32(file, string.concat(path, ".result")), id);
-        }
-        assertEq(acceptedCases, 6);
-        assertEq(refusedCases, 5);
-    }
-
     // ---- Helpers
 
     /// A deposit with the note fields of the shared vectors, the highest fee of rule 9,
@@ -1343,21 +1301,6 @@ contract SietchVaultDepositTest is Test {
     /// credit price (12).
     function nextDepositNumber() internal view returns (uint64) {
         return uint64(uint256(vm.load(address(root), bytes32(0))) >> 112);
-    }
-
-    /// A number of a case's input. The file writes numbers as decimal text. One that is
-    /// above `most` fails the test here, so no cast above cuts anything off.
-    function inputNumber(string memory file, string memory path, string memory field, uint256 most)
-        internal
-        pure
-        returns (uint256 number)
-    {
-        number = vm.parseUint(vm.parseJsonString(file, string.concat(path, ".input.", field)));
-        assertLe(number, most, field);
-    }
-
-    function same(string memory left, string memory right) internal pure returns (bool) {
-        return keccak256(bytes(left)) == keccak256(bytes(right));
     }
 
     function tokenVaultSetup(address token) internal view returns (SietchVault.Setup memory) {

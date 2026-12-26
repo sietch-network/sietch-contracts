@@ -5,7 +5,8 @@ import {SietchVault} from "../../src/SietchVault.sol";
 
 /// Shows what the vault keeps without a view of its own, and sets the stored deposit fee
 /// and the stored cap as a carried-out vote will. It checks none of the rules of such a
-/// vote.
+/// vote. It also sets users' money, so that a test can start from a vault that is nearly
+/// full.
 contract SietchVaultHarness is SietchVault {
     constructor(Setup memory setup) SietchVault(setup) {}
 
@@ -25,11 +26,35 @@ contract SietchVaultHarness is SietchVault {
         return SLH_DSA_VERIFIER;
     }
 
+    function usersMoney() external view returns (uint96) {
+        return _usersMoney;
+    }
+
+    function apartInAsset() external view returns (uint96) {
+        return _apartInAsset;
+    }
+
+    function apartInEth() external view returns (uint96) {
+        return _apartInEth;
+    }
+
+    function recordHash(uint64 depositNumber) external view returns (bytes32) {
+        return _recordHashes[depositNumber];
+    }
+
+    function packPayment(uint64 depositNumber) external view returns (uint96) {
+        return _packPayments[depositNumber];
+    }
+
     function setDepositFee(uint16 fee) external {
         _depositFee = fee;
     }
 
     function setCap(uint96 cap) external {
         _cap = cap;
+    }
+
+    function setUsersMoney(uint96 amount) external {
+        _usersMoney = amount;
     }
 }

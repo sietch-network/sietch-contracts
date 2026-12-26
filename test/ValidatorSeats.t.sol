@@ -5,17 +5,22 @@ import {Test} from "forge-std/Test.sol";
 import {console} from "forge-std/console.sol";
 
 import {ValidatorSeats} from "../src/lib/ValidatorSeats.sol";
+import {VectorCase, VectorCases} from "./utils/VectorCases.sol";
 
 /// Gives the internal library a call of its own, so that a test can expect its revert.
 contract ValidatorSeatsHarness {
     function check(bytes memory pairs) external pure {
         ValidatorSeats.check(pairs);
     }
+
+    function setHash(bytes memory pairs) external pure returns (bytes32) {
+        return ValidatorSeats.setHash(pairs);
+    }
 }
 
 /// The rules are those of ADR-114 and ADR-115. A set has 20 seats of 72 bytes, seat 0
 /// first: a leanSPHINCS key of 40 bytes, then an SLH-DSA key of 32.
-contract ValidatorSeatsTest is Test {
+contract ValidatorSeatsTest is Test, VectorCases {
     uint256 internal constant SEATS = 20;
     uint256 internal constant PAIR_LENGTH = 72;
     uint256 internal constant LEAN_SPHINCS_LENGTH = 40;
@@ -334,6 +339,69 @@ contract ValidatorSeatsTest is Test {
 
     function test_pairs_with_the_label_of_the_set_in_front_are_refused() public {
         assertLengthRefused(bytes.concat(bytes2(0x0503), filledSeats()), 1442);
+    }
+
+    // ---- The hash of a set, label 0x0503 and then the pairs
+
+    function test_the_vectors_validator_sets_give_their_hash() public view {
+        (string memory file, VectorCase[] memory cases) = vectorCases("0x0503");
+
+        uint256 good;
+        for (uint256 i; i < cases.length; ++i) {
+            if (bytes(cases[i].refused).length != 0) continue;
+            ++good;
+            bytes memory pairs = pairsOfInput(file, cases[i].at);
+
+            // The joined pairs are those of the case: the hash is over its bytes.
+            assertEq(bytes.concat(bytes2(0x0503), pairs), cases[i].hashed, cases[i].id);
+            assertEq(abi.encodePacked(harness.setHash(pairs)), cases[i].result, cases[i].id);
+        }
+        assertGt(good, 0);
+    }
+
+    function test_the_vectors_refused_validator_sets_have_no_hash() public {
+        (string memory file, VectorCase[] memory cases) = vectorCases("0x0503");
+
+        uint256 refused;
+        for (uint256 i; i < cases.length; ++i) {
+            if (bytes(cases[i].refused).length == 0) continue;
+            ++refused;
+            assertEq(cases[i].refused, "length", cases[i].id);
+            bytes memory pairs = pairsOfInput(file, cases[i].at);
+
+            assertHashRefused(pairs, pairs.length);
+        }
+        assertGt(refused, 0);
+    }
+
+    // ADR-114 point 5 and ADR-115 point 5: comparing a hash needs no check.
+    function test_pairs_that_the_check_refuses_have_a_hash() public view {
+        bytes memory pairs = new bytes(SEATS * PAIR_LENGTH);
+
+        assertEq(harness.setHash(pairs), keccak256(bytes.concat(bytes2(0x0503), pairs)));
+    }
+
+    /// The seats of a case in their order, each the leanSPHINCS key and then the SLH-DSA
+    /// key, as the bytes that stand there.
+    function pairsOfInput(string memory file, string memory at)
+        private
+        view
+        returns (bytes memory pairs)
+    {
+        for (uint256 seat = 0;; ++seat) {
+            string memory path = string.concat(at, ".input.seats[", vm.toString(seat), "]");
+            if (!vm.keyExistsJson(file, path)) return pairs;
+            pairs = bytes.concat(
+                pairs,
+                vm.parseJsonBytes(file, string.concat(path, ".leanSphincsKey")),
+                vm.parseJsonBytes(file, string.concat(path, ".slhDsaKey"))
+            );
+        }
+    }
+
+    function assertHashRefused(bytes memory pairs, uint256 length) private {
+        vm.expectRevert(abi.encodeWithSelector(ValidatorSeats.WrongPairsLength.selector, length));
+        harness.setHash(pairs);
     }
 
     function assertSeatRefused(bytes memory pairs, uint256 seat) private {

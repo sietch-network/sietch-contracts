@@ -40,7 +40,7 @@ if (output !== undefined) {
   if (inputs?.interfaceVersion !== "0x0100") stop("inputs.json: the interface version is not 0x0100");
   if (!Array.isArray(inputs.cases)) stop("inputs.json: no list of cases");
 
-  // refused and madeFrom of a case are never read, and its id is only copied and named.
+  // refused, failure and madeFrom of a case are never read, and its id is only copied and named.
   const cases = inputs.cases.map((given: any, index: number) => {
     if (typeof given?.id !== "string") stop(`the case at index ${index} has no id`);
     const { id, label, input } = given;

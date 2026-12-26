@@ -572,6 +572,121 @@ FIELDS = {
 }
 
 
+def _only_seats(seats: range) -> Callable[[bytes], bool]:
+    """Of a 1-byte map, with the lowest bit for seat 0."""
+    return lambda data: data[0] < 2 ** len(seats)
+
+
+# ADR-101 section 10. These have cases and no label number, so they are not in
+# LABELS, which is compared with labels.json.
+
+
+@dataclass(frozen=True)
+class Event:
+    # The text whose Keccak-256 is the first topic.
+    signature: str
+    # The bytes of the event data, always as many.
+    length: int
+    # The values, each in a word of 32 bytes with zeros in front. None for
+    # Deposited, whose data is laid out around a record.
+    words: tuple = ()
+    # Whether a padding byte that is not zero is refused as padding. For the
+    # other events no text names a refusal.
+    padding_refused: bool = False
+
+
+_ROOT_ENDED = (Bytes("rootHash"), Number("restartNumber", 8))
+
+EVENTS = {
+    "Deposited": Event("Deposited(bytes,address)", 320),
+    "RootRejected": Event(
+        "RootRejected(bytes32,uint64)", 64, _ROOT_ENDED, True
+    ),
+    "RootVoided": Event("RootVoided(bytes32,uint64)", 64, _ROOT_ENDED, True),
+    "RootDelayed": Event(
+        "RootDelayed(bytes32,uint8,uint8)",
+        96,
+        (
+            Bytes("rootHash"),
+            Bytes("ownerSeats", 1, holds=_only_seats(OWNER_SEATS)),
+            Bytes("watcherSeats", 1, holds=_only_seats(WATCHER_SEATS)),
+        ),
+        True,
+    ),
+    "PayoutRefused": Event(
+        "PayoutRefused(uint8,bytes32,bytes32,address)",
+        128,
+        (
+            Number("route", 1, range(1, 7)),
+            Bytes("marker"),
+            Bytes("lineId"),
+            Bytes("receiver", 20),
+        ),
+    ),
+    "ExitEntry": Event(
+        "ExitEntry(bytes32,uint8,bytes32,uint96,uint64,uint64,address,"
+        "address,uint64,bytes32,bytes32,bytes32,bytes32,uint8)",
+        448,
+        (
+            Bytes("marker"),
+            # 0 after the claim was cancelled.
+            Number("entryKind", 1, (0, 2, 3, 4, 5, 6)),
+            Bytes("payHash"),
+            amount("amount"),
+            Number("age", 8),
+            Number("filedAt", 8),
+            Bytes("owner", 20),
+            Bytes("receiver", 20),
+            Number("withdrawalAge", 8),
+            Bytes("oldMarker1"),
+            Bytes("oldSpend1"),
+            Bytes("oldMarker2"),
+            Bytes("oldSpend2"),
+            Number("vault", 1),
+        ),
+        True,
+    ),
+}
+# The routes of PayoutRefused that have no line ID: exit claim and refund.
+ROUTES_WITHOUT_LINE = ("5", "6")
+
+# Where the record of Deposited starts in the event data.
+DEPOSITED_RECORD_AT = 64
+
+SANCTIONS_QUESTION = "isSanctioned(address)"
+# The 4 bytes of the selector and one word.
+SANCTIONS_QUESTION_LENGTH = 36
+
+# The calls that start with a deposit record: what follows it, and the length.
+DEPOSIT_CALLS = {
+    "collectDepositFee": ((), 203),
+    "refundDeposit": (
+        (
+            Bytes("oneTimeKey"),
+            Bytes("salt"),
+            Bytes("keyPath", 768),
+            Bytes("receiver", 20),
+        ),
+        1055,
+    ),
+}
+
+# payExit, by the kind of the exit entry: the label of what follows the marker,
+# and the length of the whole input.
+PAY_EXIT = {
+    "2": ("0x0302", 194),
+    "3": ("0x0302", 194),
+    "4": ("0x0602", 257),
+    "5": ("0x0602", 257),
+    "6": ("0x0601", 235),
+}
+# A forced debt takes a request record and no claim record.
+FORCED_DEBT = "4"
+REQUEST_RECORD = "1"
+
+NAMES = (*EVENTS, "isSanctioned", *DEPOSIT_CALLS, "payExit")
+
+
 @dataclass(frozen=True)
 class Tree:
     """A tree with 4 children to a node, named by the label of its nodes."""

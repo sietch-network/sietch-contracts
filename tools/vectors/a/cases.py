@@ -1,7 +1,7 @@
 """Works out the cases of inputs.json from their labels and inputs.
 
-Of a case it reads `id`, `label` and `input`. It copies `id` and finds a result
-or a refusal from the other two.
+Of a case it reads `id`, `label` and `input`. It copies `id` and finds a result,
+the bytes of a name or a refusal from the other two.
 """
 
 import re
@@ -9,13 +9,23 @@ import re
 from keccak import keccak256, shake256
 from table import (
     AT_ONCE,
+    DEPOSIT_CALLS,
+    DEPOSITED_RECORD_AT,
+    EVENTS,
     FIELDS,
+    FORCED_DEBT,
     INNER,
     INTERFACE_VERSION,
     LABELS,
     LINE_LABELS,
+    NAMES,
     NO_SEAT,
     OWN_VALUES,
+    PAY_EXIT,
+    REQUEST_RECORD,
+    ROUTES_WITHOUT_LINE,
+    SANCTIONS_QUESTION,
+    SANCTIONS_QUESTION_LENGTH,
     SHAKE,
     SHAKE_OUTPUT,
     SIGNED,
@@ -97,9 +107,13 @@ def _case(case) -> dict:
             optional=("refused", "madeFrom", "forbidden"),
         )
         label, fields = case["label"], case["input"]
-        if not isinstance(label, str) or label not in FIELDS:
+        if not isinstance(label, str) or (
+            label not in FIELDS and label not in NAMES
+        ):
             raise Stop(f"unknown label {label}")
         head = {"id": case["id"], "label": label, "input": fields}
+        if label in NAMES:
+            return head | _named(label, fields)
         try:
             if label in TREES and "leaves" in _object(fields, "input"):
                 return head | _tree(label, TREES[label], fields)
@@ -331,6 +345,199 @@ def _single(label: str, fields) -> dict:
     if label == "0x0903":
         found["keyIndex"] = str(int.from_bytes(result[:2], "big"))
     return found
+
+
+def _word(data: bytes) -> bytes:
+    """Ethereum's padded form: zeros in front, 32 bytes in all."""
+    return data.rjust(32, b"\0")
+
+
+def _entry_kind(fields) -> str:
+    """The kind that says which row of payExit is meant."""
+    kind = _object(fields, "input").get("entryKind")
+    if not isinstance(kind, str) or kind not in PAY_EXIT:
+        raise Stop("entryKind does not name a row of payExit")
+    return kind
+
+
+def _name_layout(name: str, fields) -> tuple:
+    """Every field that the input of a name holds, its fault field aside."""
+    if name == "Deposited":
+        return (*FIELDS["0x0601"], Bytes("caller", 20))
+    if name in EVENTS:
+        return EVENTS[name].words
+    if name == "isSanctioned":
+        return (Bytes("address", 20),)
+    if name in DEPOSIT_CALLS:
+        return (*FIELDS["0x0601"], *DEPOSIT_CALLS[name][0])
+    inner, _ = PAY_EXIT[_entry_kind(fields)]
+    # entryKind is no part of the bytes.
+    return (Bytes("marker"), Bytes("entryKind"), *FIELDS[inner])
+
+
+def _check_payout(fields: dict) -> None:
+    if fields["route"] in ROUTES_WITHOUT_LINE and not _zero(fields["lineId"]):
+        raise Stop("lineId is not zero for a claim or a refund")
+
+
+def _check_exit_entry(words: dict) -> None:
+    """What ADR-101 section 10 makes zero or equal to another value."""
+    kind = int.from_bytes(words["entryKind"], "big")
+    older = ("oldMarker1", "oldSpend1", "oldMarker2", "oldSpend2")
+
+    def zero(*names: str) -> None:
+        for name in names:
+            if any(words[name]):
+                raise Stop(f"{name} is not zero in an entry of kind {kind}")
+
+    if kind == 0:
+        zero(*(n for n in words if n not in ("marker", "entryKind")))
+        return
+    if not any(words["vault"]):
+        raise Stop("vault is zero in an entry that is not cancelled")
+    if kind in (2, 3):
+        zero("owner", "receiver")
+    if kind == 6:
+        zero("age", "withdrawalAge")
+    if not any(words["withdrawalAge"]):
+        zero(*older)
+        return
+    # A debt, whose older age names its own note first.
+    if kind in (2, 3, 4) and words["oldMarker1"] != words["marker"]:
+        raise Stop("oldMarker1 of a debt is not its marker")
+    # Equal widths and big-endian: the order of bytes is that of numbers.
+    second = words["oldMarker2"]
+    if any(second) and words["oldMarker1"] >= second:
+        raise Stop("the lower of two old markers does not come first")
+    # The request number, after 24 zero bytes.
+    if kind == 4 and any(words["oldSpend1"][:24]):
+        raise Stop("oldSpend1 of a forced debt is not a request number")
+
+
+def _name_bytes(name: str, fields: dict) -> bytes:
+    """The event data, the question or the input of the call, without fault."""
+    if name == "Deposited":
+        record = _preimage("0x0601", fields)
+        caller = _field(Bytes("caller", 20), fields)
+        # (bytes record, address caller): where the record starts, the caller,
+        # the length of the record, and the record filled up with zeros.
+        head = (
+            DEPOSITED_RECORD_AT.to_bytes(32, "big")
+            + _word(caller)
+            + len(record).to_bytes(32, "big")
+        )
+        return head + record.ljust(EVENTS[name].length - len(head), b"\0")
+    if name in EVENTS:
+        words = {f.name: _field(f, fields) for f in EVENTS[name].words}
+        if name == "PayoutRefused":
+            _check_payout(fields)
+        if name == "ExitEntry":
+            _check_exit_entry(words)
+        return b"".join(_word(value) for value in words.values())
+    if name == "isSanctioned":
+        selector = keccak256(SANCTIONS_QUESTION.encode("ascii"))[:4]
+        return selector + _word(_field(Bytes("address", 20), fields))
+    if name in DEPOSIT_CALLS:
+        after = (_field(f, fields) for f in DEPOSIT_CALLS[name][0])
+        return _preimage("0x0601", fields) + b"".join(after)
+    kind = _entry_kind(fields)
+    marker = _field(Bytes("marker"), fields)
+    inner = _preimage(PAY_EXIT[kind][0], fields)
+    if kind == FORCED_DEBT and fields["kind"] != REQUEST_RECORD:
+        raise Stop("a forced debt takes a request record")
+    return marker + inner
+
+
+def _name_length(name: str, entry_kind: str | None) -> int:
+    if name in EVENTS:
+        return EVENTS[name].length
+    if name == "isSanctioned":
+        return SANCTIONS_QUESTION_LENGTH
+    if name in DEPOSIT_CALLS:
+        return DEPOSIT_CALLS[name][1]
+    return PAY_EXIT[entry_kind][1]
+
+
+def fault_in(name: str, data: bytes, entry_kind: str | None = None):
+    """Why these bytes of a name are refused, or None.
+
+    Nothing is known about how they were written. For payExit the kind of the
+    entry says which length is right (ADR-101 section 10, "What payExit
+    takes").
+    """
+    if len(data) != _name_length(name, entry_kind):
+        return "length"
+    if name == "Deposited":
+        length = data[DEPOSITED_RECORD_AT : DEPOSITED_RECORD_AT + 32]
+        if int.from_bytes(length, "big") != LABELS["0x0601"][1]:
+            return "length"
+    event = EVENTS.get(name)
+    if event and event.padding_refused:
+        for index, field in enumerate(event.words):
+            if any(data[32 * index : 32 * (index + 1) - field.size]):
+                return "padding"
+    return None
+
+
+def _fault_fields(name: str) -> set:
+    """The fields by which a refused case of this name may say its fault."""
+    names = {"extraBytes", "missingBytes"}
+    if name == "Deposited":
+        names.add("recordLength")
+    if name in EVENTS and EVENTS[name].padding_refused:
+        names.add("changedByte")
+    return names
+
+
+def _faulty(fault: str, data: bytes, value) -> bytes:
+    """The good bytes with the fault that a field asks for."""
+    if fault == "extraBytes":
+        return data + _data(fault, value)
+    if fault == "missingBytes":
+        missing = _number(value, fault)
+        if missing > len(data):
+            raise Stop(f"missingBytes: there are only {len(data)} bytes")
+        return data[: len(data) - missing]
+    if fault == "recordLength":
+        length = _number(value, fault)
+        if length >= 2**256:
+            raise Stop("recordLength does not fit its 32 bytes")
+        after = data[DEPOSITED_RECORD_AT + 32 :]
+        return data[:DEPOSITED_RECORD_AT] + length.to_bytes(32, "big") + after
+    _names(value, fault, {"offset", "value"})
+    offset = _number(value["offset"], "offset")
+    byte = _data("value", value["value"])
+    if offset >= len(data) or len(byte) != 1:
+        raise Stop("changedByte does not change one byte of the data")
+    return data[:offset] + byte + data[offset + 1 :]
+
+
+def _named(name: str, fields) -> dict:
+    """A case of one of the ten names."""
+    allowed = _fault_fields(name)
+    _check_names(fields, _name_layout(name, fields), "input", allowed)
+    faults = sorted(allowed & fields.keys())
+    if len(faults) > 1:
+        raise Stop(f"more than one of {', '.join(faults)}")
+    try:
+        data = _name_bytes(name, fields)
+    except Refused as refused:
+        # Refused bytes of a name are good ones with a fault, so none is left.
+        raise Stop(f"a value that would be refused as {refused}") from None
+
+    if not faults:
+        found = {"bytes": _hex(data)}
+        if name in EVENTS:
+            signature = EVENTS[name].signature.encode("ascii")
+            found["topic"] = _hex(keccak256(signature))
+        return found
+
+    (fault,) = faults
+    data = _faulty(fault, data, fields[fault])
+    reason = fault_in(name, data, fields.get("entryKind"))
+    if reason is None:
+        raise Stop(f"{fault} makes no fault that has a reason")
+    return {"bytes": _hex(data), "refused": reason}
 
 
 def _check_tree_names(tree: Tree, fields: dict) -> None:

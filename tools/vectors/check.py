@@ -21,6 +21,7 @@ WAITING_INPUTS = (
     "inputs-next.json",
     "inputs-round-2b.json",
     "inputs-events-calls.json",
+    "inputs-strict-events.json",
     "inputs-reserves.json",
 )
 PUBLISHED = "sietch-vectors.json"
@@ -127,16 +128,23 @@ REASON_LABELS = {
     "previous-hash": (RESERVE_FIELDS.keys(), RESERVE_LABELS),
     "seat-keys": ({"0x0503"}, "label 0x0503"),
 }
-# The fields that name the fault of a refused case of a name, each with its reason. Such
-# a case has exactly one of them.
-FAULT_FIELDS = {
-    "extraBytes": "length",
-    "missingBytes": "length",
-    "recordLength": "length",
-    "changedByte": "padding",
+# The fields that name the fault of a refused case of a name. Such a case has exactly one
+# of them. changedByte has its reasons in CHANGED_BYTE_REASONS, and each other field has
+# the reason length.
+FAULT_FIELDS = ("extraBytes", "missingBytes", "recordLength", "changedByte")
+# ADR-117 point 2: what a changed byte can be refused as, for each event and the question.
+# The three calls are not here, because their input has no fixed byte of its own.
+CHANGED_BYTE_REASONS = {
+    "Deposited": ("padding", "unknown-code", "version"),
+    "RootRejected": ("padding",),
+    "RootVoided": ("padding",),
+    "RootDelayed": ("padding",),
+    "PayoutRefused": ("padding", "unknown-code"),
+    "ExitEntry": ("padding", "unknown-code"),
+    "isSanctioned": ("padding", "unknown-code"),
 }
 # extraBytes is older than the names and also stands in cases of the label 0x0508.
-ONLY_IN_A_NAME = FAULT_FIELDS.keys() - {"extraBytes"}
+ONLY_IN_A_NAME = frozenset(FAULT_FIELDS) - {"extraBytes"}
 
 # Every field of an input by its form, so a misspelled name cannot pass unchecked.
 HEX_FIELDS = frozenset(
@@ -343,8 +351,6 @@ def check_changed_byte(held):
         raise Refused("field offset is not decimal text")
     if not matches(ONE_BYTE, held["value"]):
         raise Refused("field value of changedByte is not one byte as lower-case hex")
-    if held["value"] == "0x00":
-        raise Refused("field value of changedByte is 0x00, which a padding byte has already")
 
 
 def check_sample_value(name: str, value: str, forbidden: dict):
@@ -393,10 +399,17 @@ def check_fault_fields(case: dict):
             f"a refused case of a name has exactly one of {', '.join(FAULT_FIELDS)}"
         )
     [fault] = faults
-    if FAULT_FIELDS[fault] != reason:
+    reasons = ("length",)
+    if fault == "changedByte":
+        if case["label"] not in CHANGED_BYTE_REASONS:
+            raise Refused("field changedByte is not for a case of a call")
+        reasons = CHANGED_BYTE_REASONS[case["label"]]
+    if reason not in reasons:
         raise Refused(
-            f"field {fault} goes with the reason {FAULT_FIELDS[fault]}, not {reason!r}"
+            f"field {fault} goes with the reason {' or '.join(reasons)}, not {reason!r}"
         )
+    if fault == "changedByte" and reason == "padding" and fields[fault]["value"] == "0x00":
+        raise Refused("field value of changedByte is 0x00, which a padding byte has already")
     if fault == "recordLength" and case["label"] != DEPOSITED:
         raise Refused(f"field recordLength is only for {DEPOSITED}")
     if fault == "missingBytes" and int(fields[fault]) < 1:

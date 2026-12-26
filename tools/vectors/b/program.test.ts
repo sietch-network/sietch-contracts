@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import { keccak256, shake256 } from "./hashes.ts";
 import { differenceFrom, labels } from "./labels.ts";
-import { Refused } from "./layouts.ts";
+import { layouts, Refused } from "./layouts.ts";
 import { readPath } from "./trees.ts";
 
 // No assertion here may print bytes or a result that the program worked out: the log of a
@@ -14,14 +14,15 @@ import { readPath } from "./trees.ts";
 
 type Fields = Record<string, any>;
 type Case = { id: string; label: string; input: Fields; refused?: string; madeFrom?: string };
-type Worked = Case & { bytes?: string; result?: string; keyIndex?: string; path?: string };
+type Worked = Case & { bytes?: string; result?: string; keyIndex?: string; signed?: string; path?: string };
 
 const here = import.meta.dirname;
 const vectors = join(here, "../../../vectors");
 const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
-// The cases of inputs.json and, behind them, those that wait in inputs-next.json while it is there.
-const waiting = existsSync(join(vectors, "inputs-next.json")) ? casesOf("inputs-next.json") : [];
+// The cases of inputs.json and, behind them, those that wait in inputs-next.json and in
+// inputs-round-2a.json while these files are there.
+const waiting = ["inputs-next.json", "inputs-round-2a.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -29,10 +30,10 @@ const fromHex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.s
 const zero = new Uint8Array(32);
 const isZero = (bytes: Uint8Array): boolean => bytes.every((byte) => byte === 0);
 
-// ---- What the test expects, typed from sections 1, 2 and 12 of the interface ADR.
+// ---- What the test expects, typed from sections 1 to 7, 9 and 12 of the interface ADR.
 
-// Bytes with the label, for the labels of this round.
-const lengthOf: Record<string, number> = {
+// Bytes with the label, for the labels that are worked out. 0x0303 has 2 and 162 for each line.
+const lengthOf: Record<string, number | null> = {
   "0x0101": 129,
   "0x0102": 34,
   "0x0103": 66,
@@ -43,6 +44,10 @@ const lengthOf: Record<string, number> = {
   "0x0108": 20,
   "0x0201": 36,
   "0x0202": 130,
+  "0x0301": 162,
+  "0x0302": 162,
+  "0x0303": null,
+  "0x0304": 118,
   "0x0401": 76,
   "0x0402": 130,
   "0x0403": 52,
@@ -53,6 +58,16 @@ const lengthOf: Record<string, number> = {
   "0x0408": 130,
   "0x0409": 50,
   "0x040a": 130,
+  "0x0501": 564,
+  "0x0502": 190,
+  "0x0503": 1442,
+  "0x0504": 98,
+  "0x0505": 88,
+  "0x0506": 86,
+  "0x0507": 90,
+  "0x0509": 66,
+  "0x0601": 203,
+  "0x0602": 225,
   "0x0901": 46,
   "0x0902": 44,
   "0x0903": 34,
@@ -61,6 +76,19 @@ const lengthOf: Record<string, number> = {
 // Field, offset, bytes.
 type Layout = [name: string, offset: number, bytes: number][];
 const node: Layout = [["child0", 2, 32], ["child1", 34, 32], ["child2", 66, 32], ["child3", 98, 32]];
+// Section 5: a line and a tag differ in their first hash alone.
+const lineOrTag = (firstHash: string): Layout => [
+  [firstHash, 2, 32],
+  ["marker", 34, 32],
+  ["share", 66, 12],
+  ["asset", 78, 8],
+  ["receiver", 86, 20],
+  ["quickFee", 106, 12],
+  ["payoutTip", 118, 12],
+  ["changeNoteHash", 130, 32],
+];
+// Section 9: each signed message starts with the interface version and the chain ID.
+const signedHead: Layout = [["interfaceVersion", 2, 2], ["chainId", 4, 32]];
 const layoutOf: Record<string, Layout> = {
   "0x0101": [
     ["keyRoot", 2, 32],
@@ -81,6 +109,11 @@ const layoutOf: Record<string, Layout> = {
   "0x0108": [["generation", 2, 2], ["asset", 4, 8], ["depositNumber", 12, 8]],
   "0x0201": [["generation", 2, 2], ["oneTimeKey", 4, 32]],
   "0x0202": node,
+  "0x0301": lineOrTag("oneTimeKey"),
+  "0x0302": lineOrTag("withdrawalTag"),
+  // Nothing but the lines, each with its label 0x0302.
+  "0x0303": [],
+  "0x0304": [["oneTimeKey", 2, 32], ["noteHash", 34, 32], ["owner", 66, 20], ["salt", 86, 32]],
   "0x0401": [["marker", 2, 32], ["kind", 34, 2], ["reference", 36, 8], ["lineId", 44, 32]],
   "0x0402": node,
   "0x0403": [["lineId", 2, 32], ["restartNumber", 34, 8], ["batchNumber", 42, 8], ["lineIndex", 50, 2]],
@@ -91,6 +124,105 @@ const layoutOf: Record<string, Layout> = {
   "0x0408": node,
   "0x0409": [["depositNumber", 2, 8], ["noteLeaf", 10, 32], ["position", 42, 8]],
   "0x040a": node,
+  "0x0501": [
+    ...signedHead,
+    ["rootContract", 36, 20],
+    ["generation", 56, 2],
+    ["kind", 58, 2],
+    ["rootHeight", 60, 8],
+    ["parentRootHash", 68, 32],
+    ["restartNumber", 100, 8],
+    ["ethereumBlockNumber", 108, 8],
+    ["ethereumBlockHash", 116, 32],
+    ["ethereumBlockTime", 148, 8],
+    ["lastSietchBlockNumber", 156, 8],
+    ["lastSietchBlockHash", 164, 32],
+    ["notesInTree", 196, 8],
+    ["noteTreeRoot", 204, 32],
+    ["spendLabelTreeRoot", 236, 32],
+    ["disputedTreeRoot", 268, 32],
+    ["withdrawalLinesRoot", 300, 32],
+    ["numberOfLines", 332, 8],
+    ["requestAnswersRoot", 340, 32],
+    ["lastNormalRequestAnswered", 372, 8],
+    ["lastReopenedPlaceAnswered", 380, 8],
+    ["highestDepositCovered", 388, 8],
+    ["depositTreeRoot", 396, 32],
+    ["dataHash", 428, 32],
+    ["blobChain", 460, 32],
+    ["dataLength", 492, 8],
+    ["signingSetHash", 500, 32],
+    ["nextSetHash", 532, 32],
+  ],
+  // numberOfLines and hashOfLines are not in the inputs: the test works them out below.
+  "0x0502": [
+    ...signedHead,
+    ["rootContract", 36, 20],
+    ["generation", 56, 2],
+    ["restartNumber", 58, 8],
+    ["batchNumber", 66, 8],
+    ["taggingBlockNumber", 74, 8],
+    ["taggingBlockHash", 82, 32],
+    ["deadline", 114, 8],
+    ["signingSetHash", 122, 32],
+    ["numberOfLines", 154, 2],
+    ["hashOfLines", 156, 32],
+    ["landingPart", 188, 2],
+  ],
+  // For seats 0 to 19 the leanSPHINCS key, then the SLH-DSA key.
+  "0x0503": Array.from({ length: 20 }, (_, seat): Layout => [
+    [`leanSphincsKey ${seat}`, 2 + 72 * seat, 40],
+    [`slhDsaKey ${seat}`, 42 + 72 * seat, 32],
+  ]).flat(),
+  "0x0504": [...signedHead, ["rootContract", 36, 20], ["generation", 56, 2], ["newSetHash", 58, 32], ["actionNumber", 90, 8]],
+  "0x0505": [
+    ...signedHead,
+    ["rootContract", 36, 20],
+    ["generation", 56, 2],
+    ["newGeneration", 58, 2],
+    ["newRootContract", 60, 20],
+    ["actionNumber", 80, 8],
+  ],
+  "0x0506": [...signedHead, ["generation", 36, 2], ["restartNumber", 38, 8], ["sietchBlockNumber", 46, 8], ["sietchBlockHash", 54, 32]],
+  "0x0507": [...signedHead, ["rootContract", 36, 20], ["generation", 56, 2], ["rootHash", 58, 32]],
+  "0x0509": [...signedHead, ["contract", 36, 20], ["generation", 56, 2], ["actionNumber", 58, 8]],
+  // noteHash is not in the inputs: the test works it out below.
+  "0x0601": [
+    ["generation", 2, 2],
+    ["depositNumber", 4, 8],
+    ["asset", 12, 8],
+    ["keyRoot", 20, 32],
+    ["spendSecretHash", 52, 32],
+    ["randomness", 84, 32],
+    ["keyIndex", 116, 2],
+    ["amountReceived", 118, 12],
+    ["amountCredited", 130, 12],
+    ["feeCredits", 142, 8],
+    ["version", 150, 1],
+    ["highestFeeAccepted", 151, 2],
+    ["feeCharged", 153, 2],
+    ["ethereumBlockNumber", 155, 8],
+    ["ethereumBlockTime", 163, 8],
+    ["noteHash", 171, 32],
+  ],
+  "0x0602": [
+    ["generation", 2, 2],
+    ["kind", 4, 1],
+    ["recordNumber", 5, 8],
+    ["asset", 13, 8],
+    ["marker", 21, 32],
+    ["noteHash", 53, 32],
+    ["position", 85, 8],
+    ["amount", 93, 12],
+    ["alreadyTaken", 105, 12],
+    ["owner", 117, 20],
+    ["receiver", 137, 20],
+    ["sealTime", 157, 8],
+    ["revealBlock", 165, 8],
+    ["revealTime", 173, 8],
+    ["gasDeposit", 181, 12],
+    ["rootHash", 193, 32],
+  ],
   "0x0901": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8], ["keyIndex", 44, 2]],
   "0x0902": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8]],
   "0x0903": [["payerSecret", 2, 32]],
@@ -99,19 +231,45 @@ const layoutOf: Record<string, Layout> = {
 // Bytes read from SHAKE256. Every other label of this round is Keccak-256.
 const shakeOutput: Record<string, number> = { "0x0901": 32, "0x0902": 32, "0x0903": 34 };
 
-// Number fields with a refusal reason of their own. Any other number must fit its field.
-const numbersWithReason = ["amount", "depositNumber", "position"];
+// The labels whose 40 signed bytes stand in the output, from sections 3, 4 and 9.
+const signedLabels = ["0x0501", "0x0502", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509"];
 
-// The codes and the note version that section 2 of the interface ADR names. A number that fits
-// the field and is not among them is refused with the reason.
-const codesOf: Record<string, { known: string[]; reason: string }> = {
-  kind: { known: ["1", "2", "3"], reason: "unknown-code" },
-  queue: { known: ["1", "2"], reason: "unknown-code" },
-  answer: { known: ["1", "2"], reason: "unknown-code" },
-  version: { known: ["1"], reason: "version" },
+// Number fields with a refusal reason of their own: the amounts, a deposit number and a position
+// in the note tree. Any other number must fit its field.
+const amounts = ["amount", "share", "quickFee", "payoutTip", "amountReceived", "amountCredited", "alreadyTaken"];
+const numbersWithReason = [...amounts, "depositNumber", "position"];
+
+// Numbers that the ADR holds below what their field could take, with no refusal reason: the
+// landing part of section 4 and the notes in the tree of section 3. One above stops the program.
+const highestOf: Record<string, bigint> = { landingPart: 10000n, notesInTree: 2n ** 34n };
+
+// The codes and the note version that sections 2, 3, 6 and 7 of the interface ADR name, by label:
+// kind is another field in 0x0401, in 0x0501 and in 0x0602. A number that fits the field and is
+// not among them is refused with the reason.
+const unknownCode = (...known: string[]) => ({ known, reason: "unknown-code" });
+const noteVersion = { known: ["1"], reason: "version" };
+const codesOf: Record<string, Record<string, { known: string[]; reason: string }>> = {
+  "0x0101": { version: noteVersion },
+  "0x0401": { kind: unknownCode("1", "2", "3") },
+  "0x0407": { queue: unknownCode("1", "2"), answer: unknownCode("1", "2") },
+  "0x0501": { kind: unknownCode("1", "2", "3", "4") },
+  "0x0601": { version: noteVersion },
+  "0x0602": { kind: unknownCode("1", "2") },
 };
-const reasonOf = (name: string, value: string): string | undefined =>
-  codesOf[name] === undefined || codesOf[name].known.includes(value) ? undefined : codesOf[name].reason;
+
+// Section 5: at most two significant digits in the decimal number.
+const twoDigits = (value: string): boolean => value.replace(/0+$/, "").length <= 2;
+const feeAndTip = ["quickFee", "payoutTip"];
+
+// The reason that the ADR gives for one value of one field, where the value has the bytes of its
+// field. Section 0 point 7: the interface version is 0x0100.
+function reasonOf(label: string, name: string, value: string): string | undefined {
+  const code = codesOf[label]?.[name];
+  if (code !== undefined) return code.known.includes(value) ? undefined : code.reason;
+  if (name === "interfaceVersion") return value === "0x0100" ? undefined : "version";
+  if (["0x0301", "0x0302"].includes(label) && feeAndTip.includes(name)) return twoDigits(value) ? undefined : "digits";
+  return undefined;
+}
 
 type Tree = { levels: number; place: string; pathBytes?: number; leafLabel?: string };
 const treeOf: Record<string, Tree> = {
@@ -124,23 +282,55 @@ const treeOf: Record<string, Tree> = {
   "0x040a": { levels: 16, place: "depositNumber", pathBytes: 1536, leafLabel: "0x0409" },
 };
 
-function expectedBytes(label: string, input: Fields): Uint8Array {
-  const bytes = new Uint8Array(lengthOf[label]);
-  bytes.set(fromHex(label), 0);
-  let values = input;
+// The values of a layout by its names, where they are not the fields of the input as given.
+function valuesOf(label: string, input: Fields): Fields {
   if (label === "0x0107") {
     const [lowerMarker, higherMarker] = [input.firstMarker, input.secondMarker].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
-    values = { lowerMarker, higherMarker };
+    return { lowerMarker, higherMarker };
   }
+  // Section 4: the number of the lines, and the hash 0x0303 of all of them.
+  if (label === "0x0502") {
+    const hashOfLines = hex(keccak256(expectedBytes("0x0303", { lines: input.lines })));
+    return { ...input, numberOfLines: String(input.lines.length), hashOfLines };
+  }
+  if (label === "0x0503") {
+    const keys = input.seats.flatMap((seat: Fields, i: number) => [[`leanSphincsKey ${i}`, seat.leanSphincsKey], [`slhDsaKey ${i}`, seat.slhDsaKey]]);
+    return Object.fromEntries(keys);
+  }
+  // SIE-258 rule 5: the note of a deposit holds the amount credited, the credits and the note version.
+  if (label === "0x0601") {
+    const { keyRoot, spendSecretHash, randomness, keyIndex, amountCredited: amount, asset, feeCredits, version } = input;
+    const note = { keyRoot, spendSecretHash, randomness, keyIndex, amount, asset, feeCredits, version };
+    return { ...input, noteHash: hex(keccak256(expectedBytes("0x0101", note))) };
+  }
+  return input;
+}
+
+function expectedBytes(label: string, input: Fields): Uint8Array {
+  // Section 1: the label, then every line with its own label.
+  if (label === "0x0303") {
+    return Uint8Array.from(Buffer.concat([fromHex(label), ...input.lines.map((line: Fields) => expectedBytes("0x0302", line))]));
+  }
+  const bytes = new Uint8Array(lengthOf[label]!);
+  bytes.set(fromHex(label), 0);
+  const values = valuesOf(label, input);
   for (const [name, offset, width] of layoutOf[label]) {
     const value: string = values[name];
-    bytes.set(fromHex(value.startsWith("0x") ? value : "0x" + BigInt(value).toString(16).padStart(2 * width, "0")), offset);
+    const part = fromHex(value.startsWith("0x") ? value : "0x" + BigInt(value).toString(16).padStart(2 * width, "0"));
+    assert.equal(part.length, width, `${label}: ${name} has the bytes of its field`);
+    bytes.set(part, offset);
   }
   return bytes;
 }
 
 const expectedResult = (label: string, bytes: Uint8Array): Uint8Array =>
   label in shakeOutput ? shake256(bytes, shakeOutput[label]) : keccak256(bytes);
+
+// Section 9: ASCII SIETCH (6), the label of the message (2), Keccak-256 of the full message (32).
+const expectedSigned = (label: string, result: Uint8Array): string => "0x534945544348" + label.slice(2) + hex(result).slice(2);
+
+// Bytes with the label of one case.
+const lengthFor = (c: Case): number => lengthOf[c.label] ?? 2 + 162 * c.input.lines.length;
 
 // A path by key, typed from ADR-112: sibling n has its bit in byte 47 - floor(n / 8) of the map,
 // with the value 2^(n mod 8), and the siblings whose bits are set follow the map in rising order.
@@ -201,7 +391,10 @@ function checkHashed(c: Worked): void {
   assert.ok(c.bytes === hex(bytes), `${c.id}: bytes`);
   assert.ok(c.result === hex(result), `${c.id}: result`);
   if (c.label === "0x0903") assert.ok(c.keyIndex === String(result[0] * 256 + result[1]), `${c.id}: keyIndex`);
-  assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "result", ...(c.label === "0x0903" ? ["keyIndex"] : [])], c.id);
+  const signed = signedLabels.includes(c.label);
+  if (signed) assert.ok(c.signed === expectedSigned(c.label, result), `${c.id}: signed`);
+  const after = [...(c.label === "0x0903" ? ["keyIndex"] : []), ...(signed ? ["signed"] : [])];
+  assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "result", ...after], c.id);
 }
 
 function checkTree(c: Worked): void {
@@ -324,10 +517,20 @@ test("the test's own layouts fill each length of this round and cover every labe
       assert.equal(at, offset, `${label}: ${name}`);
       offset += width;
     }
-    assert.equal(offset, lengthOf[label], label);
+    // 0x0303 alone has no single length: its lines follow the label.
+    assert.equal(offset, label === "0x0303" ? 2 : lengthOf[label], label);
   }
+  assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303"]);
   assert.deepEqual([...new Set(given.cases.map((c) => c.label))].sort(), Object.keys(lengthOf).sort());
   for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
+});
+
+test("the widths in the program's layouts add up to the length of each label, and in 0x0303 to that of one line", () => {
+  assert.deepEqual(Object.keys(layouts), Object.keys(lengthOf));
+  for (const [label, layout] of Object.entries(layouts)) {
+    const bytes = layout.reduce((sum, field) => sum + field.bytes, 2);
+    assert.equal(bytes, lengthOf[label] ?? 2 + 162, label);
+  }
 });
 
 test("the program's table has the three labels of the SIETCH reserves and not 0x0512", () => {
@@ -430,8 +633,12 @@ test("every good case has the bytes of its layout, the length of its label and t
       continue;
     }
     checkHashed(c);
-    assert.equal((c.bytes!.length - 2) / 2, lengthOf[c.label], `${c.id}: length`);
+    assert.equal((c.bytes!.length - 2) / 2, lengthFor(c), `${c.id}: length`);
     assert.equal((c.result!.length - 2) / 2, shakeOutput[c.label] ?? 32, `${c.id}: length of the result`);
+    if (c.signed !== undefined) assert.equal((c.signed.length - 2) / 2, 40, `${c.id}: length of the signed bytes`);
+  }
+  for (const label of Object.keys(lengthOf)) {
+    assert.ok(cases.some((c) => c.label === label && !isEmptyNode(c)), `the inputs have a good case of ${label}`);
   }
   for (const label of Object.keys(treeOf)) {
     assert.ok(cases.some((c) => c.label === label && isEmptyNode(c)), `the inputs have an empty node of ${label}`);
@@ -477,20 +684,59 @@ test("a refused and a madeFrom that are wrong change nothing in the output", (t)
 
 // ---- Changed inputs that stay good.
 
-test("one changed byte or number in any field gives other bytes and another result, or the refusal of a code that the ADR does not name", (t) => {
+test("one changed byte or number in any field gives other bytes and another result, or the refusal that the ADR gives for the new value", (t) => {
   const cases: Case[] = [];
   const reasons: (string | undefined)[] = [];
+  const refusals: string[] = [];
   for (const label of Object.keys(lengthOf)) {
     const base = firstGood(label, false);
     cases.push(base);
     reasons.push(undefined);
-    for (const [name, value] of Object.entries(base.input)) {
-      const other = value.startsWith("0x") ? otherLastDigit(value) : oneMore(value);
-      cases.push(changed(base.id, `${name} changed`, (c) => (c.input[name] = other)));
-      reasons.push(reasonOf(name, other));
-    }
+    // Every text of the input, also in each object of a list. A line in a list is a 0x0302.
+    const each = (of: string, fields: Fields, at: (c: Case) => Fields, where: string): void => {
+      for (const [name, value] of Object.entries(fields)) {
+        if (Array.isArray(value)) {
+          for (const i of value.keys()) each(name === "lines" ? "0x0302" : of, value[i], (c) => at(c)[name][i], `${name} ${i}: `);
+          continue;
+        }
+        // One more leaves a fee or a tip with three digits or more, so each also gets ten times as much.
+        const others = value.startsWith("0x") ? [otherLastDigit(value)] : [oneMore(value)];
+        if (reasonOf(of, name, others[0]) === "digits") others.push(value + "0");
+        for (const other of others) {
+          cases.push(changed(base.id, `${where}${name} changed to ${other.length} characters`, (c) => (at(c)[name] = other)));
+          reasons.push(reasonOf(of, name, other));
+          if (reasons.at(-1) !== undefined) refusals.push(`${label} ${name}: ${reasons.at(-1)}`);
+        }
+      }
+    };
+    each(label, base.input, (c) => c.input, "");
   }
-  assert.deepEqual(reasons.filter((reason) => reason !== undefined), ["version"]);
+  // By hand from the ADR. One more than version 1 is no note version. Another last digit of
+  // 0x0100 is no interface version, in each of the seven signed messages. One more than the fee
+  // or the tip of the first good tag and line, and of the one line of the first good 0x0303 and
+  // 0x0502, has more than two significant digits.
+  assert.deepEqual(refusals.sort(), [
+    "0x0101 version: version",
+    "0x0301 payoutTip: digits",
+    "0x0301 quickFee: digits",
+    "0x0302 payoutTip: digits",
+    "0x0302 quickFee: digits",
+    "0x0303 payoutTip: digits",
+    "0x0303 quickFee: digits",
+    "0x0501 interfaceVersion: version",
+    "0x0502 interfaceVersion: version",
+    "0x0502 payoutTip: digits",
+    "0x0502 quickFee: digits",
+    "0x0504 interfaceVersion: version",
+    "0x0505 interfaceVersion: version",
+    "0x0506 interfaceVersion: version",
+    "0x0507 interfaceVersion: version",
+    "0x0509 interfaceVersion: version",
+    "0x0601 version: version",
+  ]);
+  // 2 keys in each of 20 seats, 8 fields in one line, and ten times the fee and the tip.
+  assert.equal(cases.filter((c) => c.id.includes("seats ")).length, 40);
+  assert.equal(cases.filter((c) => c.id.includes("lines 0: ")).length, 2 * (8 + 2));
   const worked = workedOut(t, cases);
   let base = worked[0];
   for (const [i, c] of worked.entries()) {
@@ -503,38 +749,65 @@ test("one changed byte or number in any field gives other bytes and another resu
     else {
       assert.ok(c.id.startsWith(`${base.id}, `), c.id);
       assert.ok(c.bytes !== base.bytes && c.result !== base.result, `${c.id}: bytes and result differ`);
+      assert.ok(c.signed === undefined || c.signed !== base.signed, `${c.id}: the signed bytes differ`);
     }
   }
 });
 
-test("the largest number that fits a field is packed whole, or refused where the field holds a code or the version", (t) => {
+test("the largest number that a field may hold is packed whole, or refused where the field holds a code or the version", (t) => {
   const cases: Case[] = [];
+  const refusals: string[] = [];
   const reasons: (string | undefined)[] = [];
   for (const [label, layout] of Object.entries(layoutOf)) {
     const base = firstGood(label, false);
     for (const [name, , width] of layout) {
       if (base.input[name]?.startsWith("0x") !== false || numbersWithReason.includes(name)) continue;
-      const largest = String(2n ** BigInt(8 * width) - 1n);
+      const largest = String(highestOf[name] ?? 2n ** BigInt(8 * width) - 1n);
       cases.push(changed(base.id, `largest ${name}`, (c) => (c.input[name] = largest)));
-      reasons.push(reasonOf(name, largest));
+      reasons.push(reasonOf(label, name, largest));
+      if (reasons.at(-1) !== undefined) refusals.push(`${label} ${name}: ${reasons.at(-1)}`);
     }
   }
-  assert.equal(cases.length, 21);
-  assert.deepEqual(reasons.filter((reason) => reason !== undefined), ["version", "unknown-code", "unknown-code", "unknown-code"]);
+  // By hand from the tables of the ADR: the number fields of each label that the inputs give,
+  // without the amounts, deposit numbers and positions. 21 up to 0x0902 before round 2a, then
+  // 1 in a tag, 1 in a line, 14 in a root, 7 in a Quick batch, 3 + 4 + 4 + 2 + 3 in the
+  // messages 0x0504 to 0x0509, 9 in a deposit record and 8 in a request or claim record.
+  assert.equal(cases.length, 21 + 1 + 1 + 14 + 7 + 3 + 4 + 4 + 2 + 3 + 9 + 8);
+  assert.deepEqual(refusals, [
+    "0x0101 version: version",
+    "0x0401 kind: unknown-code",
+    "0x0407 queue: unknown-code",
+    "0x0407 answer: unknown-code",
+    "0x0501 kind: unknown-code",
+    "0x0601 version: version",
+    "0x0602 kind: unknown-code",
+  ]);
   for (const [i, c] of workedOut(t, cases).entries()) {
     if (reasons[i] === undefined) checkHashed(c);
     else checkRefused(c, reasons[i]);
   }
 });
 
-test("each spend kind, queue, answer and version that the ADR names is worked out", (t) => {
+test("each kind, queue, answer and version that the ADR names is worked out", (t) => {
   const cases: Case[] = [];
-  for (const [id, names] of [["spend-label-leaf-slow", ["kind"]], ["answer-leaf-pay", ["queue", "answer"]], ["note-0001", ["version"]]] as [string, string[]][]) {
+  const fields: [string, string[]][] = [
+    ["spend-label-leaf-slow", ["kind"]],
+    ["answer-leaf-pay", ["queue", "answer"]],
+    ["note-0001", ["version"]],
+    ["root-normal", ["kind"]],
+    ["deposit-with-pack", ["version"]],
+    ["record-request", ["kind"]],
+  ];
+  for (const [id, names] of fields) {
+    const { label } = plain(id);
     for (const name of names) {
-      for (const value of codesOf[name].known) cases.push(changed(id, `${name} ${value}`, (c) => (c.input[name] = value)));
+      for (const value of codesOf[label][name].known) cases.push(changed(id, `${name} ${value}`, (c) => (c.input[name] = value)));
     }
   }
-  assert.equal(cases.length, 8);
+  // 3 spend kinds, 2 queues, 2 answers and 1 note version, then 4 kinds of a root, the note
+  // version of a deposit record and 2 kinds of a record.
+  assert.equal(cases.length, 8 + 4 + 1 + 2);
+  assert.deepEqual(fields.map(([id]) => plain(id).label).sort(), Object.keys(codesOf));
   for (const c of workedOut(t, cases)) checkHashed(c);
 });
 
@@ -615,6 +888,124 @@ test("where nothing is hashed the result stands without bytes", (t) => {
   assert.ok(root.result === listed, root.id);
   assert.deepEqual(Object.keys(oneNode), ["id", "label", "input", "result"]);
   assert.ok(oneNode.result === bytes32("00"), oneNode.id);
+});
+
+// ---- Lines, signed messages and records.
+
+const round2a = ["0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503", "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602"];
+const two96 = 2n ** 96n;
+const emptySeat = { leanSphincsKey: "0x" + "00".repeat(40), slhDsaKey: bytes32("00") };
+
+// A tag and a line with the largest share and neither fee nor tip, so that one of the two can
+// take a large value alone.
+for (const id of ["tag-largest-share", "line-largest-share"]) {
+  const { label, input } = plain(id);
+  made.push({ id: `${id}-no-fee`, label, input: { ...input, quickFee: "0", payoutTip: "0" } });
+}
+
+test("the inputs have a good case of each of the fourteen labels of round 2a, and the test has its layout", () => {
+  assert.equal(round2a.length, 14);
+  for (const label of round2a) {
+    assert.ok(Object.hasOwn(layoutOf, label) && Object.hasOwn(lengthOf, label), label);
+    firstGood(label, false);
+  }
+});
+
+test("signed stands directly after result in every good case of the seven signed messages, and in no other case", () => {
+  assert.equal(signedLabels.length, 7);
+  for (const c of ownCases) {
+    const keys = Object.keys(c);
+    const signed = c.refused === undefined && signedLabels.includes(c.label);
+    assert.equal(keys.includes("signed"), signed, c.id);
+    if (!signed) continue;
+    assert.equal(keys[keys.indexOf("result") + 1], "signed", c.id);
+    const [head, hash] = ["0x534945544348" + c.label.slice(2), c.result!.slice(2)];
+    assert.ok(c.signed === head + hash && c.signed.length === 82, `${c.id}: SIETCH, the label and the result`);
+  }
+  for (const label of signedLabels) {
+    assert.ok(ownCases.some((c) => c.label === label && c.signed !== undefined), `the inputs have a good case of ${label}`);
+  }
+});
+
+test("the hash of the lines in a Quick batch is the result of 0x0303 for the same lines, behind their number", (t) => {
+  const batches = good.filter((c) => c.label === "0x0502").map((c) => plain(c.id));
+  assert.deepEqual([...new Set(batches.map((c) => c.input.lines.length))].sort((a, b) => a - b), [1, 2, 32]);
+  const worked = workedOut(t, batches.flatMap((c) => [c, { id: `${c.id}, its lines alone`, label: "0x0303", input: { lines: c.input.lines } }]));
+  for (let i = 0; i < worked.length; i += 2) {
+    const [batch, lines] = [worked[i], worked[i + 1]];
+    const bytes = fromHex(batch.bytes!);
+    assert.ok(lines.result !== undefined && hex(bytes.subarray(156, 188)) === lines.result, `${batch.id}: the hash of the lines`);
+    assert.ok(bytes[154] * 256 + bytes[155] === batch.input.lines.length, `${batch.id}: the number of the lines`);
+  }
+});
+
+test("the note hash in a deposit record is the result of 0x0101 for the amount credited, and not for the amount received", (t) => {
+  const records = good.filter((c) => c.label === "0x0601").map((c) => plain(c.id));
+  const noteOf = (c: Case, which: string): Case => {
+    const { keyRoot, spendSecretHash, randomness, keyIndex, asset, feeCredits, version } = c.input;
+    return { id: `${c.id}, the note with ${which}`, label: "0x0101", input: { keyRoot, spendSecretHash, randomness, keyIndex, amount: c.input[which], asset, feeCredits, version } };
+  };
+  const worked = workedOut(t, records.flatMap((c) => [c, noteOf(c, "amountCredited"), noteOf(c, "amountReceived")]));
+  const differing: string[] = [];
+  for (let i = 0; i < worked.length; i += 3) {
+    const [record, credited, received] = worked.slice(i, i + 3);
+    const noteHash = hex(fromHex(record.bytes!).subarray(171, 203));
+    assert.ok(credited.result !== undefined && noteHash === credited.result, `${record.id}: the note hash is that of the note with the amount credited`);
+    if (record.input.amountCredited === record.input.amountReceived) continue;
+    differing.push(record.id);
+    assert.ok(received.result !== undefined && noteHash !== received.result, `${record.id}: the note hash is not that of the note with the amount received`);
+  }
+  assert.ok(differing.includes("deposit-with-pack"), "the two amounts of deposit-with-pack differ");
+});
+
+// Good cases at the edge of a rule, each with one changed field.
+const accepting: Case[] = [
+  ...["tag-0001", "line-0001"].flatMap((id) => [
+    ...feeAndTip.flatMap((name) => ["0", "7", "99", "990", "79000"].map((digits) => changed(id, `${name} ${digits}`, (c) => (c.input[name] = digits)))),
+    // Their quick fee is 12,000 and their tip 3,400.
+    changed(id, "fee and tip equal to the share", (c) => (c.input.share = "15400")),
+    changed(id, "share 2^96 - 1", (c) => (c.input.share = String(two96 - 1n))),
+  ]),
+  // 79 x 10^27 is the largest amount of two significant digits that 12 bytes hold.
+  ...["tag-largest-share-no-fee", "line-largest-share-no-fee"].flatMap((id) =>
+    feeAndTip.map((name) => changed(id, `${name} 79 x 10^27`, (c) => (c.input[name] = "79" + "0".repeat(27)))),
+  ),
+  ...["lines-32", "quick-batch-32"].map((id) => changed(id, "the first line alone", (c) => (c.input.lines.length = 1))),
+  ...[0, 19].map((seat) => changed("validator-set-full", `seat ${seat} empty`, (c) => (c.input.seats[seat] = emptySeat))),
+  ...["amountReceived", "amountCredited"].map((name) => changed("deposit-with-pack", `${name} 2^96 - 1`, (c) => (c.input[name] = String(two96 - 1n)))),
+  ...["1", String(2n ** 32n - 1n)].map((number) => changed("deposit-with-pack", `deposit number ${number}`, (c) => (c.input.depositNumber = number))),
+  ...["amount", "alreadyTaken"].map((name) => changed("record-request", `${name} 2^96 - 1`, (c) => (c.input[name] = String(two96 - 1n)))),
+  changed("record-request", "position 2^34 - 1", (c) => (c.input.position = String(2n ** 34n - 1n))),
+];
+
+test("a value at the edge of its rule is worked out", (t) => {
+  const bases = [...new Set(accepting.map((c) => c.id.split(", ")[0]))].map(plain);
+  const worked = workedOut(t, [...bases, ...accepting]);
+  for (const c of worked) checkHashed(c);
+  for (const c of worked.slice(bases.length)) {
+    const base = worked.find((other) => other.id === c.id.split(", ")[0])!;
+    assert.ok(c.bytes !== base.bytes && c.result !== base.result, `${c.id}: bytes and result differ`);
+  }
+});
+
+test("lines and seats are packed in the order of the input: two in the other order give other bytes", (t) => {
+  const swapLast = (list: Fields[]): void => {
+    list.push(list.splice(-2, 1)[0]);
+  };
+  const cases = [
+    ...["lines-2", "lines-32", "quick-batch-2", "quick-batch-32"].flatMap((id) => [plain(id), changed(id, "the last two lines in the other order", (c) => swapLast(c.input.lines))]),
+    plain("validator-set-full"),
+    changed("validator-set-full", "the last two seats in the other order", (c) => swapLast(c.input.seats)),
+  ];
+  const worked = workedOut(t, cases);
+  for (let i = 0; i < worked.length; i += 2) {
+    const [base, other] = [worked[i], worked[i + 1]];
+    assert.notDeepEqual(other.input, base.input, other.id);
+    checkHashed(base);
+    checkHashed(other);
+    assert.ok(other.bytes !== base.bytes && other.result !== base.result, `${other.id}: bytes and result differ`);
+    assert.ok(other.bytes!.length === base.bytes!.length, `${other.id}: as many bytes`);
+  }
 });
 
 // ---- Paths by key. The examples of ADR-112 are the known answers from outside.
@@ -949,6 +1340,102 @@ const refusing: [reason: string, c: Case][] = [
   ["path", changed("example-entry", "shown for the empty place beside it", (c) => (c.input.shownFor = { key: key32(exampleKey ^ 1n) }))],
 ];
 
+// Round 2a. Section 5: a tag and a line.
+for (const id of ["tag-0001", "line-0001"]) {
+  refusing.push(
+    // Their quick fee is 12,000 and their tip 3,400.
+    ["fee-above-share", changed(id, "share one below fee and tip", (c) => (c.input.share = "15399"))],
+    ["amount", changed(id, "share 2^96", (c) => (c.input.share = String(two96)))],
+    ...feeAndTip.flatMap((name) =>
+      ["101", "123", "12300"].map((digits): [string, Case] => ["digits", changed(id, `${name} ${digits}`, (c) => (c.input[name] = digits))]),
+    ),
+  );
+}
+for (const id of ["tag-no-fee-no-change", "line-no-fee-no-change"]) {
+  refusing.push(["share-zero", changed(id, "share 0", (c) => (c.input.share = "0"))]);
+}
+for (const id of ["tag-largest-share", "line-largest-share"]) {
+  // Their quick fee is 79 x 10^27. With a tip of 10^27 the sum is 80 x 10^27, above 2^96: cut
+  // to 12 bytes it would be below the share.
+  refusing.push(["fee-above-share", changed(id, "fee and tip above 2^96", (c) => (c.input.payoutTip = "1" + "0".repeat(27)))]);
+  for (const name of feeAndTip) {
+    refusing.push(
+      ["digits", changed(`${id}-no-fee`, `${name} 2^96 - 1`, (c) => (c.input[name] = String(two96 - 1n)))],
+      ["amount", changed(`${id}-no-fee`, `${name} 2^96`, (c) => (c.input[name] = String(two96)))],
+    );
+  }
+}
+// Every hex field of every new label, one byte shorter and one byte longer. The interface
+// version is one of them.
+for (const label of round2a) {
+  const base = firstGood(label, false);
+  for (const [name, value] of Object.entries(base.input)) {
+    if (typeof value !== "string" || !value.startsWith("0x")) continue;
+    refusing.push(
+      ["length", changed(base.id, `short ${name}`, (c) => (c.input[name] = value.slice(0, -2)))],
+      ["length", changed(base.id, `long ${name}`, (c) => (c.input[name] = value + "00"))],
+    );
+  }
+}
+// Section 0 point 7: 0x000a is the version of a draft. 0x0001 has the bytes of 0x0100 in the other order.
+for (const label of signedLabels) {
+  const { id } = firstGood(label, false);
+  for (const version of ["0x000a", "0x0101", "0x0001", "0x0000", "0xffff"]) {
+    refusing.push(["version", changed(id, `interface version ${version}`, (c) => (c.input.interfaceVersion = version))]);
+  }
+  refusing.push(["length", changed(id, "interface version without bytes", (c) => (c.input.interfaceVersion = "0x"))]);
+}
+// Sections 1 and 4: 1 to 32 lines, and a fault in the last line of several.
+for (const id of ["lines-1", "lines-32", "quick-batch-1", "quick-batch-32"]) {
+  refusing.push(["line-count", changed(id, "no lines", (c) => (c.input.lines = []))]);
+}
+for (const id of ["lines-2", "lines-32", "quick-batch-2", "quick-batch-32"]) {
+  const inLast = (reason: string, what: string, change: (line: Fields) => void): [string, Case] => [
+    reason,
+    changed(id, `${what} in the last line`, (c) => change(c.input.lines.at(-1))),
+  ];
+  refusing.push(
+    inLast("share-zero", "share 0 without fee and tip", (line) => Object.assign(line, { share: "0", quickFee: "0", payoutTip: "0" })),
+    inLast("fee-above-share", "share one below fee and tip", (line) => (line.share = String(BigInt(line.quickFee) + BigInt(line.payoutTip) - 1n))),
+    inLast("digits", "quick fee 101", (line) => (line.quickFee = "101")),
+    inLast("digits", "tip 12300", (line) => (line.payoutTip = "12300")),
+    inLast("amount", "share 2^96", (line) => (line.share = String(two96))),
+    inLast("length", "short withdrawal tag", (line) => (line.withdrawalTag = line.withdrawalTag.slice(0, -2))),
+    inLast("length", "long receiver", (line) => (line.receiver += "00")),
+    inLast("length", "short change note hash", (line) => (line.changeNoteHash = line.changeNoteHash.slice(0, -2))),
+  );
+  if (id.endsWith("-32")) {
+    refusing.push(["line-count", changed(id, "33 lines", (c) => c.input.lines.push({ ...c.input.lines[0], marker: bytes32("ee") }))]);
+  }
+}
+// Section 9: the keys of a seat have 40 and 32 bytes.
+for (const name of ["leanSphincsKey", "slhDsaKey"]) {
+  refusing.push(
+    ["length", changed("validator-set-full", `short ${name} in the last seat`, (c) => (c.input.seats[19][name] = c.input.seats[19][name].slice(0, -2)))],
+    ["length", changed("validator-set-full", `long ${name} in the last seat`, (c) => (c.input.seats[19][name] += "00"))],
+  );
+}
+refusing.push(
+  [
+    "length",
+    changed("validator-set-full", "the keys of the last seat in the other order", (c) => {
+      const { leanSphincsKey, slhDsaKey } = c.input.seats[19];
+      c.input.seats[19] = { leanSphincsKey: slhDsaKey, slhDsaKey: leanSphincsKey };
+    }),
+  ],
+  // Sections 3, 6 and 7: the numbers just outside those that the ADR names, and the largest that fits.
+  ...["0", "5", "65535"].map((kind): [string, Case] => ["unknown-code", changed("root-normal", `kind ${kind}`, (c) => (c.input.kind = kind))]),
+  ...["0", "3", "255"].map((kind): [string, Case] => ["unknown-code", changed("record-request", `kind ${kind}`, (c) => (c.input.kind = kind))]),
+  ...["0", "2", "255"].map((version): [string, Case] => ["version", changed("deposit-with-pack", `note version ${version}`, (c) => (c.input.version = version))]),
+  ...["0", String(2n ** 32n), String(2n ** 64n)].map((number): [string, Case] => [
+    "deposit-number",
+    changed("deposit-with-pack", `deposit number ${number}`, (c) => (c.input.depositNumber = number)),
+  ]),
+  ...["amountReceived", "amountCredited"].map((name): [string, Case] => ["amount", changed("deposit-with-pack", `${name} 2^96`, (c) => (c.input[name] = String(two96)))]),
+  ...["amount", "alreadyTaken"].map((name): [string, Case] => ["amount", changed("record-request", `${name} 2^96`, (c) => (c.input[name] = String(two96)))]),
+  ...[2n ** 34n, 2n ** 64n].map((position): [string, Case] => ["position", changed("record-request", `position ${position}`, (c) => (c.input.position = String(position)))]),
+);
+
 test("a refusal is found in every field that has one", (t) => {
   const bases = [...new Set(refusing.map(([, c]) => c.id.split(", ")[0]))].map(plain);
   const worked = workedOut(t, [...bases, ...refusing.map(([, c]) => c)]);
@@ -1077,6 +1564,66 @@ stopping.push([
   "requestNumber in leaves does not fit 8 bytes",
   changed("answers-path-last", "request number of a leaf one above the largest", (c) => (c.input.leaves[1].requestNumber = String(2n ** 64n))),
 ]);
+
+// Round 2a. An unknown and a missing field in each new label.
+for (const label of round2a) {
+  const base = firstGood(label, false);
+  const [first] = Object.keys(base.input);
+  stopping.push(
+    ["unknown field colour in input", changed(base.id, "unknown field", (c) => colour(c.input))],
+    [`field ${first} is missing in input`, changed(base.id, `without ${first}`, (c) => delete c.input[first])],
+  );
+}
+// A number that the ADR holds below what its field could take, one above and at the largest that fits.
+for (const [id, name] of [["quick-batch-1", "landingPart"], ["root-normal", "notesInTree"]]) {
+  const width = layoutOf[plain(id).label].find(([field]) => field === name)![2];
+  for (const value of [highestOf[name] + 1n, 2n ** BigInt(8 * width) - 1n]) {
+    stopping.push([`${name} in input is above ${highestOf[name]}`, changed(id, `${name} ${value}`, (c) => (c.input[name] = String(value)))]);
+  }
+}
+// Lines and seats: what stops inside one of them stops the case.
+for (const id of ["lines-2", "quick-batch-2"]) {
+  stopping.push(
+    ["unknown field colour in lines", changed(id, "unknown field in the last line", (c) => colour(c.input.lines[1]))],
+    ["field share is missing in lines", changed(id, "the last line without its share", (c) => delete c.input.lines[1].share)],
+    [
+      "unknown field oneTimeKey in lines",
+      changed(id, "the last line with the first hash of a tag", (c) => {
+        const { withdrawalTag, ...others } = c.input.lines[1];
+        c.input.lines[1] = { ...others, oneTimeKey: withdrawalTag };
+      }),
+    ],
+    ["asset in lines does not fit 8 bytes", changed(id, "asset of the last line one above the largest", (c) => (c.input.lines[1].asset = String(2n ** 64n)))],
+    ["share in lines is not a whole number in decimal text", changed(id, "share of the last line as a JSON number", (c) => (c.input.lines[1].share = 2000001))],
+    ["marker in lines is not lower-case hex", changed(id, "marker of the last line in capitals", (c) => (c.input.lines[1].marker = bytes32("EE")))],
+    ["lines is not a list", changed(id, "lines is an object", (c) => (c.input.lines = {}))],
+    ["lines is not an object", changed(id, "the last line is text", (c) => (c.input.lines[1] = "1"))],
+  );
+}
+stopping.push(
+  ["unknown field colour in lines", changed("lines-33", "unknown field in the last line of a case that would be refused", (c) => colour(c.input.lines[32]))],
+  ["unknown field colour in lines", changed("quick-batch-33-lines", "unknown field in the last line of a case that would be refused", (c) => colour(c.input.lines[32]))],
+  ["unknown field colour in seats", changed("validator-set-full", "unknown field in the last seat", (c) => colour(c.input.seats[19]))],
+  ["unknown field colour in seats", changed("validator-set-short", "unknown field in the last seat of a case that would be refused", (c) => colour(c.input.seats[19]))],
+  ["field slhDsaKey is missing in seats", changed("validator-set-full", "the last seat without its SLH-DSA key", (c) => delete c.input.seats[19].slhDsaKey)],
+  ["field leanSphincsKey is missing in seats", changed("validator-set-full", "the last seat without its leanSPHINCS key", (c) => delete c.input.seats[19].leanSphincsKey)],
+  ["slhDsaKey in seats is not lower-case hex", changed("validator-set-full", "a key of the last seat in capitals", (c) => (c.input.seats[19].slhDsaKey = bytes32("EE")))],
+  ["seats is not a list", changed("validator-set-full", "seats is an object", (c) => (c.input.seats = {}))],
+  ["seats is not an object", changed("validator-set-full", "the last seat is text", (c) => (c.input.seats[19] = "0x00"))],
+  ["seats does not have 20 entries", changed("validator-set-full", "19 seats", (c) => c.input.seats.pop())],
+  ["seats does not have 20 entries", changed("validator-set-full", "21 seats", (c) => c.input.seats.push(emptySeat))],
+  ["seats does not have 20 entries", changed("validator-set-full", "no seats", (c) => (c.input.seats = []))],
+  // What the program works out is no field of an input.
+  ["unknown field numberOfLines in input", changed("quick-batch-1", "the number of lines given", (c) => (c.input.numberOfLines = "1"))],
+  ["unknown field noteHash in input", changed("deposit-with-pack", "the note hash given", (c) => (c.input.noteHash = bytes32("01")))],
+  ["unknown field signed in input", changed("veto-0001", "the signed bytes given", (c) => (c.input.signed = "0x" + "00".repeat(40)))],
+  // The interface version is hex.
+  ["interfaceVersion in input is not lower-case hex", changed("veto-0001", "interface version in capitals", (c) => (c.input.interfaceVersion = "0x000A"))],
+  ["interfaceVersion in input is not lower-case hex", changed("root-normal", "interface version in decimal", (c) => (c.input.interfaceVersion = "256"))],
+  ["interfaceVersion in input is not lower-case hex", changed("quick-batch-1", "interface version as a JSON number", (c) => (c.input.interfaceVersion = 256))],
+  ["chainId in input is not a whole number in decimal text", changed("root-normal", "chain ID in hex", (c) => (c.input.chainId = "0x7a69"))],
+  ["rootContract in input is not lower-case hex", changed("root-normal", "an address in capitals", (c) => (c.input.rootContract = c.input.rootContract.replace("a0", "A0")))],
+);
 
 for (const [message, c] of stopping) {
   test(`the program stops, names the case and writes nothing: ${c.id}`, (t) => {

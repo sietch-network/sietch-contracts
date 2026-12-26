@@ -17,7 +17,7 @@ INPUTS = "inputs.json"
 # Cases that wait until both programs know them. Neither file need be there. The tests of
 # both programs work out inputs-next.json, so cases that a program does not know yet wait
 # in the other file.
-WAITING_INPUTS = ("inputs-next.json", "inputs-round-2a.json")
+WAITING_INPUTS = ("inputs-next.json", "inputs-round-2b.json")
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
 
@@ -29,18 +29,32 @@ LOWEST_GENERATION = 0x8000
 LATER_ROUNDS = frozenset(
     """
     0x0203 0x0204
-    0x0508
-    0x050b 0x050c 0x050d 0x050e 0x050f 0x0510 0x0511
+    0x050f 0x0510 0x0511
     0x0701 0x0702
     0x0801 0x0802 0x0803 0x0804 0x0805 0x0806 0x0807
     0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
     0x090c 0x090d 0x090e 0x090f 0x0910 0x0911 0x0912 0x0913
-    0xff01 0xff02 0xff03
     """.split()
 )
 
 # Fixed lengths with whole numbers only: no hex field can be a byte short or long.
 NO_HEX_FIELD = frozenset({"0x0108", "0x0407"})
+
+# The label of an owner or watcher action. It is one layout for each action code (SIE-232
+# rule 5), and each code has a fixed length. The codes are typed from ADR-101 section 9
+# and ADR-113 point 4. 0x0018 is retired.
+ACTION = "0x0508"
+ACTION_CODES = tuple(
+    """
+    0x0001 0x0002 0x0003 0x0004 0x0005 0x0006 0x0007 0x0008 0x0009 0x000a 0x000b 0x000c
+    0x000d 0x000e 0x000f 0x0010 0x0011 0x0012 0x0013 0x0014 0x0015 0x0016 0x0017
+    0x0019 0x001a 0x001b 0x001c
+    """.split()
+)
+# Labels whose length varies and that still need a case one byte short and one long.
+VARYING_WITH_LENGTH_CASES = frozenset({"0x0303", "0x050d", "0x050e", "0xff03"})
+# Hex fields that may have any length, so one byte less or more in them is no wrong length.
+VARYING_HEX_FIELDS = frozenset({"networkName"})
 
 REASONS = frozenset(
     """
@@ -52,26 +66,34 @@ REASONS = frozenset(
 # Every field of an input by its form, so a misspelled name cannot pass unchecked.
 HEX_FIELDS = frozenset(
     """
-    blobChain changeNoteHash child0 child1 child2 child3 contract dataHash
-    depositTreeRoot disputedTreeRoot ethereumBlockHash firstMarker interfaceVersion key
-    keyRoot lastSietchBlockHash leaf leanSphincsKey lineId marker newRootContract
-    newSetHash nextSetHash node noteHash noteLeaf noteTreeRoot number oneTimeKey owner
-    parentRootHash payerSecret randomness receiver requestAnswersRoot rootContract
-    rootHash salt secondMarker seed sietchBlockHash signingSetHash slhDsaKey
-    spendLabelTreeRoot spendSecret spendSecretHash taggingBlockHash value
+    actionCode address backupBridgeKey backupKey blobChain bridgeKey cancelledActionCode
+    changeNoteHash child0 child1 child2 child3 codeHash contract dataHash
+    depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash extraBytes feePot
+    firstMarker firstNewKey interfaceVersion key keyRoot lastSietchBlockHash leaf
+    leanSphincsKey lineId linkKey listContract marker nameAndKeysHash networkName
+    newAddress newOracleContract newRootContract newSetHash nextSetHash node noteHash
+    noteLeaf noteTreeRoot number oldKey oneTimeKey owner paidSeatsMap parentRootHash
+    payAddress payerSecret publicKey randomNumber randomness receiver requestAnswersRoot
+    rootContract rootHash salt secondMarker secondNewKey seed sietchBlockHash
+    signingSetHash slhDsaKey spendLabelTreeRoot spendSecret spendSecretHash
+    stateHashBefore taggingBlockHash token value votingKeyMlDsa votingKeySlhDsa
     withdrawalLinesRoot withdrawalTag
     """.split()
 )
 NUMBER_FIELDS = frozenset(
     """
     actionNumber addressNumber alreadyTaken amount amountCredited amountReceived answer
-    asset batchNumber chainId dataLength deadline depositNumber ethereumBlockNumber
-    ethereumBlockTime feeCharged feeCredits gasDeposit generation highestDepositCovered
-    highestFeeAccepted index keyIndex kind landingPart lastNormalRequestAnswered
-    lastReopenedPlaceAnswered lastSietchBlockNumber level lineIndex newGeneration
-    notesInTree numberOfLines outputIndex payoutTip position queue quickFee recordNumber
-    reference requestNumber restartNumber revealBlock revealTime rootHeight sealTime share
-    sibling sietchBlockNumber taggingBlockNumber version
+    archiveWeiADay asset batchNumber cancelledActionNumber chainId currentQuickNumber
+    currentRestartNumber dataLength date dayMade deadline depositNumber endDate
+    ethereumBlockNumber ethereumBlockTime feeCharged feeCredits fileDate firstSeat
+    gasDeposit generation highestDepositCovered highestFeeAccepted holdActionNumber
+    index keyIndex keyType kind landingPart lastNormalRequestAnswered
+    lastReopenedPlaceAnswered lastSietchBlockNumber lengthInSeconds level lineEWeiADay
+    lineIndex messageNumber newCap newFee newGeneration notesInTree numberOfLines
+    outputIndex payoutTip place position queue quickFee recordNumber reference
+    requestNumber restartNumber revealBlock revealTime rootHeight sealTime seat
+    secondSeat share sibling sietchBlockNumber taggingBlockNumber tokenAmount
+    updateNumber validatorWeiADay version watcherWeiADay weiPerCredit
     """.split()
 )
 # The fields that change a path by key, each with the one key that it holds.
@@ -83,7 +105,19 @@ KEY_PATH_FIELDS = {
 }
 TREES_BY_KEY = frozenset({"0x0402", "0x0404"})
 GROUP_FIELDS = frozenset(
-    {"changedSibling", "leaves", "lines", "nodes", "pathOf", "seats", "shownFor", *KEY_PATH_FIELDS}
+    {
+        "additions",
+        "addresses",
+        "changedSibling",
+        "leaves",
+        "lines",
+        "nodes",
+        "pathOf",
+        "removals",
+        "seats",
+        "shownFor",
+        *KEY_PATH_FIELDS,
+    }
 )
 
 HEX = re.compile(r"0x(?:[0-9a-f]{2})*")
@@ -240,6 +274,11 @@ def check_case(case: dict, lengths: dict, file: str):
         raise Refused("input is not an object")
     check_fields(case["input"], forbidden, file)
     check_key_path_fields(case)
+    code = case["input"].get("actionCode")
+    if label == ACTION and "refused" not in case and code not in ACTION_CODES:
+        raise Refused(
+            f"a good case of label {ACTION} has an action code of the list, not {code!r}"
+        )
 
 
 def case_problems(files: dict[str, list], lengths: dict) -> list[str]:
@@ -271,6 +310,8 @@ def size_change(good: dict, other: dict) -> int | None:
     if len(changed) != 1:
         return None
     before, after = good[changed[0]], other[changed[0]]
+    if changed[0] in VARYING_HEX_FIELDS:
+        return None
     if changed[0] in HEX_FIELDS:
         return (len(after) - len(before)) // 2
     if not (isinstance(before, list) and isinstance(after, list) and len(before) == len(after)):
@@ -279,31 +320,43 @@ def size_change(good: dict, other: dict) -> int | None:
     return size_change(*objects[0]) if len(objects) == 1 else None
 
 
+def layouts(cases: list, lengths: dict) -> list[tuple[str, str, list]]:
+    """Every layout as its name, its label and its cases. A case of an action whose code
+    is not on the list belongs to none."""
+    found = []
+    for label in lengths:
+        own = [case for case in cases if case["label"] == label]
+        if label != ACTION:
+            found.append((f"label {label}", label, own))
+            continue
+        for code in ACTION_CODES:
+            coded = [case for case in own if case["input"].get("actionCode") == code]
+            found.append((f"label {label} with action code {code}", label, coded))
+    return found
+
+
 def coverage_problems(cases: list, lengths: dict) -> list[str]:
     found = []
-    for label, fixed in lengths.items():
-        own = [case for case in cases if case["label"] == label]
+    for name, label, own in layouts(cases, lengths):
         if label in LATER_ROUNDS:
             if own:
-                found.append(f"label {label} has a case, take it off the later-round list")
+                found.append(f"{name} has a case, take it off the later-round list")
             continue
         good = [case["input"] for case in own if "refused" not in case]
         if not good:
-            found.append(f"label {label} has no good case")
+            found.append(f"{name} has no good case")
         elif label in NO_HEX_FIELD:
             found += [
-                f"label {label} is on the no-hex list, but case {case['id']} has a hex field"
+                f"{name} is on the no-hex list, but case {case['id']} has a hex field"
                 for case in own
                 if HEX_FIELDS & case["input"].keys()
             ]
-        elif fixed:
+        elif lengths[label] or label == ACTION or label in VARYING_WITH_LENGTH_CASES:
             wrong = [case["input"] for case in own if case.get("refused") == "length"]
             changes = {size_change(a, b) for a in good for b in wrong}
             for change, word in ((-1, "short"), (1, "long")):
                 if change not in changes:
-                    found.append(
-                        f"label {label} has no refused case that is one byte too {word}"
-                    )
+                    found.append(f"{name} has no refused case that is one byte too {word}")
     return found
 
 
@@ -365,14 +418,10 @@ def origin_problems(cases: list) -> list[str]:
 
 
 def equal_value_problems(cases: list, lengths: dict) -> list[str]:
-    """Labels where a program could swap two fields and no good case would show it."""
+    """Layouts where a program could swap two fields and no good case would show it."""
     found = []
-    for label in lengths:
-        good = [
-            case["input"]
-            for case in cases
-            if case["label"] == label and "refused" not in case
-        ]
+    for name, _, own in layouts(cases, lengths):
+        good = [case["input"] for case in own if "refused" not in case]
         for kind, known in (("number", NUMBER_FIELDS), ("hex", HEX_FIELDS)):
             names = set().union(*(known & fields.keys() for fields in good))
             if len(names) < 2:
@@ -382,9 +431,7 @@ def equal_value_problems(cases: list, lengths: dict) -> list[str]:
                 and len({fields[name] for name in names}) == len(names)
                 for fields in good
             ):
-                found.append(
-                    f"label {label} has no good case with all its {kind} fields different"
-                )
+                found.append(f"{name} has no good case with all its {kind} fields different")
     return found
 
 

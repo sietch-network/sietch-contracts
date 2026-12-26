@@ -23,7 +23,7 @@ def made_up_labels() -> list:
         label("0x0101", "4"),
         label("0x0108", "20"),  # on the list of labels without a hex field
         label("0x0109", None),
-        label("0x0508", "564"),  # on the list of later rounds
+        label("0x0801", "564"),  # on the list of later rounds
     ]
 
 
@@ -88,7 +88,7 @@ class Made(unittest.TestCase):
         self.inputs = made_up_inputs()
         # None: there is no inputs-next.json.
         self.next = None
-        # None: there is no inputs-round-2a.json.
+        # None: there is no inputs-round-2b.json.
         self.round = None
 
     def case(self, identifier: str) -> dict:
@@ -102,7 +102,7 @@ class Made(unittest.TestCase):
         if self.next is not None:
             (self.folder / "inputs-next.json").write_text(json.dumps(self.next))
         if self.round is not None:
-            (self.folder / "inputs-round-2a.json").write_text(json.dumps(self.round))
+            (self.folder / "inputs-round-2b.json").write_text(json.dumps(self.round))
 
     def found(self) -> list[str]:
         self.write()
@@ -148,9 +148,9 @@ class TableOfTheIssue(Made):
 
     def test_a_label_on_the_later_round_list_that_has_a_case(self):
         self.inputs["cases"].append(
-            {"id": "f", "label": "0x0508", "input": {"marker": "0x22"}}
+            {"id": "f", "label": "0x0801", "input": {"marker": "0x22"}}
         )
-        self.assert_only("label 0x0508 has a case, take it off the later-round list")
+        self.assert_only("label 0x0801 has a case, take it off the later-round list")
 
     def test_a_fixed_length_without_its_two_refused_cases(self):
         del self.inputs["cases"][1:3]
@@ -880,8 +880,8 @@ class PublishedFile(Made):
         self.assert_file("counts: the number for label 0x0109 is wrong")
 
     def test_a_count_of_a_label_without_a_case(self):
-        self.vectors["counts"]["0x0508"] = "0"
-        self.assert_file("counts: the number for label 0x0508 is wrong")
+        self.vectors["counts"]["0x0801"] = "0"
+        self.assert_file("counts: the number for label 0x0801 is wrong")
 
     def test_a_case_of_the_inputs_that_is_missing(self):
         del self.vectors["cases"][4]
@@ -1054,8 +1054,8 @@ class NextFile(Made):
         )
 
     def test_a_label_on_the_later_round_list(self):
-        self.new_cases(self.good("f", "0x0508"))
-        self.assert_only("label 0x0508 has a case, take it off the later-round list")
+        self.new_cases(self.good("f", "0x0801"))
+        self.assert_only("label 0x0801 has a case, take it off the later-round list")
 
     def test_bytes_and_result_in_a_case(self):
         for name in ("bytes", "result", "signed"):
@@ -1145,9 +1145,9 @@ class NextFileForm(Made):
 
 
 class RoundFile(Made):
-    """inputs-round-2a.json, the waiting file that no test of a program reads."""
+    """inputs-round-2b.json, the waiting file that no test of a program reads."""
 
-    NAME = "inputs-round-2a.json"
+    NAME = "inputs-round-2b.json"
 
     def good(self, identifier: str = "f", number: str = "0x0109") -> dict:
         return {"id": identifier, "label": number, "input": {"marker": "0x22"}}
@@ -1201,8 +1201,8 @@ class RoundFile(Made):
         self.assertEqual(self.found(), [])
 
     def test_a_label_on_the_later_round_list(self):
-        self.new_cases(self.good("f", "0x0508"))
-        self.assert_only("label 0x0508 has a case, take it off the later-round list")
+        self.new_cases(self.good("f", "0x0801"))
+        self.assert_only("label 0x0801 has a case, take it off the later-round list")
 
     def test_expected_values_in_a_case(self):
         for name in ("bytes", "result", "signed"):
@@ -1362,6 +1362,258 @@ class KeyPathFields(Made):
                 self.assert_only(
                     f"case u: field {field} does not stand at the top of the input"
                 )
+
+
+# ADR-101 section 9 with ADR-113 point 4: 0x0001 to 0x0017 and 0x0019 to 0x001c.
+ACTION_CODES = [f"0x{code:04x}" for code in range(0x0001, 0x001D) if code != 0x0018]
+
+
+class ActionCodes(Made):
+    """Label 0x0508 is one layout for each of the 27 action codes."""
+
+    def setUp(self):
+        super().setUp()
+        self.labels.append(label("0x0508", None))
+        for code in ACTION_CODES:
+            self.put(code)
+
+    def put(self, code: str, **own: str):
+        """A good case of the code with its short and its long case, in place of those it had."""
+        good = {"actionCode": code, "contract": "0xa0a1", **own}
+        self.remove(code, f"{code}-short", f"{code}-long")
+        self.inputs["cases"].append({"id": code, "label": "0x0508", "input": good})
+        for word, contract in (("short", "0xa0"), ("long", "0xa0a1a2")):
+            self.inputs["cases"].append(
+                {
+                    "id": f"{code}-{word}",
+                    "label": "0x0508",
+                    "input": {**good, "contract": contract},
+                    "refused": "length",
+                    "madeFrom": code,
+                }
+            )
+
+    def remove(self, *identifiers: str):
+        self.inputs["cases"] = [
+            case for case in self.inputs["cases"] if case["id"] not in identifiers
+        ]
+
+    def test_there_are_27_codes(self):
+        self.assertEqual(len(ACTION_CODES), 27)
+        self.assertNotIn("0x0018", ACTION_CODES)
+
+    def test_a_case_of_every_code_passes(self):
+        self.assertEqual(self.found(), [])
+
+    def test_a_code_without_a_good_case(self):
+        for code in ACTION_CODES:
+            with self.subTest(code):
+                self.setUp()
+                self.remove(code, f"{code}-short", f"{code}-long")
+                self.assert_only(f"label 0x0508 with action code {code} has no good case")
+
+    def test_a_code_with_refused_cases_only(self):
+        self.remove("0x0003")
+        self.assert_only("label 0x0508 with action code 0x0003 has no good case")
+
+    def test_a_code_without_its_short_case(self):
+        self.remove("0x001c-short")
+        self.assert_only(
+            "label 0x0508 with action code 0x001c has no refused case that is one byte too short"
+        )
+
+    def test_a_code_without_its_long_case(self):
+        self.remove("0x0001-long")
+        self.assert_only(
+            "label 0x0508 with action code 0x0001 has no refused case that is one byte too long"
+        )
+
+    def test_a_good_case_with_a_code_outside_the_list(self):
+        for code in ("0x0000", "0x0018", "0x001d"):
+            with self.subTest(code):
+                self.remove("z")
+                self.inputs["cases"].append(
+                    {
+                        "id": "z",
+                        "label": "0x0508",
+                        "input": {"actionCode": code, "contract": "0xa0a1"},
+                    }
+                )
+                self.assert_only(
+                    "case z: a good case of label 0x0508 has an action code of the list, "
+                    f"not {code!r}"
+                )
+
+    def test_a_good_case_without_a_code(self):
+        self.inputs["cases"].append(
+            {"id": "z", "label": "0x0508", "input": {"contract": "0xa0a1"}}
+        )
+        self.assert_only(
+            "case z: a good case of label 0x0508 has an action code of the list, not None"
+        )
+
+    def test_a_refused_case_with_a_code_outside_the_list_passes(self):
+        self.inputs["cases"].append(
+            {
+                "id": "z",
+                "label": "0x0508",
+                "input": {"actionCode": "0x0018", "contract": "0xa0a1"},
+                "refused": "unknown-code",
+                "madeFrom": "0x0002",
+            }
+        )
+        self.assertEqual(self.found(), [])
+
+    def test_two_equal_numbers_inside_one_code(self):
+        self.put("0x0009", asset="7", amount="7")
+        self.assert_only(
+            "label 0x0508 with action code 0x0009 has no good case "
+            "with all its number fields different"
+        )
+
+    def test_two_equal_hex_values_inside_one_code(self):
+        self.put("0x0008", marker="0xa0a1")
+        self.assert_only(
+            "label 0x0508 with action code 0x0008 has no good case "
+            "with all its hex fields different"
+        )
+
+    def test_two_codes_with_different_fields_pass(self):
+        # No case has all four numbers, and 7 stands in both codes.
+        self.put("0x0009", asset="7", keyIndex="8")
+        self.put("0x000e", amount="7", level="9")
+        self.assertEqual(self.found(), [])
+
+    def test_an_action_code_that_is_shorter_does_not_count(self):
+        self.case("0x0009-short")["input"] = {"actionCode": "0x00", "contract": "0xa0a1"}
+        self.assert_only(
+            "label 0x0508 with action code 0x0009 has no refused case that is one byte too short"
+        )
+
+    def test_an_action_code_that_is_longer_does_not_count(self):
+        self.case("0x0009-long")["input"] = {"actionCode": "0x000900", "contract": "0xa0a1"}
+        self.assert_only(
+            "label 0x0508 with action code 0x0009 has no refused case that is one byte too long"
+        )
+
+
+class LengthCasesOfAVaryingLength(Made):
+    """Four labels need a short and a long case although their length varies."""
+
+    LABELS = ("0x0303", "0x050d", "0x050e", "0xff03")
+
+    def add(self, number: str, good: dict, short: dict, long: dict):
+        """Label `number` with a good case v and its two length cases, beside the made-up files."""
+        self.labels = made_up_labels() + [label(number, None)]
+        self.inputs = made_up_inputs()
+        self.inputs["cases"].append({"id": "v", "label": number, "input": good})
+        for word, fields in (("short", short), ("long", long)):
+            self.inputs["cases"].append(
+                {
+                    "id": f"v-{word}",
+                    "label": number,
+                    "input": fields,
+                    "refused": "length",
+                    "madeFrom": "v",
+                }
+            )
+
+    def add_plain(self, number: str):
+        self.add(number, {"marker": "0x0011"}, {"marker": "0x00"}, {"marker": "0x001122"})
+
+    def remove(self, identifier: str):
+        self.inputs["cases"].remove(self.case(identifier))
+
+    def test_with_both_cases(self):
+        for number in self.LABELS:
+            with self.subTest(number):
+                self.add_plain(number)
+                self.assertEqual(self.found(), [])
+
+    def test_without_the_short_case(self):
+        for number in self.LABELS:
+            with self.subTest(number):
+                self.add_plain(number)
+                self.remove("v-short")
+                self.assert_only(
+                    f"label {number} has no refused case that is one byte too short"
+                )
+
+    def test_without_the_long_case(self):
+        for number in self.LABELS:
+            with self.subTest(number):
+                self.add_plain(number)
+                self.remove("v-long")
+                self.assert_only(
+                    f"label {number} has no refused case that is one byte too long"
+                )
+
+    def test_another_label_of_a_varying_length_needs_neither(self):
+        self.labels.append(label("0x0102", None))
+        self.inputs["cases"].append(
+            {"id": "v", "label": "0x0102", "input": {"marker": "0x0011"}}
+        )
+        self.assertEqual(self.found(), [])
+
+    def test_one_entry_of_a_list_of_addresses_counts(self):
+        def entries(second: str) -> dict:
+            return {"addresses": [{"address": "0x0011"}, {"address": second}]}
+
+        self.add("0x050d", entries("0x2233"), entries("0x22"), entries("0x223344"))
+        self.assertEqual(self.found(), [])
+
+    def test_a_network_name_that_is_shorter_or_longer_does_not_count(self):
+        # A name of another length is a good message, so it is no wrong length.
+        def named(name: str, key: str = "0x0011") -> dict:
+            return {"networkName": name, "slhDsaKey": key}
+
+        for word, name, key in (("short", "0x41", "0x00"), ("long", "0x414243", "0x001122")):
+            with self.subTest(word):
+                self.add(
+                    "0xff03",
+                    named("0x4142"),
+                    named("0x4142", "0x00"),
+                    named("0x4142", "0x001122"),
+                )
+                self.assertEqual(self.found(), [])
+                self.case(f"v-{word}")["input"] = named(name)
+                self.assert_only(
+                    f"label 0xff03 has no refused case that is one byte too {word}"
+                )
+
+
+class TheCommittedCasesOfRound2b(unittest.TestCase):
+    """The cases of round 2b, while they wait and once they stand in inputs.json."""
+
+    LABELS = (
+        "0x0508",
+        "0x050b",
+        "0x050c",
+        "0x050d",
+        "0x050e",
+        "0xff01",
+        "0xff02",
+        "0xff03",
+    )
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-round-2b.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.good = [case for case in cases if "refused" not in case]
+
+    def test_every_action_code_has_a_good_case(self):
+        codes = {
+            case["input"]["actionCode"] for case in self.good if case["label"] == "0x0508"
+        }
+        self.assertEqual(sorted(codes), ACTION_CODES)
+
+    def test_every_label_of_the_round_has_a_good_case(self):
+        labels = {case["label"] for case in self.good}
+        for number in self.LABELS:
+            with self.subTest(number):
+                self.assertIn(number, labels)
 
 
 if __name__ == "__main__":

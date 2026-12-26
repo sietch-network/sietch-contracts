@@ -31,7 +31,7 @@ Extracts ABI JSON arrays from Foundry artifacts in `out/` and writes `<Contract>
 | :----------- | :-------------------------------------------------------------------------------------- | :----------------------------- |
 | `--out-dir`  | `out`                                                                                   | Foundry output directory       |
 | `--abi-dir`  | `abi`                                                                                   | Output directory for ABI files |
-| `--contract` | `SietchBridge`, `SietchValidatorSet`, `SietchVault`, `SietchVerifier`, `SlhDsaVerifier` | Contract names; repeatable     |
+| `--contract` | `SietchBridge`, `SietchRoot`, `SietchValidatorSet`, `SietchVault`, `SietchVerifier`, `SlhDsaVerifier` | Contract names; repeatable     |
 
 Output files contain a JSON array (not the full Foundry artifact) and are consumed by the Rust bindings in `sietch-core`.
 

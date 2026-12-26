@@ -21,6 +21,12 @@ fs_permissions = [
     {access = "read", path = "./vectors"},
 ]
 
+# The compiler writes every remapping into the metadata of each contract, and the hash of
+# the metadata is part of the code. Forge v1.10.0 added 8 that it found under lib/, and
+# 1.8.6-dev 12, 4 of them with the folder of the checkout. With this off, the list below is
+# all there is, so that a code hash can be pinned
+# (test_the_deployed_verifier_has_the_pinned_code_hash).
+auto_detect_remappings = false
 remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts-upgradeable/lib/openzeppelin-contracts/contracts/",
     "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",

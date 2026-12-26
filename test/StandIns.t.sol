@@ -16,6 +16,7 @@ import {RootContractStandIn} from "./utils/RootContractStandIn.sol";
 import {SanctionsListStandIn} from "./utils/SanctionsListStandIn.sol";
 import {ShrinkingToken} from "./utils/ShrinkingToken.sol";
 import {SlowListStandIn} from "./utils/SlowListStandIn.sol";
+import {VaultStandIn} from "./utils/VaultStandIn.sol";
 
 /// Called by the token and by the fee pot that call back. It counts the calls and can
 /// refuse.
@@ -171,6 +172,49 @@ contract StandInsTest is Test {
         // An interface that declared a bool would revert here instead of reading 2.
         standIn.setAnswer(alice, 2);
         assertEq(list.isSanctioned(alice), 2);
+    }
+
+    function test_the_list_contract_names_the_root_contract_that_a_test_sets() public {
+        SanctionsListStandIn list = new SanctionsListStandIn();
+        assertEq(list.rootContract(), address(0));
+
+        list.setRootContract(alice);
+
+        assertEq(list.rootContract(), alice);
+    }
+
+    function test_the_vault_stand_in_shows_the_asset_and_list_contract_it_is_given() public {
+        VaultStandIn vault = new VaultStandIn(7, alice);
+
+        assertEq(vault.asset(), 7);
+        assertEq(vault.listContract(), alice);
+    }
+
+    function test_the_vault_stand_in_makes_its_calls_in_order_itself_and_goes_on_after_a_refused_one()
+        public
+    {
+        VaultStandIn vault = new VaultStandIn(7, alice);
+        RootContractStandIn root = new RootContractStandIn();
+        CallbackTarget target = new CallbackTarget();
+        vm.deal(address(vault), 1);
+        VaultStandIn.Call[] memory calls = new VaultStandIn.Call[](5);
+        calls[0] = VaultStandIn.Call(address(root), 0, abi.encodeCall(root.lockPayments, ()));
+        calls[1] = VaultStandIn.Call(address(target), 0, abi.encodeCall(target.refuse, ()));
+        calls[2] = VaultStandIn.Call(address(root), 0, abi.encodeCall(root.paymentLocked, ()));
+        // Only the holder of the lock can lift it, so the calls come from the stand-in.
+        calls[3] = VaultStandIn.Call(address(root), 0, abi.encodeCall(root.unlockPayments, ()));
+        calls[4] = VaultStandIn.Call(address(target), 1, abi.encodeCall(target.pay, (41)));
+
+        VaultStandIn.Result[] memory results = vault.run(calls);
+
+        assertEq(results.length, 5);
+        assertTrue(results[0].accepted);
+        assertFalse(results[1].accepted);
+        assertEq(results[1].answer, abi.encodeWithSelector(CallbackTarget.NotNow.selector));
+        assertEq(results[2].answer, abi.encode(true));
+        assertTrue(results[3].accepted);
+        assertEq(results[4].answer, abi.encode(uint256(42)));
+        assertEq(address(target).balance, 1);
     }
 
     function test_the_odd_list_contract_answers_or_reverts_with_the_bytes_a_test_sets() public {

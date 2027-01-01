@@ -24,8 +24,9 @@ const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
 // The cases of inputs.json and, behind them, those that wait in inputs-next.json, in
 // inputs-round-2b.json, in inputs-events-calls.json, in inputs-reserves.json, in
-// inputs-strict-events.json and in inputs-blob-chain.json while these files are there.
-const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// inputs-strict-events.json, in inputs-blob-chain.json and in inputs-root-vote-events.json while
+// these files are there.
+const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json", "inputs-root-vote-events.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -672,6 +673,9 @@ function checkRefused(c: Worked, reason: string): void {
 
 const tenNames = ["Deposited", "RootRejected", "RootVoided", "RootDelayed", "PayoutRefused", "ExitEntry", "isSanctioned", "refundDeposit", "payExit", "collectDepositFee"];
 const isName = (label: string): boolean => tenNames.includes(label);
+// The four events of ADR-118. Their layouts and their tests stand apart from those of the ten names.
+const fourNames = ["RootLanded", "RootConfirmed", "VotePassed", "BackupSwitched"];
+const isAnyName = (label: string): boolean => isName(label) || fourNames.includes(label);
 
 // The first topic of an event is Keccak-256 of its name and the types of its values, as the ADR
 // declares them. No value is indexed, so an event has no other topic.
@@ -968,8 +972,9 @@ test("the test's own layouts fill each length of this round and cover every labe
   assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0xff03"]);
   assert.deepEqual(Object.keys(fixedBytes), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0xff03"]);
   const inInputs = [...new Set(given.cases.map((c) => c.label))].sort();
-  assert.deepEqual(inInputs.filter((label) => !isName(label)), Object.keys(lengthOf).sort());
+  assert.deepEqual(inInputs.filter((label) => !isAnyName(label)), Object.keys(lengthOf).sort());
   assert.deepEqual(inInputs.filter(isName), [...tenNames].sort());
+  assert.deepEqual(inInputs.filter((label) => fourNames.includes(label)), [...fourNames].sort());
   for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
 });
 
@@ -1076,7 +1081,7 @@ test("every case of the files has a result or a refusal, a case of a name has by
   assert.deepEqual([own.status, own.stderr, own.written], [0, "", ["output.json"]]);
   assert.equal(ownCases.length, given.cases.length);
   for (const c of ownCases) {
-    if (isName(c.label)) assert.ok(c.bytes !== undefined && c.result === undefined, c.id);
+    if (isAnyName(c.label)) assert.ok(c.bytes !== undefined && c.result === undefined, c.id);
     else assert.ok((c.result === undefined) !== (c.refused === undefined), c.id);
   }
   const refused = ownCases.filter((c) => c.refused !== undefined).length;
@@ -1104,15 +1109,15 @@ test("the reason found is the one that the inputs name, with the failure that th
     assert.equal(c.failure, given.cases[i].failure, c.id);
     if (c.refused === undefined) continue;
     // A refused case of a name shows its faulty bytes in front of the reason.
-    if (isName(c.label)) assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
+    if (isAnyName(c.label)) assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
     else checkRefused(c, c.refused);
   }
 });
 
 test("every good case has the bytes of its layout, the length of its label and the hash of those bytes", () => {
-  // The good cases of a name have no hash: they are checked with the ten names below.
-  const cases = ownCases.filter((c) => c.refused === undefined && c.input.leaves === undefined && !isName(c.label));
-  assert.equal(cases.length, good.filter((c) => c.input.leaves === undefined && !isName(c.label)).length);
+  // The good cases of a name have no hash: they are checked with the ten names and the four events below.
+  const cases = ownCases.filter((c) => c.refused === undefined && c.input.leaves === undefined && !isAnyName(c.label));
+  assert.equal(cases.length, good.filter((c) => c.input.leaves === undefined && !isAnyName(c.label)).length);
   for (const c of cases) {
     if (isEmptyNode(c)) {
       checkEmptyNode(c);
@@ -2705,10 +2710,10 @@ test("the test's own layouts of the ten names fill the lengths that the ADR give
   for (const layout of Object.values(payExitLayouts)) assert.equal(paddingOf(layout).length, 0);
 });
 
-test("the program's table has the ten names and the five kinds of payExit, each with the length and the event text typed here", () => {
+test("the program's table has the fourteen names, and of the ten names and the five kinds of payExit each has the length and the event text typed here", () => {
   const table: Fields = names;
-  assert.deepEqual(Object.keys(table).sort(), [...tenNames].sort());
-  assert.ok(tenNames.every((name) => !labels.some((label) => label.number === name)), "no name stands in the table of the labels");
+  assert.deepEqual(Object.keys(table).sort(), [...tenNames, ...fourNames].sort());
+  assert.ok([...tenNames, ...fourNames].every((name) => !labels.some((label) => label.number === name)), "no name stands in the table of the labels");
   const rows: [name: string, row: Fields, layout: NameLayout][] = [
     ...Object.keys(nameLayouts).map((name): [string, Fields, NameLayout] => [name, table[name], nameLayouts[name]]),
     ...payExitKinds.map((kind): [string, Fields, NameLayout] => [`payExit ${kind}`, table.payExit.kinds[kind], payExitLayouts[kind]]),
@@ -2791,15 +2796,15 @@ test("every good case of a name has the bytes of its layout with the length of t
   for (const kind of ["0", ...payExitKinds.filter((kind) => kind !== "3")]) assert.ok(has("ExitEntry", "entryKind", kind), `the inputs have a good ExitEntry of kind ${kind}`);
 });
 
-test("the six topics differ, and each is the same for every case of its event", () => {
+test("the ten topics differ, and each is the same for every case of its event", () => {
   const topics = new Map<string, Set<string>>();
   for (const c of ownCases) {
     if (c.topic === undefined) continue;
     topics.set(c.label, (topics.get(c.label) ?? new Set()).add(c.topic));
   }
-  assert.deepEqual([...topics.keys()].sort(), Object.keys(eventText).sort());
+  assert.deepEqual([...topics.keys()].sort(), [...Object.keys(eventText), ...fourNames].sort());
   for (const [name, found] of topics) assert.equal(found.size, 1, name);
-  assert.equal(new Set([...topics.values()].flatMap((found) => [...found])).size, 6);
+  assert.equal(new Set([...topics.values()].flatMap((found) => [...found])).size, 10);
 });
 
 test("RootRejected and RootVoided with the same values have the same bytes and another topic", (t) => {
@@ -3090,8 +3095,8 @@ test("a changed byte at a byte that ADR-117 fixes gives the bytes with the fault
   }
 });
 
-test("every published case of the ten names stands in the output as it was published", () => {
-  const published: Worked[] = JSON.parse(readFileSync(join(vectors, "sietch-vectors.json"), "utf8")).cases.filter((c: Worked) => isName(c.label));
+test("every published case of the ten names, and of the four events once they are published, stands in the output as it was published", () => {
+  const published: Worked[] = JSON.parse(readFileSync(join(vectors, "sietch-vectors.json"), "utf8")).cases.filter((c: Worked) => isAnyName(c.label));
   for (const name of tenNames) {
     assert.ok(published.some((c) => c.label === name && c.refused === undefined), `a good case of ${name} is published`);
     assert.ok(published.some((c) => c.label === name && c.refused !== undefined), `a refused case of ${name} is published`);
@@ -4070,4 +4075,540 @@ test("the program stops on a changed known answer before anything is written", (
 
   const ran = runIn(temporaryFolder(t), [vectors], copy);
   assert.deepEqual([ran.status, ran.stderr, ran.written], [1, "known answer wrong: keccak256 ramp 136\n", []]);
+});
+
+// ---- The four events of ADR-118: RootLanded, RootConfirmed, VotePassed and BackupSwitched. What
+// the test expects is typed from points 1 and 3 of ADR-118, apart from the program's table.
+
+const texts118: Record<string, string> = {
+  RootLanded: "RootLanded(bytes32,bytes,uint64)",
+  RootConfirmed: "RootConfirmed(bytes32,uint8)",
+  VotePassed: "VotePassed(bytes,uint8,uint8,uint32,uint64,uint64,uint64)",
+  BackupSwitched: "BackupSwitched(uint64)",
+};
+// Point 1: the bytes of the event data of the three events that have one length.
+const dataOf: Record<string, number> = { RootLanded: 704, RootConfirmed: 64, BackupSwitched: 32 };
+// Point 1, "The lengths of the 27 codes": the bytes n of the action, its codes, the zero bytes p
+// behind it, and the bytes of the event data.
+const lengths118: [n: number, codes: string[], p: number, data: number][] = [
+  [76, ["0x0002", "0x0004", "0x0005", "0x0006", "0x0007", "0x000d", "0x0010", "0x0011"], 20, 352],
+  [78, ["0x0012"], 18, 352],
+  [84, ["0x0001", "0x0003"], 12, 352],
+  [86, ["0x000e"], 10, 352],
+  [88, ["0x0013", "0x001c"], 8, 352],
+  [92, ["0x0009"], 4, 352],
+  [96, ["0x0015", "0x0017"], 0, 352],
+  [97, ["0x0019"], 31, 384],
+  [98, ["0x000a"], 30, 384],
+  [104, ["0x001a"], 24, 384],
+  [108, ["0x0008", "0x000f"], 20, 384],
+  [128, ["0x0014", "0x0016", "0x001b"], 0, 384],
+  [142, ["0x000b"], 18, 416],
+  [144, ["0x000c"], 16, 416],
+];
+const isCode = (code: string): boolean => lengths118.some(([, codes]) => codes.includes(code));
+const lengthsOf = (code: string): { n: number; p: number; data: number } => {
+  const row = lengths118.find(([, codes]) => codes.includes(code));
+  assert.ok(row, `${code} stands in the table of the lengths`);
+  return { n: row[0], p: row[2], data: row[3] };
+};
+
+// A number, or a map given as hex, at the end of 32 bytes.
+const word = (value: string | number): Uint8Array => fromHex("0x" + BigInt(value).toString(16).padStart(64, "0"));
+
+// Point 1: the event data of a good case, from the fields of its input. The root hash is
+// Keccak-256 of the root message, which section 3 lays out, and the action is that of section 9.
+function eventData(label: string, input: Fields): Uint8Array {
+  if (label === "RootConfirmed") return joined(fromHex(input.rootHash), word(input.watcherSeats));
+  if (label === "BackupSwitched") return word(input.restartNumber);
+  if (label === "RootLanded") {
+    const message = expectedBytes("0x0501", input);
+    return joined(keccak256(message), word(96), word(input.time), word(564), message, new Uint8Array(12));
+  }
+  assert.equal(label, "VotePassed");
+  const action = expectedBytes("0x0508", input);
+  const { n, p } = lengthsOf(input.actionCode);
+  assert.equal(action.length, n, `${input.actionCode}: the action has the bytes of the table`);
+  const values = [input.ownerSeats, input.watcherSeats, input.validatorSeats, input.takesEffectAt, input.lapsesAt, input.endsAt];
+  return joined(word(224), ...values.map(word), word(n), action, new Uint8Array(p));
+}
+
+// Point 3: a row of the table, apart from the length of the whole. It has the first and the last
+// byte of its range, the reason, what the range may hold, read as one big-endian number, and a
+// value for its first and one for its last byte that breaks the row in a good case. A row
+// without `holds` is zero bytes. `lastAt` is the last byte that the row fixes in every bit: the
+// validator map has bits 20 to 31 in bytes 124 and 125, and its bytes 126 and 127 are free.
+type Row118 = { from: number; to: number; reason: string; holds?: (value: bigint, bytes: Uint8Array) => boolean; wrong: [first: number, last: number]; lastAt?: number };
+const zero118 = (from: number, to: number): Row118 => ({ from, to, reason: "padding", wrong: [0x01, 0xff] });
+const rows118: Record<string, Row118[]> = {
+  RootLanded: [
+    // The root hash of the good cases has neither 0x01 in its first nor 0xff in its last byte: the test of the rows checks it.
+    { from: 0, to: 31, reason: "root-hash", holds: (_, bytes) => hex(bytes.subarray(0, 32)) === hex(keccak256(bytes.subarray(128, 692))), wrong: [0x01, 0xff] },
+    { from: 32, to: 63, reason: "padding", holds: (value) => value === 96n, wrong: [0x01, 0x61] },
+    zero118(64, 87),
+    zero118(96, 125),
+    { from: 126, to: 127, reason: "length", holds: (value) => value === 564n, wrong: [0x03, 0x35] },
+    zero118(692, 703),
+  ],
+  RootConfirmed: [zero118(32, 62)],
+  BackupSwitched: [zero118(0, 23)],
+};
+const rowsOfVote = (code: string): Row118[] => {
+  const { n, p } = lengthsOf(code);
+  return [
+    { from: 0, to: 31, reason: "padding", holds: (value) => value === 224n, wrong: [0x01, 0xc0] },
+    zero118(32, 62),
+    zero118(64, 94),
+    zero118(96, 123),
+    { from: 124, to: 127, reason: "seats", holds: (value) => value < 1048576n, wrong: [0x01, 0x10], lastAt: 125 },
+    zero118(128, 151),
+    zero118(160, 183),
+    zero118(192, 215),
+    zero118(224, 254),
+    { from: 255, to: 255, reason: "length", holds: (value) => value === BigInt(n), wrong: [n - 1, n + 1] },
+    { from: 256, to: 257, reason: "unknown-code", holds: (value) => value === 0x0508n, wrong: [0x06, 0x07] },
+    { from: 258, to: 259, reason: "version", holds: (value) => value === 0x0100n, wrong: [0x02, 0x01] },
+    // 0x0018 is retired, and no code has 0x01 in its first byte.
+    { from: 314, to: 315, reason: "unknown-code", holds: (value) => value === BigInt(code), wrong: [0x01, 0x18] },
+    ...(p === 0 ? [] : [zero118(256 + n, 255 + n + p)]),
+  ];
+};
+const rowsOf118 = (c: Case): Row118[] => (c.label === "VotePassed" ? rowsOfVote(c.input.actionCode) : rows118[c.label]);
+// The message of RootLanded stands in the row of the root hash, which is Keccak-256 of it.
+const inMessage = (c: Case, at: number): boolean => c.label === "RootLanded" && at >= 128 && at <= 691;
+const rowAt118 = (c: Case, at: number): Row118 | undefined => rowsOf118(c).find(({ from, to }) => at >= from && at <= to);
+
+// Point 3 as the test reads it: the reason for which the table refuses event data, or undefined
+// where it takes them. Data with no room for a code has a wrong length. The code at 314 and 315
+// says how long the action and the data are, and the rows are read in the order of the table, so
+// the length at 255 before the zero bytes at the end.
+function table118(label: string, bytes: Uint8Array): string | undefined {
+  let rows = rows118[label];
+  if (label === "VotePassed") {
+    if (bytes.length < 316) return "length";
+    const code = hex(bytes.subarray(314, 316));
+    if (!isCode(code)) return "unknown-code";
+    if (bytes.length !== lengthsOf(code).data) return "length";
+    rows = rowsOfVote(code);
+  } else if (bytes.length !== dataOf[label]) return "length";
+  return rows.find(({ from, to, holds = (value) => value === 0n }) => !holds(BigInt(hex(bytes.subarray(from, to + 1))), bytes))?.reason;
+}
+
+const good118 = (label?: string): Case[] => good.filter((c) => (label === undefined ? fourNames.includes(c.label) : c.label === label)).map((c) => plain(c.id));
+// A good VotePassed around the first good action of a code in the inputs, with maps and times chosen here.
+const voteAround = (code: string): Case => {
+  const action = firstAction(code);
+  const values = { ownerSeats: "0x4d", watcherSeats: "0x13", validatorSeats: "0x000a5c3f", takesEffectAt: "1798100000", lapsesAt: "1798186400", endsAt: "1798272800" };
+  return { id: `VotePassed around ${action.id}`, label: "VotePassed", input: { ...action.input, ...values } };
+};
+// One good case of each layout: the first of the three events of one length, and a VotePassed of each code.
+const oneOfEach118 = (): Case[] => [...Object.keys(dataOf).map((label) => good118(label)[0]), ...actionCodes.map(voteAround)];
+// The event data with one byte of the message changed and the root hash of the new message.
+function withMessageByte(bytes: Uint8Array, at: number, value: number): Uint8Array {
+  const other = withByte(bytes, at, value);
+  other.set(keccak256(other.subarray(128, 692)), 0);
+  return other;
+}
+
+test("the test's table of ADR-118's lengths has each of the 27 codes once, with the bytes of its action, and zero bytes that fill the last word", () => {
+  assert.deepEqual(lengths118.flatMap(([, codes]) => codes).sort(), actionCodes);
+  for (const [n, codes, p, data] of lengths118) {
+    for (const code of codes) assert.equal(actionOf[code].total, n, `${code}: the bytes of the action in section 9`);
+    assert.ok(p >= 0 && p < 32 && (n + p) % 32 === 0, `n ${n}: p fills the last word`);
+    assert.equal(data, 256 + n + p, `n ${n}: the event data`);
+  }
+  assert.deepEqual(lengths118.map(([n]) => n), [76, 78, 84, 86, 88, 92, 96, 97, 98, 104, 108, 128, 142, 144]);
+  // Section 3: the root message has 564 bytes, which with 12 zero bytes fill 18 words behind the 4 in front.
+  assert.equal(lengthOf["0x0501"], 564);
+  assert.equal(4 * 32 + 564 + 12, dataOf.RootLanded);
+});
+
+test("the program's table has the four events of ADR-118 with the length and the event text typed here, and VotePassed with one row for each of the 27 codes", () => {
+  const table: Fields = names;
+  for (const [name, bytes] of Object.entries(dataOf)) {
+    assert.equal(table[name].bytes, bytes, name);
+    assert.equal(table[name].event, texts118[name], name);
+  }
+  assert.deepEqual(Object.keys(table.VotePassed), ["codes"]);
+  assert.deepEqual(Object.keys(table.VotePassed.codes), actionCodes);
+  for (const code of actionCodes) {
+    const row = table.VotePassed.codes[code];
+    assert.equal(row.bytes, lengthsOf(code).data, code);
+    assert.equal(row.event, texts118.VotePassed, code);
+    const widths = row.pieces.reduce((sum: number, piece: number | Fields) => sum + (typeof piece === "number" ? piece : piece.bytes), 0);
+    assert.equal(widths, lengthsOf(code).data, `${code}: the fields and the padding fill the length`);
+  }
+});
+
+test("each case of the four events in the files is good with the event data and the topic of ADR-118, or refused with the reason that the file names and the bytes of its good case with the one fault", () => {
+  const cases = ownCases.filter((c) => fourNames.includes(c.label));
+  assert.equal(cases.length, given.cases.filter((c) => fourNames.includes(c.label)).length);
+  const reasons = new Set<string>();
+  for (const c of cases) {
+    const from = given.cases.find((other) => other.id === c.id)!;
+    if (from.refused === undefined) {
+      assert.ok(c.bytes === hex(eventData(c.label, c.input)), `${c.id}: bytes`);
+      assert.ok(c.topic === hex(keccak256(ascii(texts118[c.label]))), `${c.id}: topic`);
+      assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+      continue;
+    }
+    // The reason is read here, from the file, and never by the program.
+    assert.equal(c.refused, from.refused, c.id);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
+    const base = given.cases.find((other) => other.id === from.madeFrom);
+    assert.ok(base !== undefined && base.label === c.label && base.refused === undefined, `${c.id}: made from a good case of ${c.label}`);
+    assert.deepEqual(withoutFault(c.input), base.input, c.id);
+    const goodBytes = eventData(base.label, base.input);
+    const faulty = withFault(goodBytes, c.input);
+    assert.ok(hex(faulty) !== hex(goodBytes), `${c.id}: the fault changes the bytes`);
+    assert.ok(c.bytes === hex(faulty), `${c.id}: the bytes of ${base.id} with the fault`);
+    assert.equal(table118(c.label, faulty), from.refused, `${c.id}: the table of the ADR gives the reason of the file`);
+    if (c.input.extraBytes !== undefined || c.input.missingBytes !== undefined) assert.equal(c.refused, "length", c.id);
+    reasons.add(`${c.label} ${from.refused}`);
+  }
+  // "Shared cases" of ADR-118: good cases of each event, and a refused one for each reason of the table.
+  for (const name of fourNames) assert.ok(cases.some((c) => c.label === name && c.refused === undefined), `the files have a good case of ${name}`);
+  const goodActions = cases.filter((c) => c.label === "VotePassed" && c.refused === undefined).map((c) => lengthsOf(c.input.actionCode).n);
+  for (const n of [76, 84, 96, 108, 128, 144]) assert.ok(goodActions.includes(n), `the files have a good VotePassed with an action of ${n} bytes`);
+  assert.deepEqual([...reasons].sort(), [
+    "BackupSwitched length",
+    "BackupSwitched padding",
+    "RootConfirmed length",
+    "RootConfirmed padding",
+    "RootLanded length",
+    "RootLanded padding",
+    "RootLanded root-hash",
+    "VotePassed length",
+    "VotePassed padding",
+    "VotePassed seats",
+    "VotePassed unknown-code",
+    "VotePassed version",
+  ]);
+});
+
+test("a VotePassed around a good action of each of the 27 codes is worked out with the event data of its length, and each of the four events has its own topic", (t) => {
+  const cases = oneOfEach118();
+  assert.equal(cases.length, 3 + 27);
+  const worked = workedOut(t, cases);
+  for (const c of worked) {
+    const bytes = eventData(c.label, c.input);
+    assert.ok(c.bytes === hex(bytes), `${c.id}: bytes`);
+    assert.equal(bytesOf(c.bytes!), c.label === "VotePassed" ? lengthsOf(c.input.actionCode).data : dataOf[c.label], `${c.id}: length`);
+    assert.ok(c.topic === hex(keccak256(ascii(texts118[c.label]))), `${c.id}: topic`);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+  }
+  assert.equal(new Set(worked.map((c) => c.topic)).size, 4);
+});
+
+test("RootLanded holds the hash of its own message: another message gives another root hash, and the time changes its own 8 bytes alone", () => {
+  const base = good118("RootLanded")[0];
+  const bytes = fromHex((workOut(base.label, base.input) as Fields).bytes);
+  assert.ok(hex(bytes.subarray(0, 32)) === hex(keccak256(bytes.subarray(128, 692))), "the root hash is Keccak-256 of bytes 128 to 691");
+  const differing = (c: Case): number[] => {
+    const other = fromHex((workOut(c.label, c.input) as Fields).bytes);
+    assert.ok(hex(other) === hex(eventData(c.label, c.input)), `${c.id}: bytes`);
+    return [...bytes.keys()].filter((at) => bytes[at] !== other[at]);
+  };
+  // Section 3: the root height stands at offset 60 of the message, in 8 bytes.
+  const higher = differing(changed(base.id, "root height one more", (c) => (c.input.rootHeight = oneMore(c.input.rootHeight))));
+  assert.ok(higher.some((at) => at < 32) && higher.some((at) => at >= 188 && at < 196), "the root hash and the root height differ");
+  assert.ok(higher.every((at) => at < 32 || (at >= 188 && at < 196)), "and no other byte");
+  const later = differing(changed(base.id, "time one more", (c) => (c.input.time = oneMore(c.input.time))));
+  assert.ok(later.length > 0 && later.every((at) => at >= 88 && at < 96), "the time stands in bytes 88 to 95");
+});
+
+// ---- The reader of the four events alone, on bytes.
+
+test("the reader takes the good event data of the four events, with an action of each code, and refuses them as length with one byte less, with one more, with a word more or less and with none", () => {
+  const cases = [...good118(), ...actionCodes.map(voteAround)];
+  for (const name of fourNames) assert.ok(cases.some((c) => c.label === name), name);
+  for (const c of cases) {
+    const bytes = eventData(c.label, c.input);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+    assert.equal(table118(c.label, bytes), undefined, `${c.id}: the table takes the good bytes`);
+    assert.equal(readerSays(c, bytes.subarray(0, bytes.length - 1)), "length", `${c.id}: one byte less`);
+    for (const more of [0x00, 0xff]) assert.equal(readerSays(c, joined(bytes, Uint8Array.of(more))), "length", `${c.id}: one byte more`);
+    assert.equal(readerSays(c, joined(bytes, new Uint8Array(32))), "length", `${c.id}: 32 zero bytes more`);
+    assert.equal(readerSays(c, bytes.subarray(0, bytes.length - 32)), "length", `${c.id}: 32 bytes less`);
+    assert.equal(readerSays(c, new Uint8Array(0)), "length", `${c.id}: no bytes`);
+  }
+});
+
+test("the reader refuses the first and the last byte of each row of ADR-118's table with the reason of the row, and takes the bytes beside a row", () => {
+  for (const c of oneOfEach118()) {
+    const bytes = eventData(c.label, c.input);
+    for (const { from, to, reason, wrong, lastAt = to } of rowsOf118(c)) {
+      assert.ok(bytes[from] !== wrong[0] && bytes[lastAt] !== wrong[1], `${c.id}: the row from ${from} to ${to} is tried with other values than it holds`);
+      assert.equal(readerSays(c, withByte(bytes, from, wrong[0])), reason, `${c.id}: byte ${from}, the first of its row`);
+      assert.equal(readerSays(c, withByte(bytes, lastAt, wrong[1])), reason, `${c.id}: byte ${lastAt}, the last of its row`);
+      for (const at of [from - 1, to + 1]) {
+        if (at < 0 || at >= bytes.length || rowAt118(c, at) !== undefined || inMessage(c, at)) continue;
+        assert.equal(readerSays(c, withByte(bytes, at, bytes[at] ^ 0xff)), undefined, `${c.id}: byte ${at}, beside the row from ${from} to ${to}`);
+      }
+    }
+    // The root hash is that of bytes 128 to 691: the first and the last byte of the message.
+    if (c.label !== "RootLanded") continue;
+    for (const at of [128, 691]) assert.equal(readerSays(c, withByte(bytes, at, bytes[at] ^ 0x01)), "root-hash", `${c.id}: byte ${at} of the message`);
+  }
+});
+
+test("the reader refuses each byte that ADR-118's table fixes with the reason of its row, and takes any value in every other byte: every byte of a good case of each event and each code", () => {
+  for (const c of oneOfEach118()) {
+    const bytes = eventData(c.label, c.input);
+    let free = 0;
+    for (const at of bytes.keys()) {
+      // A byte of the message costs a hash of 564 bytes, so it is tried with one value: alone,
+      // which makes the root hash wrong, and together with the root hash of the new message.
+      if (inMessage(c, at)) {
+        const value = bytes[at] ^ 0xff;
+        assert.equal(readerSays(c, withByte(bytes, at, value)), "root-hash", `${c.id}: byte ${at} of the message changed`);
+        assert.equal(readerSays(c, withMessageByte(bytes, at, value)), undefined, `${c.id}: byte ${at} of the message changed with the root hash`);
+        continue;
+      }
+      const row = rowAt118(c, at);
+      if (row === undefined) free += 1;
+      for (const value of [0x01, 0x80, 0xff]) {
+        if (bytes[at] === value) continue;
+        const faulty = withByte(bytes, at, value);
+        // Outside every row a byte is free. In a row of zero bytes it is padding, and in any
+        // other row the table says whether the row takes the new value.
+        const expected = row === undefined ? undefined : row.holds === undefined ? "padding" : table118(c.label, faulty);
+        assert.equal(readerSays(c, faulty), expected, `${c.id}: byte ${at} changed to ${value}`);
+      }
+    }
+    // By hand: the time, the root hash and the map, the restart number, and in VotePassed two
+    // maps, three times, and the action without its label, version and code.
+    const expected = c.label === "VotePassed" ? 2 + 3 * 8 + lengthsOf(c.input.actionCode).n - 6 : ({ RootLanded: 8, RootConfirmed: 33, BackupSwitched: 8 } as Record<string, number>)[c.label];
+    assert.equal(free, expected, `${c.id}: the bytes outside every row`);
+  }
+});
+
+test("the reader reads each number and code of ADR-118's table as the ADR has it: values chosen by hand for every such byte of a good case", () => {
+  const code = "unknown-code";
+  const byHand: [id: string, at: number, has: number, tries: [value: number, says: string | undefined][]][] = [
+    // Where the message starts is the number 96, and its length is 564, which is 0x0234.
+    ["root-landed-normal", 63, 0x60, [[0x00, "padding"], [0x5f, "padding"], [0x61, "padding"], [0x80, "padding"], [0xe0, "padding"]]],
+    ["root-landed-normal", 126, 0x02, [[0x00, "length"], [0x01, "length"], [0x03, "length"], [0xff, "length"]]],
+    ["root-landed-normal", 127, 0x34, [[0x00, "length"], [0x33, "length"], [0x35, "length"], [0xff, "length"]]],
+    // Where the action starts is the number 224. This action has code 0x0003 and 84 bytes.
+    ["vote-passed-longer-hold", 31, 0xe0, [[0x00, "padding"], [0xc0, "padding"], [0xdf, "padding"], [0xe1, "padding"], [0xff, "padding"]]],
+    // The length: an n below 60, the n of other codes, and one less and one more.
+    ["vote-passed-longer-hold", 255, 84, [[0, "length"], [59, "length"], [60, "length"], [76, "length"], [83, "length"], [85, "length"], [86, "length"], [96, "length"], [108, "length"], [255, "length"]]],
+    // The label 0x0508 and the interface version 0x0100.
+    ["vote-passed-longer-hold", 256, 0x05, [[0x00, code], [0x04, code], [0x06, code], [0xff, code]]],
+    ["vote-passed-longer-hold", 257, 0x08, [[0x00, code], [0x01, code], [0x07, code], [0x09, code], [0xff, code]]],
+    ["vote-passed-longer-hold", 258, 0x01, [[0x00, "version"], [0x02, "version"], [0xff, "version"]]],
+    ["vote-passed-longer-hold", 259, 0x00, [[0x01, "version"], [0x80, "version"], [0xff, "version"]]],
+    // The code: 0x0001 has 84 bytes too, 0x0002 has 76, 0x0008 has 108 and 0x001c has 88.
+    // 0x0000, the retired 0x0018 and 0x001d are no codes.
+    ["vote-passed-longer-hold", 314, 0x00, [[0x01, code], [0x80, code], [0xff, code]]],
+    ["vote-passed-longer-hold", 315, 0x03, [[0x00, code], [0x01, undefined], [0x02, "length"], [0x08, "length"], [0x18, code], [0x1c, "length"], [0x1d, code], [0xff, code]]],
+  ];
+  for (const [id, at, has, tries] of byHand) {
+    const c = plain(id);
+    const bytes = eventData(c.label, c.input);
+    assert.ok(bytes[at] === has, `${id}: what byte ${at} of the good bytes holds`);
+    for (const [value, says] of tries) assert.equal(readerSays(c, withByte(bytes, at, value)), says, `${id}: byte ${at} changed to ${value}`);
+  }
+});
+
+test("the reader refuses each of the bits 20 to 31 of the validator map of VotePassed as seats and takes each of the bits 0 to 19", () => {
+  const c = plain("vote-passed-longer-hold");
+  const bytes = eventData(c.label, c.input);
+  assert.ok(bytes.subarray(124, 128).every((byte) => byte === 0), "the good case has no validator seat");
+  const withMap = (map: number): Uint8Array => {
+    const other = Uint8Array.from(bytes);
+    other.set(fromHex("0x" + map.toString(16).padStart(8, "0")), 124);
+    return other;
+  };
+  // The lowest bit is seat 0 and stands in byte 127. Bit 20 is 0x10 in byte 125.
+  assert.ok(hex(withMap(2 ** 20)) === hex(withByte(bytes, 125, 0x10)), "bit 20");
+  for (let bit = 0; bit < 32; bit++) assert.equal(readerSays(c, withMap(2 ** bit)), bit < 20 ? undefined : "seats", `bit ${bit}`);
+  // All twenty seats, and each bit above them beside all twenty.
+  assert.equal(readerSays(c, withMap(0x000fffff)), undefined, "all twenty seats");
+  for (let bit = 20; bit < 32; bit++) assert.equal(readerSays(c, withMap(0x000fffff + 2 ** bit)), "seats", `bit ${bit} beside all twenty seats`);
+  assert.equal(readerSays(c, withMap(0xffffffff)), "seats", "every bit");
+});
+
+test("the reader takes every value of a map of owner or watcher seats, also a bit for a seat that does not exist: RootConfirmed with 0x20 and VotePassed with 0x80 for the owners", () => {
+  // Owners have seats 0 to 6 and watchers 0 to 4. The maps are byte 63 of RootConfirmed, and bytes 63 and 95 of VotePassed.
+  const confirmed = plain("root-confirmed-one-seat");
+  const vote = plain("vote-passed-longer-hold");
+  const [ofConfirmed, ofVote] = [eventData(confirmed.label, confirmed.input), eventData(vote.label, vote.input)];
+  assert.equal(readerSays(confirmed, withByte(ofConfirmed, 63, 0x20)), undefined, "RootConfirmed with the map 0x20");
+  assert.equal(readerSays(vote, withByte(ofVote, 63, 0x80)), undefined, "VotePassed with the owners' map 0x80");
+  for (let map = 0; map < 256; map++) {
+    assert.equal(readerSays(confirmed, withByte(ofConfirmed, 63, map)), undefined, `RootConfirmed with the map ${map}`);
+    assert.equal(readerSays(vote, withByte(ofVote, 63, map)), undefined, `VotePassed with the owners' map ${map}`);
+    assert.equal(readerSays(vote, withByte(ofVote, 95, map)), undefined, `VotePassed with the watchers' map ${map}`);
+  }
+  assert.equal(readerSays(vote, withByte(withByte(ofVote, 63, 0xff), 95, 0xff)), undefined, "every bit of both maps");
+});
+
+test("the reader takes an action of each of the 27 codes with its own length, and refuses it as length under the code or the length of another code", () => {
+  let shorter = 0;
+  for (const own of actionCodes) {
+    const c = voteAround(own);
+    const bytes = eventData(c.label, c.input);
+    const { n, data } = lengthsOf(own);
+    assert.deepEqual([bytes.length, bytes[255], hex(bytes.subarray(314, 316))], [data, n, own], `${own}: the length and the code in the data`);
+    assert.equal(readerSays(c, bytes), undefined, own);
+    for (const [otherN, codes, otherP, otherData] of lengths118) {
+      // The code of another action in the same data: taken where both have as many bytes, and a
+      // wrong length otherwise, also where the event data has as many bytes for both.
+      for (const other of codes) {
+        if (other === own) continue;
+        const under = withByte(bytes, 315, Number(other));
+        assert.equal(readerSays(c, under), otherN === n ? undefined : "length", `${own}: under the code ${other}`);
+        // A shorter action in as many bytes of data leaves bytes of the longer one where the zero
+        // bytes of the shorter would end the data: the length is read before them.
+        if (otherN < n && otherData === data && under.subarray(256 + otherN).some((byte) => byte !== 0)) shorter += 1;
+      }
+      if (otherN === n) continue;
+      // The length of another code in byte 255, in the same data and in data cut or filled to the size of that length.
+      assert.equal(readerSays(c, withByte(bytes, 255, otherN)), "length", `${own}: with ${otherN} as the length`);
+      const resized = new Uint8Array(otherData);
+      resized.set(bytes.subarray(0, Math.min(data, otherData)));
+      resized[255] = otherN;
+      resized.fill(0, 256 + otherN, 256 + otherN + otherP);
+      assert.equal(readerSays(c, resized), "length", `${own}: in data of ${otherData} bytes with ${otherN} as the length`);
+    }
+  }
+  assert.ok(shorter > 0, "a shorter action in the same data with bytes behind it that are not zero was tried");
+  // The case that the second choice of 1 January 2027 on SIE-612 names: code 0x0003 read as 0x0002.
+  const hold = plain("vote-passed-longer-hold");
+  const under = withByte(eventData(hold.label, hold.input), 315, 0x02);
+  assert.ok(under.length === 352 && under.subarray(332, 340).some((byte) => byte !== 0), "the number of the hold stands where code 0x0002 has zero bytes");
+  assert.equal(readerSays(hold, under), "length");
+  // Data that ends before the code, or holds only the seven words in front of the length.
+  for (const length of [224, 256, 314, 315]) assert.equal(readerSays(hold, under.subarray(0, length)), "length", `${length} bytes`);
+});
+
+// ---- The program on the four events: faults and stops, one case at a time.
+
+test("a changed byte of one of the four events is a fault where ADR-118 fixes the byte and does not take its new value: every offset of every good case", () => {
+  const cases = good118();
+  for (const name of fourNames) assert.ok(cases.some((c) => c.label === name), name);
+  for (const base of cases) {
+    const goodBytes = eventData(base.label, base.input);
+    for (let at = 0; at < goodBytes.length; at++) {
+      const c = changed(base.id, `byte ${at} changed`, changedByte(at));
+      const faulty = withByte(goodBytes, at, 0x01);
+      const reason = table118(base.label, faulty);
+      if (rowAt118(base, at) === undefined && !inMessage(base, at)) assert.equal(stopOf(c), noPaddingByte, c.id);
+      else if (goodBytes[at] === 0x01) assert.equal(stopOf(c), sameValue, c.id);
+      else if (reason === undefined) assert.equal(stopOf(c), noRefusalNamed, c.id);
+      else {
+        const worked = workOut(c.label, c.input) as Fields;
+        assert.equal(worked.refused, reason, c.id);
+        assert.ok(worked.bytes === hex(faulty), `${c.id}: the bytes with the fault`);
+      }
+    }
+  }
+  // Each of the three stops and each reason of the table is met on the way, by hand: the time,
+  // a map of watchers, the restart number, the version 0x0100, the code 0x0001 of an action with
+  // as many bytes, seat 0 of the validators, and the rows of the ADR.
+  const met = (id: string, at: number): string | undefined => {
+    const c = changed(id, `byte ${at} changed`, changedByte(at));
+    return stopOf(c) ?? `refused: ${(workOut(c.label, c.input) as Fields).refused}`;
+  };
+  const hold = "vote-passed-longer-hold";
+  assert.deepEqual(
+    [met("root-landed-normal", 88), met("root-confirmed-one-seat", 63), met("backup-switched", 24), met(hold, 258), met(hold, 315), met(hold, 127)],
+    [noPaddingByte, noPaddingByte, noPaddingByte, sameValue, noRefusalNamed, noRefusalNamed],
+  );
+  assert.deepEqual(
+    [met("root-landed-normal", 0), met("root-landed-normal", 128), met("root-landed-normal", 691), met("root-landed-normal", 63), met("root-landed-normal", 126), met("root-confirmed-one-seat", 62), met("backup-switched", 23)],
+    ["refused: root-hash", "refused: root-hash", "refused: root-hash", "refused: padding", "refused: length", "refused: padding", "refused: padding"],
+  );
+  assert.deepEqual(
+    [met(hold, 31), met(hold, 124), met(hold, 255), met(hold, 256), met(hold, 259), met(hold, 314), met(hold, 340)],
+    ["refused: padding", "refused: seats", "refused: length", "refused: unknown-code", "refused: version", "refused: unknown-code", "refused: padding"],
+  );
+});
+
+test("missing and added bytes of one of the four events are always a wrong length, with the bytes that are left", () => {
+  for (const base of [...good118(), voteAround("0x0015"), voteAround("0x0019")]) {
+    const goodBytes = eventData(base.label, base.input);
+    const faults: Fields[] = [
+      { extraBytes: "0x00" },
+      { extraBytes: "0x0000" },
+      // For VotePassed 32 zero bytes more are the size of a longer action.
+      { extraBytes: bytes32("00") },
+      { extraBytes: bytes32("ee") },
+      { missingBytes: "2" },
+      { missingBytes: "32" },
+      { missingBytes: String(goodBytes.length) },
+    ];
+    for (const fault of faults) {
+      const c = { id: `${base.id}, ${JSON.stringify(fault)}`, label: base.label, input: { ...base.input, ...fault } };
+      const worked = workOut(c.label, c.input) as Fields;
+      assert.equal(worked.refused, "length", c.id);
+      assert.ok(worked.bytes === hex(withFault(goodBytes, c.input)), `${c.id}: the bytes with the fault`);
+      assert.deepEqual(Object.keys(worked), ["bytes", "refused"], c.id);
+    }
+  }
+});
+
+test("an input of one of the four events with a map bit for a seat that does not exist stops the program, and every seat that exists is worked out", () => {
+  // Owners have seats 0 to 6, watchers 0 to 4 and validators 0 to 19.
+  const tries: [id: string, name: string, stop: string[], taken: string[]][] = [
+    ["vote-passed-hold", "ownerSeats", ["0x80", "0x84", "0xff"], ["0x00", "0x40", "0x7f"]],
+    ["vote-passed-hold", "watcherSeats", ["0x20", "0x40", "0x80", "0x31", "0xff"], ["0x00", "0x10", "0x1f"]],
+    ["root-confirmed-one-seat", "watcherSeats", ["0x20", "0x40", "0x80", "0x24", "0xff"], ["0x01", "0x10", "0x1f"]],
+    ["vote-passed-validators", "validatorSeats", ["0x00100000", "0x00200000", "0x00800000", "0x01000000", "0x80000000", "0x001fffff", "0xffffffff"], ["0x00000000", "0x00000001", "0x00080000", "0x000fffff"]],
+  ];
+  for (const [id, name, stop, taken] of tries) {
+    for (const map of stop) assert.equal(stopOf(changed(id, `${name} ${map}`, (c) => (c.input[name] = map))), ruledOut(name), `${id}: ${name} ${map}`);
+    for (const map of taken) {
+      const c = changed(id, `${name} ${map}`, (other) => (other.input[name] = map));
+      const worked = workOut(c.label, c.input) as Fields;
+      assert.ok(worked.refused === undefined && worked.bytes === hex(eventData(c.label, c.input)), `${c.id}: bytes`);
+    }
+  }
+});
+
+test("a case of one of the four events stops without any one of its fields, with an unknown field, with a value that has not the bytes of its field, and with a message or an action that gives no good bytes", () => {
+  const bases = [...Object.keys(dataOf).map((label) => good118(label)[0]), plain("vote-passed-longer-hold"), plain("vote-passed-watchers")];
+  for (const base of bases) {
+    assert.equal(stopOf(base), undefined, base.id);
+    for (const name of Object.keys(base.input)) {
+      assert.equal(stopOf(changed(base.id, `without ${name}`, (c) => delete c.input[name])), `field ${name} is missing in input`, `${base.id} without ${name}`);
+    }
+    assert.equal(stopOf(changed(base.id, "unknown field", (c) => colour(c.input))), "unknown field colour in input", base.id);
+    assert.equal(stopOf(changed(base.id, "the topic given", (c) => (c.input.topic = bytes32("01")))), "unknown field topic in input", base.id);
+    assert.equal(stopOf(changed(base.id, "a length of the record", (c) => (c.input.recordLength = "202"))), `recordLength stands in a case of ${base.label}`, base.id);
+    assert.equal(stopOf(changed(base.id, "two faults", (c) => Object.assign(c.input, { extraBytes: "0xff", missingBytes: "1" }))), twoFaults, base.id);
+    assert.equal(stopOf(changed(base.id, "the byte behind the last", changedByte(eventData(base.label, base.input).length))), "offset in changedByte is outside the data", base.id);
+  }
+  const stopsWith = (id: string, what: string, change: (input: Fields) => void, message: string): void =>
+    assert.equal(stopOf(changed(id, what, (c) => change(c.input))), message, `${id}, ${what}`);
+  // RootLanded gives no root hash: the program works it out.
+  stopsWith("root-landed-normal", "the root hash given", (input) => (input.rootHash = bytes32("01")), "unknown field rootHash in input");
+  // A number above its 8 bytes, and a hash or a map of other bytes.
+  const above = String(2n ** 64n);
+  stopsWith("root-landed-normal", "time 2^64", (input) => (input.time = above), "time in input does not fit 8 bytes");
+  stopsWith("backup-switched", "restart number 2^64", (input) => (input.restartNumber = above), "restartNumber in input does not fit 8 bytes");
+  for (const name of ["takesEffectAt", "lapsesAt", "endsAt"]) stopsWith("vote-passed-hold", `${name} 2^64`, (input) => (input[name] = above), `${name} in input does not fit 8 bytes`);
+  stopsWith("root-confirmed-one-seat", "a root hash of 31 bytes", (input) => (input.rootHash = input.rootHash.slice(0, -2)), noGoodBytes("length"));
+  stopsWith("root-confirmed-one-seat", "a map of 2 bytes", (input) => (input.watcherSeats = "0x0004"), noGoodBytes("length"));
+  stopsWith("vote-passed-hold", "a validator map of 3 bytes", (input) => (input.validatorSeats = "0x000000"), noGoodBytes("length"));
+  stopsWith("vote-passed-hold", "a map in decimal", (input) => (input.ownerSeats = "4"), "ownerSeats in input is not lower-case hex");
+  // A message that its decoder refuses, and an action that is refused, give no good bytes.
+  stopsWith("root-landed-normal", "kind 5", (input) => (input.kind = "5"), noGoodBytes("unknown-code"));
+  stopsWith("root-landed-normal", "another interface version", (input) => (input.interfaceVersion = "0x0101"), noGoodBytes("version"));
+  stopsWith("vote-passed-hold", "another interface version", (input) => (input.interfaceVersion = "0x0101"), noGoodBytes("version"));
+  stopsWith("vote-passed-at-once", "a root hash of 33 bytes", (input) => (input.rootHash += "00"), noGoodBytes("length"));
+  // A good VotePassed has a code of the list of 27, and the own values of that code alone.
+  for (const code of ["0x0000", "0x0018", "0x001d", "0x00", "0x000003"]) stopsWith("vote-passed-hold", `the code ${code}`, (input) => (input.actionCode = code), ruledOut("actionCode"));
+  stopsWith("vote-passed-hold", "the code as a JSON number", (input) => (input.actionCode = 2), "actionCode in input is not lower-case hex");
+  stopsWith("vote-passed-hold", "the own value of another code", (input) => (input.holdActionNumber = "1"), "unknown field holdActionNumber in input");
+  stopsWith("vote-passed-longer-hold", "under a code without an own value", (input) => (input.actionCode = "0x0002"), "unknown field holdActionNumber in input");
+  // The largest time and restart number are worked out.
+  const largest = String(2n ** 64n - 1n);
+  for (const [id, name] of [["root-landed-normal", "time"], ["backup-switched", "restartNumber"], ["vote-passed-hold", "takesEffectAt"], ["vote-passed-hold", "lapsesAt"], ["vote-passed-hold", "endsAt"]]) {
+    const c = changed(id, `${name} 2^64 - 1`, (other) => (other.input[name] = largest));
+    const worked = workOut(c.label, c.input) as Fields;
+    assert.ok(worked.refused === undefined && worked.bytes === hex(eventData(c.label, c.input)), `${c.id}: bytes`);
+  }
 });

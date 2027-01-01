@@ -14,6 +14,7 @@ Shared test vectors for the interface version `0x0100`.
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `validator-approvals.json` | Our own whole approvals by one sample validator set, signed with leanSPHINCS: a root with 14 seats, a Quick batch with 17, and eleven that must be refused |
+| `root-landings.json` | Two whole roots that can land one after the other, each signed with leanSPHINCS by 14 seats of the sample set of `validator-approvals.json` |
 | `reserve-entries.json` | Our own whole entries of two sample SIETCH reserves, signed with SLH-DSA-SHA2-128s: three payments and a list of new keys, and eleven that must be refused |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
@@ -545,6 +546,23 @@ One object with `seats`, `signatures` and `approvals`, in this order, as JSON wi
 * A key stands in the file once, in `seats`, and a signature once, in `signatures`.
 
 `test/ValidatorApprovalVectors.t.sol` checks the file. `check.py` and `compare.py` do not read it.
+
+## root-landings.json
+
+One object with `sampleSet`, `world`, `roots` and `signatures`, in this order, as JSON with an indent of 2 spaces and a final newline. Its values have the forms above. `SOURCES.md` says what the file holds and how it is made.
+
+| Part | Holds |
+| --- | --- |
+| `sampleSet` | The name of the file with the sample validator set: its `seats` are the keys of the signing set |
+| `world` | `chainId`, `rootContract`, `generation`, `deploymentBlockNumber`, `deploymentTime` and `deposits`, a list of objects with `number`, `blockNumber` and `time` |
+| `roots` | Root 1, then root 2, each with `id`, `input`, `bytes` (the 564 bytes of the message), `rootHash`, `seats` and `signatures` |
+| `signatures` | 28 objects with `id`, `seat` as decimal text, `label`, `messageHash`, `message` (the 40 signed bytes) and `signature` (6,772 bytes) |
+
+* `input` names the fields as the input of a case of `0x0501` in `sietch-vectors.json` does.
+* `seats` of a root is the 4-byte seat map as hex. The lowest bit is seat 0.
+* `signatures` of a root lists the `id`s of its 14 signatures, lowest seat first. The block is their `signature` bytes, one after the other.
+
+`test/RootLandingVectors.t.sol` checks the file, and `test/utils/RootLandings.sol` reads it. `check.py` and `compare.py` do not read it.
 
 ## reserve-entries.json
 

@@ -564,6 +564,246 @@ for (const seed of process.argv.slice(2)) {
 }
 ```
 
+## root-landings.json
+
+Two whole roots that can land one after the other, which we made ourselves on 2027-01-01 for the tests of landing a root: the world they are made for, both messages, and for each the leanSPHINCS signatures of 14 seats of the sample set of `validator-approvals.json`.
+
+### The values
+
+The world and the fields of the two messages are those of SIE-717. The layout of a message is ADR-101 section 3, the 40 signed bytes are ADR-101 section 9. The hash of the signing set is Keccak-256 of `0x0503` and the 20 pairs in `seats` of `validator-approvals.json`, and the blob chain of each root is the `result` of a published case: `blob-chain-three-blobs` for root 1, `blob-chain-three-blobs-reordered` for root 2.
+
+The fields that the issue leaves open are patterns of 32 bytes that count up by one, from these first bytes:
+
+| Field | Root 1 | Root 2 |
+| :--- | :--- | :--- |
+| `lastSietchBlockHash` | `11` | `21` |
+| `noteTreeRoot` | `12` | `22` |
+| `spendLabelTreeRoot` | `13` | `23` |
+| `disputedTreeRoot` | `14` | `24` |
+| `withdrawalLinesRoot` | `15` | `25` |
+| `requestAnswersRoot` | `16` | `26` |
+| `depositTreeRoot` | `17` | `27` |
+| `dataHash` | `18` | `28` |
+
+The interface version is `0x0100`, as in `sietch-vectors.json`.
+
+### The keys and the signatures
+
+The seeds of the leanSPHINCS keys are those of the sample set under `validator-approvals.json` above. The script stops unless each key it makes is the one of its seat in that file. It makes no SLH-DSA key: it reads them from that file for the hash of the set. The file holds no seed, no private key and no key at all.
+
+Each root is signed by 14 seats, 28 signatures in all. The `id` of a signature is `root-1-seat-<seat>` or `root-2-seat-<seat>`.
+
+### Limits
+
+- leanSPHINCS has one signer, the copied `sphincs.py`, and no second one is known. The second look is the pinned verifier contract, which is other code: `test/RootLandingVectors.t.sol` checks each of the 28 signatures with it.
+- The trees, the data hash and the last Sietch block hash are patterns, and so are the withdrawal lines root and the request answers root. The contract doesn't check them, so no test of a path under one of them can use these roots.
+
+### Who signed
+
+`vendor/lean-sphincs/sphincs.py` with Python, in the version of `own-signatures.json` above. It also works out each Keccak-256.
+
+- The script puts each message and its 40 signed bytes together itself, from the offsets of the ADR. It takes none of them from the contracts, so a test can compare them.
+- Before the script puts a signature into the file, `sphincs.py` checks it with the key of its seat.
+
+### How to make the file again
+
+Save the script below in a new folder outside the repository, make an empty folder for the work of the script, also outside the repository, and run:
+
+```
+python3 -I -B root-landings.py <repository> <work folder> > <repository>/vectors/root-landings.json
+```
+
+Without `-B`, Python leaves a folder in `vendor/lean-sphincs`, and `tools/check-vendor.py` fails.
+
+The script starts one process for each seat, as far as the machine has processors. The work folder gets each public key and each signature as soon as it is made, and nothing of a private key. A run that was cut off goes on from there when it is started again with the same folder: a seat whose key and signatures are all there is not made again. On 2027-01-01 and 2027-01-02, on 18 processors that other work kept busy, the 18 keys and the 28 signatures took 326 seconds, and 222 seconds the second time.
+
+The same tools give the same bytes: the SHA-256 of the file is `36da03b062f522d26b18ab9409170ce1425c985bd39f1221e830ca4f0ad0f183`. The file was made twice, each time from an empty work folder, so with all 18 keys and all 28 signatures made again. Both times it had these bytes.
+
+`root-landings.py`:
+
+```python
+import json
+import multiprocessing
+import pathlib
+import sys
+
+repository, work = sys.argv[1:]
+sys.path.insert(0, repository + "/vendor/lean-sphincs")
+import sphincs
+
+LABEL = bytes.fromhex("0501")
+CHAIN_ID = 31337
+ROOT_CONTRACT = bytes(range(0xC0, 0xD4))
+GENERATION = 0x8001
+# Number, Ethereum block, time.
+DEPOSITS = [(1, 21_000_100, 1_900_001_200), (2, 21_000_100, 1_900_001_200), (3, 21_014_000, 1_900_168_000)]
+
+# ADR-101 section 3: each field after the label, with its offset and its length. A field of
+# bytes stands in the file as hex, a number as decimal text.
+LAYOUT = [
+    ("interfaceVersion", 2, 2), ("chainId", 4, 32), ("rootContract", 36, 20), ("generation", 56, 2),
+    ("kind", 58, 2), ("rootHeight", 60, 8), ("parentRootHash", 68, 32), ("restartNumber", 100, 8),
+    ("ethereumBlockNumber", 108, 8), ("ethereumBlockHash", 116, 32), ("ethereumBlockTime", 148, 8),
+    ("lastSietchBlockNumber", 156, 8), ("lastSietchBlockHash", 164, 32), ("notesInTree", 196, 8),
+    ("noteTreeRoot", 204, 32), ("spendLabelTreeRoot", 236, 32), ("disputedTreeRoot", 268, 32),
+    ("withdrawalLinesRoot", 300, 32), ("numberOfLines", 332, 8), ("requestAnswersRoot", 340, 32),
+    ("lastNormalRequestAnswered", 372, 8), ("lastReopenedPlaceAnswered", 380, 8),
+    ("highestDepositCovered", 388, 8), ("depositTreeRoot", 396, 32), ("dataHash", 428, 32),
+    ("blobChain", 460, 32), ("dataLength", 492, 8), ("signingSetHash", 500, 32), ("nextSetHash", 532, 32),
+]
+# The fields that the issue leaves open, in the order of the message.
+FREE = [
+    "lastSietchBlockHash", "noteTreeRoot", "spendLabelTreeRoot", "disputedTreeRoot",
+    "withdrawalLinesRoot", "requestAnswersRoot", "depositTreeRoot", "dataHash",
+]
+
+
+def text(value):
+    return "0x" + value.hex()
+
+
+def counting(first, length=32):
+    return bytes((first + place) % 256 for place in range(length))
+
+
+def read(name):
+    return json.loads(pathlib.Path(repository, "vectors", name).read_text())
+
+
+sample = read("validator-approvals.json")["seats"]
+published = read("sietch-vectors.json")["cases"]
+set_hash = sphincs.keccak256(bytes.fromhex("0503") + b"".join(
+    bytes.fromhex(seat["leanSphincsKey"][2:]) + bytes.fromhex(seat["slhDsaKey"][2:]) for seat in sample
+))
+
+
+def blob_chain(case):
+    (found,) = [entry for entry in published if entry["id"] == case]
+    if found["label"] != "0x0702":
+        raise SystemExit(case + " is no blob chain")
+    return bytes.fromhex(found["result"][2:])
+
+
+def root(name, signers, free, **own):
+    values = {
+        "interfaceVersion": bytes.fromhex("0100"), "chainId": CHAIN_ID, "rootContract": ROOT_CONTRACT,
+        "generation": GENERATION, "kind": 1, "restartNumber": 1, "lastNormalRequestAnswered": 0,
+        "lastReopenedPlaceAnswered": 0, "signingSetHash": set_hash, "nextSetHash": bytes(32),
+    } | {field: counting(free + place) for place, field in enumerate(FREE)} | own
+    message = bytearray(564)
+    message[0:2] = LABEL
+    end = 2
+    fields = {}
+    for field, offset, length in LAYOUT:
+        value = values.pop(field)
+        written = value.to_bytes(length, "big") if isinstance(value, int) else value
+        if offset != end or len(written) != length:
+            raise SystemExit(f"{field} does not fit its place")
+        end = offset + length
+        message[offset:end] = written
+        # The generation is decimal text, as in the published cases.
+        fields[field] = str(value) if isinstance(value, int) else text(value)
+    if values or end != 564 or len(message) != 564:
+        raise SystemExit("the fields are not those of the layout")
+    root_hash = sphincs.keccak256(bytes(message))
+    return {
+        "id": name, "signers": signers, "input": fields, "bytes": bytes(message), "hash": root_hash,
+        "signed": b"SIETCH" + LABEL + root_hash,
+    }
+
+
+root_1 = root(
+    "root-1", [0, 1, 2, 4, 5, 7, 8, 9, 10, 12, 13, 15, 16, 17], 0x11,
+    rootHeight=1, parentRootHash=bytes(32), ethereumBlockNumber=21_014_400,
+    ethereumBlockHash=counting(0x70), ethereumBlockTime=1_900_172_800, lastSietchBlockNumber=1000,
+    notesInTree=10, numberOfLines=2, highestDepositCovered=2,
+    blobChain=blob_chain("blob-chain-three-blobs"), dataLength=300_000,
+)
+root_2 = root(
+    "root-2", [0, 1, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17], 0x21,
+    rootHeight=2, parentRootHash=root_1["hash"], ethereumBlockNumber=21_021_600,
+    ethereumBlockHash=counting(0x90), ethereumBlockTime=1_900_259_200, lastSietchBlockNumber=2000,
+    notesInTree=20, numberOfLines=3, highestDepositCovered=3,
+    blobChain=blob_chain("blob-chain-three-blobs-reordered"), dataLength=300_001,
+)
+ROOTS = [root_1, root_2]
+SEATS = sorted({seat for held in ROOTS for seat in held["signers"]})
+
+
+def kept(name):
+    return pathlib.Path(work, name)
+
+
+def keep(name, value):
+    """A file gets its name once it is whole, so a run that was cut off leaves no half of one."""
+    part = kept(name + ".part")
+    part.write_bytes(value)
+    part.replace(kept(name))
+
+
+def key_of(seat):
+    return bytes.fromhex(sample[seat]["leanSphincsKey"][2:])
+
+
+def lean_sphincs(seat):
+    """Makes the leanSPHINCS key of a seat and its signatures, unless `work` holds them all."""
+    signed = [held for held in ROOTS if seat in held["signers"]]
+    files = [f"{held['id']}-seat-{seat}.signature" for held in signed]
+    if all(kept(file).exists() for file in [f"seat-{seat}.key"] + files):
+        return
+    seed = bytes([seat]) + bytes(range(0xB1, 0xD0))
+    public_key, secret_key = sphincs.keygen(seed, sphincs.STANDARD)
+    if public_key != key_of(seat):
+        raise RuntimeError(f"seat {seat} has another key than in validator-approvals.json")
+    keep(f"seat-{seat}.key", public_key)
+    for held, file in zip(signed, files):
+        if not kept(file).exists():
+            signature = sphincs.sign(secret_key, held["signed"])
+            if signature is None:
+                raise RuntimeError("leanSPHINCS gave no signature")
+            keep(file, signature)
+
+
+# One process for each seat, as far as the machine has processors.
+with multiprocessing.get_context("fork").Pool() as pool:
+    pool.map(lean_sphincs, SEATS, chunksize=1)
+
+roots = []
+signatures = []
+for held in ROOTS:
+    ids = []
+    for seat in held["signers"]:
+        name = f"{held['id']}-seat-{seat}"
+        signature = kept(name + ".signature").read_bytes()
+        # Also for what an earlier run left in `work`.
+        if kept(f"seat-{seat}.key").read_bytes() != key_of(seat):
+            raise SystemExit(f"seat {seat} has another key than in validator-approvals.json")
+        if len(signature) != 6772 or not sphincs.verify(key_of(seat), held["signed"], signature):
+            raise SystemExit(f"the signature {name} is not valid")
+        ids.append(name)
+        signatures.append({
+            "id": name, "seat": str(seat), "label": text(LABEL), "messageHash": text(held["hash"]),
+            "message": text(held["signed"]), "signature": text(signature),
+        })
+    roots.append({
+        "id": held["id"], "input": held["input"], "bytes": text(held["bytes"]),
+        "rootHash": text(held["hash"]),
+        "seats": text(sum(1 << seat for seat in held["signers"]).to_bytes(4, "big")), "signatures": ids,
+    })
+
+world = {
+    "chainId": str(CHAIN_ID), "rootContract": text(ROOT_CONTRACT), "generation": str(GENERATION),
+    "deploymentBlockNumber": str(21_000_000), "deploymentTime": str(1_900_000_000),
+    "deposits": [
+        {"number": str(number), "blockNumber": str(block), "time": str(time)}
+        for number, block, time in DEPOSITS
+    ],
+}
+document = {"sampleSet": "validator-approvals.json", "world": world, "roots": roots, "signatures": signatures}
+json.dump(document, sys.stdout, indent=2)
+print()
+```
+
 ## reserve-entries.json
 
 Whole entries of the SIETCH reserves we made ourselves, on 2027-01-01, for the tests of what reads a Sietch block: two sample reserves with their keys, SLH-DSA-SHA2-128s signatures over the 40 signed bytes of two published payments and of three lists of new keys, and entries, four good ones and eleven that must be refused. An entry is what stands in a block for one message of a reserve: the message, a map of 1 byte and the signatures behind it (ADR-113 point 3).

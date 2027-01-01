@@ -2,7 +2,7 @@ SIETCH_CORE := ../sietch-core
 BINDINGS_ABI := $(SIETCH_CORE)/bindings/abi
 K8S_BASE := $(SIETCH_CORE)/deploy/k8s/base
 
-.PHONY: build test fmt check forbid-direct-withdraw abi signatures gas sync-abi sync-k8s rust-check tools-build clean help slither aderyn security
+.PHONY: build test fmt check forbid-direct-withdraw abi signatures gas sync-abi sync-k8s sync-pin rust-check tools-build clean help slither aderyn security
 
 help:
 	@echo "Usage: make <target>"
@@ -21,6 +21,7 @@ help:
 	@echo "  gas           tools/gas-snapshot.py (.gas-snapshot)"
 	@echo "  sync-abi      Copy abi/*.abi.json to sietch-core/bindings/abi/"
 	@echo "  sync-k8s      Regenerate sietch-core/deploy/k8s/base/core/04a-otterscan-signatures.yaml"
+	@echo "  sync-pin      Move CONTRACTS_REV in sietch-core to the pushed HEAD"
 	@echo "  rust-check    cargo check -p sietch-bindings + workspace check in sietch-core"
 	@echo "  tools-build   Build release binaries (tools/sietch-abi, tools/sietch-verify)"
 	@echo "                Run after changing source under tools/. Requires Rust toolchain."
@@ -41,6 +42,7 @@ build: fmt
 	@$(MAKE) --no-print-directory gas
 	@$(MAKE) --no-print-directory sync-abi
 	@$(MAKE) --no-print-directory sync-k8s
+	@$(MAKE) --no-print-directory sync-pin
 	@$(MAKE) --no-print-directory rust-check
 	@echo ""
 	@echo "build complete: artifacts + ABIs + signatures + gas + K8s + Rust bindings"
@@ -62,6 +64,7 @@ check: fmt forbid-direct-withdraw
 	forge test -vvv
 	@$(MAKE) --no-print-directory sync-abi
 	@$(MAKE) --no-print-directory sync-k8s
+	@$(MAKE) --no-print-directory sync-pin
 	@$(MAKE) --no-print-directory rust-check
 	@echo ""
 	@echo "check complete: build + ABIs + signatures + gas + tests + K8s + Rust bindings"
@@ -84,6 +87,9 @@ sync-k8s:
 	@echo "regenerating Otterscan signatures ConfigMap..."
 	@tools/sietch-abi gen-configmap > $(K8S_BASE)/core/04a-otterscan-signatures.yaml
 	@echo "wrote $(K8S_BASE)/core/04a-otterscan-signatures.yaml"
+
+sync-pin:
+	@tools/sync-pin.sh $(SIETCH_CORE)
 
 rust-check:
 	@echo ""

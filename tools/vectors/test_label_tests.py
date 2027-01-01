@@ -16,7 +16,7 @@ ROOT = CHECK.parents[2]
 LIST = "test/untested-labels.json"
 LABELS = "vectors/labels.json"
 NO_LITERAL = "vectorCases is not called with one label as a literal string"
-# The twenty-one names of vectors/README.md, typed here and not imported from check.py, so that a
+# The thirty-two names of vectors/README.md, typed here and not imported from check.py, so that a
 # name that is missing from the check is seen.
 NAMES = (
     "Deposited",
@@ -40,6 +40,17 @@ NAMES = (
     "RequestReopened",
     "ValidatorChangeScheduled",
     "ClosingStarted",
+    "DataPosted",
+    "RootFinished",
+    "QuickRejected",
+    "PaymentFailed",
+    "Sealed",
+    "KeyTakenOver",
+    "VoteEnded",
+    "ExitOpened",
+    "PayAddressSet",
+    "ListCreated",
+    "ListUpdated",
 )
 
 
@@ -55,7 +66,7 @@ def reading(*names: str) -> str:
 
 
 class Made(unittest.TestCase):
-    """A made-up tree: 0x0101 and the twenty-one names have a test, 0x0108 is under "not yet",
+    """A made-up tree: 0x0101 and the thirty-two names have a test, 0x0108 is under "not yet",
     0x050f under "never"."""
 
     def setUp(self):
@@ -355,7 +366,7 @@ class Calls(Made):
         self.assert_only(self.UNTESTED)
 
 
-class TheTwentyOneNames(Made):
+class TheThirtyTwoNames(Made):
     def without_a_call_of(self, name: str):
         self.files["test/Names.t.sol"] = reading(*(other for other in NAMES if other != name))
 

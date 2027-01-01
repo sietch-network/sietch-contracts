@@ -26,6 +26,7 @@ WAITING_INPUTS = (
     "inputs-root-vote-events.json",
     "inputs-blob-chain.json",
     "inputs-payment-events.json",
+    "inputs-last-events.json",
 )
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
@@ -66,8 +67,8 @@ VARYING_HEX_FIELDS = frozenset({"networkName"})
 
 # The events, the question and the calls of ADR-101 section 10 that have cases and no
 # label number. A case names one of them in `label`. labels.json holds none of them,
-# because it equals the label table of the ADR. The last seven are the events whose
-# layouts ADR-119 gives.
+# because it equals the label table of the ADR. Seven are the events whose layouts
+# ADR-119 gives, and the last eleven those of ADR-122.
 NAMES = (
     "Deposited",
     "RootRejected",
@@ -90,6 +91,17 @@ NAMES = (
     "RequestReopened",
     "ValidatorChangeScheduled",
     "ClosingStarted",
+    "DataPosted",
+    "RootFinished",
+    "QuickRejected",
+    "PaymentFailed",
+    "Sealed",
+    "KeyTakenOver",
+    "VoteEnded",
+    "ExitOpened",
+    "PayAddressSet",
+    "ListCreated",
+    "ListUpdated",
 )
 DEPOSITED = "Deposited"
 # Each is one layout for all routes, and each route has a good case. The codes are typed
@@ -100,6 +112,14 @@ ROUTES = ("1", "2", "3", "4", "5", "6")
 # a byte, so a refused case gives it in `lines` itself and names no fault field.
 QUICK_LANDED = "QuickLanded"
 LINES_OF_A_BATCH = range(1, 33)
+# ADR-122 point 2: a vote ends carried out, cancelled or vetoed. Each result has a good case.
+VOTE_ENDED = "VoteEnded"
+VOTE_RESULTS = ("1", "2", "3")
+# The events of ADR-122 with a list of addresses, each with the fields of its input that
+# hold them. A contract sends neither without an address, and another length of the list
+# cannot be made by changing a byte, so a refused case gives the list itself.
+LISTS_OF_ADDRESSES = {"ListCreated": ("addresses",), "ListUpdated": ("additions", "removals")}
+ADDRESS_BYTES = 20
 # One layout for each kind of exit entry, as for the action codes. The kinds are typed
 # from "What payExit takes" in ADR-101 section 10.
 PAY_EXIT = "payExit"
@@ -153,12 +173,15 @@ FAILURES = ("undecodable", "invalid")
 BLOB_CHAIN = "0x0702"
 STEP_FIELDS = frozenset({"previousValue", "versionedHash"})
 CHAIN_FIELDS = frozenset({"blobs"})
+# ADR-122 point 1: the event of posted data has the versioned hashes in `blobs`. There the
+# list may be empty.
+DATA_POSTED = "DataPosted"
 
 REASONS = frozenset(
     """
     length leftover unknown-code version position deposit-number share-zero amount
     fee-above-share digits order message-not-zero signature path line-count seats padding
-    previous-hash seat-keys root-hash set-hash
+    previous-hash seat-keys root-hash set-hash state-hash
     """.split()
 )
 # The reasons that only some labels have, each with those labels and their words in a message.
@@ -167,13 +190,14 @@ REASON_LABELS = {
     "seat-keys": ({"0x0503"}, "label 0x0503"),
     "root-hash": ({"RootLanded"}, "RootLanded"),
     "set-hash": ({"ValidatorChangeScheduled"}, "ValidatorChangeScheduled"),
+    "state-hash": (LISTS_OF_ADDRESSES.keys(), "ListCreated or ListUpdated"),
 }
 # The fields that name the fault of a refused case of a name. Such a case has exactly one
 # of them. changedByte has its reasons in CHANGED_BYTE_REASONS, and each other field has
 # the reason length.
 FAULT_FIELDS = ("extraBytes", "missingBytes", "recordLength", "changedByte")
-# ADR-117 point 2, ADR-118 point 3 and ADR-119 point 3: what a changed byte can be refused
-# as, for each event and the question.
+# ADR-117 point 2, ADR-118 point 3, ADR-119 point 3 and ADR-122 point 3: what a changed byte
+# can be refused as, for each event and the question.
 # The three calls are not here, because their input has no fixed byte of its own.
 CHANGED_BYTE_REASONS = {
     "Deposited": ("padding", "unknown-code", "version"),
@@ -194,6 +218,17 @@ CHANGED_BYTE_REASONS = {
     "RequestReopened": ("padding",),
     "ValidatorChangeScheduled": ("padding", "length", "set-hash"),
     "ClosingStarted": ("padding",),
+    "DataPosted": ("padding", "length"),
+    "RootFinished": ("padding",),
+    "QuickRejected": ("padding",),
+    "PaymentFailed": ("padding",),
+    "Sealed": ("padding",),
+    "KeyTakenOver": ("padding",),
+    "VoteEnded": ("padding", "unknown-code"),
+    "ExitOpened": ("padding",),
+    "PayAddressSet": ("padding",),
+    "ListCreated": ("padding", "length", "state-hash"),
+    "ListUpdated": ("padding", "length", "state-hash"),
 }
 # extraBytes is older than the names and also stands in cases of the label 0x0508.
 ONLY_IN_A_NAME = frozenset(FAULT_FIELDS) - {"extraBytes"}
@@ -210,9 +245,9 @@ HEX_FIELDS = frozenset(
     newSetHash nextSetHash node noteHash noteLeaf noteTreeRoot number oldKey oldMarker1
     oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap parentRootHash
     payAddress payHash payerSecret previousMessageHash previousValue publicKey randomNumber
-    randomness receiver requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
+    randomness receiver requestAnswersRoot rootContract rootHash salt seal secondMarker secondNewKey seed
     sender sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
-    spendSecretHash stateHashBefore taggingBlockHash token validatorSeats value versionedHash
+    spendSecretHash stateHashBefore taggingBlockHash token uploader validatorSeats value versionedHash
     votingKeyMlDsa votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
     """.split()
 )
@@ -230,8 +265,8 @@ NUMBER_FIELDS = frozenset(
     position queue quickFee quickNumber recordLength recordNumber reference requestNumber reserve
     restartNumber revealBlock revealTime rootHeight route sealTime seat secondSeat
     sequenceNumber share sibling sietchBlockNumber startTime taggingBlockNumber takesEffectAt
-    time tip tokenAmount unitsPerCredit updateNumber validatorWeiADay vault version
-    watcherWeiADay weiPerCredit withdrawalAge
+    time tip tokenAmount unitsPerCredit updateNumber uploadNumber validatorWeiADay vault
+    version voteResult watcherWeiADay weiPerCredit withdrawalAge
     """.split()
 )
 # The fields that change a path by key, each with the one key that it holds.
@@ -388,6 +423,23 @@ def check_blob_chain(fields: dict):
     blobs = fields["blobs"]
     if not isinstance(blobs, list) or not blobs:
         raise Refused("field blobs is not a list with at least one entry")
+    check_blobs(blobs)
+
+
+def check_data_posted(fields: dict):
+    others = {name: value for name, value in fields.items() if name != "blobs"}
+    misplaced = names_in(others) & (STEP_FIELDS | CHAIN_FIELDS)
+    if "versionedHash" in misplaced:
+        raise Refused(f"field versionedHash stands in {DATA_POSTED} only in blobs")
+    if misplaced:
+        raise Refused(f"field {min(misplaced)} is only for a case of label {BLOB_CHAIN}")
+    blobs = fields.get("blobs", [])
+    if not isinstance(blobs, list):
+        raise Refused(f"field blobs of {DATA_POSTED} is not a list")
+    check_blobs(blobs)
+
+
+def check_blobs(blobs: list):
     if any(blob.keys() != {"versionedHash"} for blob in blobs):
         raise Refused("each entry of blobs holds versionedHash and nothing else")
 
@@ -463,6 +515,31 @@ def number_of_lines(fields: dict) -> int | None:
     return len(lines) if isinstance(lines, list) else None
 
 
+def address_lengths(name: str, fields: dict) -> list[int] | None:
+    """The bytes of each address of a list event. None where a list or an address is
+    missing."""
+    found = []
+    for field in LISTS_OF_ADDRESSES[name]:
+        entries = fields.get(field)
+        if not isinstance(entries, list) or not all("address" in entry for entry in entries):
+            return None
+        found += [len(entry["address"].removeprefix("0x")) // 2 for entry in entries]
+    return found
+
+
+def is_wrong_list_length(name: str, fields: dict) -> bool:
+    """Whether the list itself makes the length wrong: it has no address, or one address
+    that is no multiple of 20 bytes beside others of 20. With a multiple of 20 the total
+    would fit again."""
+    if name not in LISTS_OF_ADDRESSES:
+        return False
+    lengths = address_lengths(name, fields)
+    if lengths is None:
+        return False
+    others = [length for length in lengths if length != ADDRESS_BYTES]
+    return not lengths or (len(others) == 1 and others[0] % ADDRESS_BYTES != 0)
+
+
 def check_fault_fields(case: dict):
     fields, reason = case["input"], case.get("refused")
     faults = [name for name in FAULT_FIELDS if name in fields]
@@ -484,6 +561,8 @@ def check_fault_fields(case: dict):
         and (lines := number_of_lines(fields)) is not None
         and lines not in LINES_OF_A_BATCH
     ):
+        return
+    if not faults and reason == "length" and is_wrong_list_length(case["label"], fields):
         return
     if len(faults) != 1:
         raise Refused(
@@ -554,6 +633,8 @@ def check_case(case: dict, lengths: dict, file: str):
     check_fields(case["input"], forbidden, file)
     if label == BLOB_CHAIN:
         check_blob_chain(case["input"])
+    elif label == DATA_POSTED:
+        check_data_posted(case["input"])
     elif misplaced := names_in(case["input"]) & (STEP_FIELDS | CHAIN_FIELDS):
         raise Refused(f"field {min(misplaced)} is only for a case of label {BLOB_CHAIN}")
     if label in RESERVE_FIELDS:
@@ -577,6 +658,17 @@ def check_case(case: dict, lengths: dict, file: str):
         and number_of_lines(case["input"]) not in LINES_OF_A_BATCH
     ):
         raise Refused(f"a good case of {QUICK_LANDED} has 1 to 32 lines")
+    result = case["input"].get("voteResult")
+    if label == VOTE_ENDED and "refused" not in case and result not in VOTE_RESULTS:
+        raise Refused(
+            f"a good case of {VOTE_ENDED} has a result of the list, not {result!r}"
+        )
+    if label in LISTS_OF_ADDRESSES and "refused" not in case:
+        lengths_found = address_lengths(label, case["input"])
+        if not lengths_found or set(lengths_found) != {ADDRESS_BYTES}:
+            raise Refused(
+                f"a good case of {label} has at least 1 address, each of 20 bytes"
+            )
     check_fault_fields(case)
 
 
@@ -665,6 +757,12 @@ def named_coverage_problems(name: str, label: str, own: list) -> list[str]:
             f"{name} has no good case of route {route}"
             for route in ROUTES
             if all(fields.get("route") != route for fields in good)
+        ]
+    if label == VOTE_ENDED:
+        found += [
+            f"{name} has no good case of result {result}"
+            for result in VOTE_RESULTS
+            if all(fields.get("voteResult") != result for fields in good)
         ]
     if label == PAY_EXIT and good[0]["entryKind"] == KIND_WITH_TWO_RECORDS:
         found += [

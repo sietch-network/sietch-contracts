@@ -101,7 +101,25 @@ NAMES = [
     "RequestReopened",
     "ValidatorChangeScheduled",
     "ClosingStarted",
+    "DataPosted",
+    "RootFinished",
+    "QuickRejected",
+    "PaymentFailed",
+    "Sealed",
+    "KeyTakenOver",
+    "VoteEnded",
+    "ExitOpened",
+    "PayAddressSet",
+    "ListCreated",
+    "ListUpdated",
 ]
+# ADR-122 point 2: the results of `VoteEnded`.
+VOTE_RESULTS = ["1", "2", "3"]
+MADE_UP_ADDRESS = "0x" + "33" * 20
+MADE_UP_LISTS = {
+    "ListCreated": {"addresses": [{"address": MADE_UP_ADDRESS}]},
+    "ListUpdated": {"additions": [{"address": MADE_UP_ADDRESS}], "removals": []},
+}
 # SIE-610, comment of 26 December 2026: the seven fields that every action has and the six
 # own fields of `VotePassed`, here with made-up values of which no two are equal.
 VOTE_PASSED_FIELDS = {
@@ -125,10 +143,11 @@ ENTRY_KINDS = ["2", "3", "4", "5", "6"]
 
 
 def made_up_named_cases() -> list:
-    """What the check asks of the twenty-one names: of each a good case, the same with one
+    """What the check asks of the thirty-two names: of each a good case, the same with one
     byte missing and with one byte more, a good case of each route, a line in QuickLanded,
     and the three of each kind of payExit, kind 5 with a claim record (`kind` 2) and a
-    request record (`kind` 1)."""
+    request record (`kind` 1), a good case of each result of VoteEnded, and an address in
+    each list event."""
     cases = []
 
     def add(identifier: str, name: str, lengths: bool = True, **fields: str):
@@ -159,6 +178,11 @@ def made_up_named_cases() -> list:
             add(name, name, **VOTE_PASSED_FIELDS)
         elif name == "QuickLanded":
             add(name, name, lines=[{"share": "1"}])
+        elif name == "VoteEnded":
+            for result in VOTE_RESULTS:
+                add(f"{name}-{result}", name, lengths=result == "1", voteResult=result)
+        elif name in MADE_UP_LISTS:
+            add(name, name, **MADE_UP_LISTS[name])
         else:
             add(name, name)
     return cases
@@ -1845,7 +1869,7 @@ class Named(Made):
 
 
 class Names(Named):
-    """A label is a number of labels.json or one of the twenty-one names."""
+    """A label is a number of labels.json or one of the thirty-two names."""
 
     def add(self, name: str):
         fields = {"marker": "0x23"}
@@ -1855,10 +1879,13 @@ class Names(Named):
             fields.update(VOTE_PASSED_FIELDS)
         elif name == "QuickLanded":
             fields["lines"] = [{"share": "1"}]
+        elif name == "VoteEnded":
+            fields["voteResult"] = "1"
+        fields.update(MADE_UP_LISTS.get(name, {}))
         self.inputs["cases"].append({"id": "z", "label": name, "input": fields})
 
     def test_the_names_of_the_check_are_those_of_the_issue(self):
-        self.assertEqual(len(NAMES), 21)
+        self.assertEqual(len(NAMES), 32)
         self.assertEqual(sorted(check.NAMES), sorted(NAMES))
 
     def test_a_case_of_each_name_passes_in_inputs_json(self):
@@ -1898,7 +1925,12 @@ class CoverageOfNames(Named):
 
     # What the check calls each layout, and the id of its good case with the two length cases.
     LAYOUTS = {
-        **{name: name for name in NAMES if name not in ("PayoutRefused", "Paid", "payExit")},
+        **{
+            name: name
+            for name in NAMES
+            if name not in ("PayoutRefused", "Paid", "payExit", "VoteEnded")
+        },
+        "VoteEnded": "VoteEnded-1",
         "PayoutRefused": "PayoutRefused-1",
         "Paid": "Paid-1",
         "payExit with entry kind 2": "payExit-2",
@@ -1908,8 +1940,8 @@ class CoverageOfNames(Named):
         "payExit with entry kind 6": "payExit-6",
     }
 
-    def test_there_are_twenty_five_layouts(self):
-        self.assertEqual(len(self.LAYOUTS), 20 + len(ENTRY_KINDS))
+    def test_there_are_thirty_six_layouts(self):
+        self.assertEqual(len(self.LAYOUTS), 31 + len(ENTRY_KINDS))
 
     def test_a_name_without_a_case(self):
         for name in NAMES:
@@ -2206,7 +2238,8 @@ class FaultFields(Named):
                 continue
             with self.subTest(name):
                 self.setUp()
-                self.refuse(name, "length", recordLength="202")
+                origin = "VoteEnded-1" if name == "VoteEnded" else name
+                self.refuse(origin, "length", recordLength="202")
                 self.assert_only("case z: field recordLength is only for Deposited")
 
     def test_two_in_one_case(self):
@@ -2408,6 +2441,7 @@ ALL_BYTE_REASONS = (
     "root-hash",
     "line-count",
     "set-hash",
+    "state-hash",
 )
 # SIE-637, "Check": the reasons that `changedByte` goes with, for the seven events of ADR-119.
 PAYMENT_BYTE_REASONS = {
@@ -2418,6 +2452,20 @@ PAYMENT_BYTE_REASONS = {
     "RequestReopened": ("padding",),
     "ValidatorChangeScheduled": ("padding", "length", "set-hash"),
     "ClosingStarted": ("padding",),
+}
+# SIE-684, "Check": the reasons that `changedByte` goes with, for the eleven events of ADR-122.
+LAST_BYTE_REASONS = {
+    "DataPosted": ("padding", "length"),
+    "RootFinished": ("padding",),
+    "QuickRejected": ("padding",),
+    "PaymentFailed": ("padding",),
+    "Sealed": ("padding",),
+    "KeyTakenOver": ("padding",),
+    "VoteEnded": ("padding", "unknown-code"),
+    "ExitOpened": ("padding",),
+    "PayAddressSet": ("padding",),
+    "ListCreated": ("padding", "length", "state-hash"),
+    "ListUpdated": ("padding", "length", "state-hash"),
 }
 
 
@@ -2434,17 +2482,25 @@ class RootAndVoteChangedByteReasons(Named):
                     self.assertEqual(self.found(), [])
 
     def test_every_other_pair(self):
-        table = {**BYTE_REASONS, **ROOT_VOTE_BYTE_REASONS, **PAYMENT_BYTE_REASONS}
-        only_for = {"root-hash": "RootLanded", "set-hash": "ValidatorChangeScheduled"}
+        table = {
+            **BYTE_REASONS,
+            **ROOT_VOTE_BYTE_REASONS,
+            **PAYMENT_BYTE_REASONS,
+            **LAST_BYTE_REASONS,
+        }
+        only_for = {
+            "root-hash": "RootLanded",
+            "set-hash": "ValidatorChangeScheduled",
+            "state-hash": "ListCreated or ListUpdated",
+        }
+        origins = {"PayoutRefused": "PayoutRefused-1", "Paid": "Paid-1", "VoteEnded": "VoteEnded-1"}
         for name, reasons in table.items():
             for reason in ALL_BYTE_REASONS:
                 if reason in reasons:
                     continue
                 with self.subTest(name, reason=reason):
                     self.setUp()
-                    self.change(
-                        f"{name}-1" if name in ("PayoutRefused", "Paid") else name, reason
-                    )
+                    self.change(origins.get(name, name), reason)
                     message = (
                         f"case z: the reason {reason} is only for a case of {only_for[reason]}"
                         if reason in only_for
@@ -2628,7 +2684,12 @@ class WrongNumberOfLines(Named):
         self.assert_only(FaultFields.ONE)
 
     def test_every_other_name(self):
-        origins = {"PayoutRefused": "PayoutRefused-1", "Paid": "Paid-1", "payExit": "payExit-2"}
+        origins = {
+            "PayoutRefused": "PayoutRefused-1",
+            "Paid": "Paid-1",
+            "payExit": "payExit-2",
+            "VoteEnded": "VoteEnded-1",
+        }
         for name in NAMES:
             if name == "QuickLanded":
                 continue
@@ -4266,7 +4327,7 @@ class ListOfBlobs(BlobChain):
 
 class BlobFieldsElsewhere(BlobChain):
     """`previousValue`, `versionedHash` and `blobs` stand in no case of another label, at
-    the top of its input or below."""
+    the top of its input or below. The one exception is the list `blobs` of `DataPosted`."""
 
     def assert_only_of_a_step(self, name: str, value):
         for where, fields in (("top", {name: value}), ("below", {"lines": [{name: value}]})):
@@ -4283,6 +4344,22 @@ class BlobFieldsElsewhere(BlobChain):
 
     def test_blobs(self):
         self.assert_only_of_a_step("blobs", [{"versionedHash": "0x0121"}])
+
+    def test_in_every_other_name(self):
+        values = {**BLOB_STEP, **BLOB_CHAIN}
+        for name in NAMES:
+            if name == "DataPosted":
+                continue
+            for field, value in values.items():
+                with self.subTest(name, field=field):
+                    self.setUp()
+                    self.events["cases"].append(
+                        {"id": "z", "label": name, "input": {field: value}}
+                    )
+                    self.assertIn(
+                        f"case z: field {field} is only for a case of label 0x0702",
+                        self.found(),
+                    )
 
 
 class CoverageOfTheBlobChain(BlobChain):
@@ -4369,6 +4446,507 @@ class TheCommittedBlobChainCases(unittest.TestCase):
                 self.assertEqual(case["input"], {**good["input"], "versionedHash": value})
                 changes.append((len(value) - len(good["input"]["versionedHash"])) // 2)
         self.assertEqual(sorted(changes), [-1, 1])
+
+
+class LastEventsFile(RoundFile):
+    """inputs-last-events.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-last-events.json"
+
+    def setUp(self):
+        super().setUp()
+        # None: there is no such file.
+        self.last = None
+
+    def new_cases(self, *cases) -> dict:
+        self.last = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.last
+
+    def write(self):
+        super().write()
+        if self.last is not None:
+            (self.folder / self.NAME).write_text(json.dumps(self.last))
+
+
+class ResultsOfVoteEnded(Named):
+    MESSAGE = "case VoteEnded-2: a good case of VoteEnded has a result of the list, not "
+
+    def test_a_result_without_a_good_case(self):
+        for result in VOTE_RESULTS:
+            with self.subTest(result):
+                self.setUp()
+                if result == "1":
+                    # Its two length cases stay made from it, so only the result is missing.
+                    self.put("VoteEnded-1", voteResult="2")
+                else:
+                    self.remove(f"VoteEnded-{result}")
+                self.assert_only(f"VoteEnded has no good case of result {result}")
+
+    def test_a_refused_case_of_a_result_does_not_count(self):
+        self.remove("VoteEnded-3")
+        self.refuse("VoteEnded-1", "length", voteResult="3", missingBytes="1")
+        self.assert_only("VoteEnded has no good case of result 3")
+
+    def test_a_good_case_with_another_result(self):
+        for result in ("0", "4"):
+            with self.subTest(result):
+                self.setUp()
+                self.put("VoteEnded-2", voteResult=result)
+                self.assertIn(f"{self.MESSAGE}{result!r}", self.found())
+
+    def test_a_good_case_without_a_result(self):
+        del self.named("VoteEnded-2")["input"]["voteResult"]
+        self.assertIn(f"{self.MESSAGE}None", self.found())
+
+    def test_a_refused_case_with_another_result_passes(self):
+        self.refuse("VoteEnded-1", "unknown-code", changedByte={"offset": "63", "value": "0x04"})
+        self.assertEqual(self.found(), [])
+
+
+class StateHash(Named):
+    ONLY = "case z: the reason state-hash is only for a case of ListCreated or ListUpdated"
+
+    def change(self, origin: str):
+        self.refuse(origin, "state-hash", changedByte={"offset": "31", "value": "0x01"})
+
+    def test_passes_in_the_two_list_events(self):
+        for name in ("ListCreated", "ListUpdated"):
+            with self.subTest(name):
+                self.setUp()
+                self.change(name)
+                self.assertEqual(self.found(), [])
+
+    def test_fails_in_another_event(self):
+        for name in ("Sealed", "ValidatorChangeScheduled", "DataPosted"):
+            with self.subTest(name):
+                self.setUp()
+                self.change(name)
+                self.assert_only(self.ONLY)
+
+    def test_fails_in_a_case_of_a_label_number(self):
+        self.case("b")["refused"] = "state-hash"
+        self.assert_only(
+            "case b: the reason state-hash is only for a case of ListCreated or ListUpdated"
+        )
+
+
+class LastEventChangedByteReasons(Named):
+    def change(self, name: str, reason: str, value: str):
+        origin = "VoteEnded-1" if name == "VoteEnded" else name
+        self.refuse(origin, reason, changedByte={"offset": "31", "value": value})
+
+    def test_each_allowed_pair(self):
+        for name, reasons in LAST_BYTE_REASONS.items():
+            for reason in reasons:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(name, reason, "0x01")
+                    self.assertEqual(self.found(), [])
+
+    def test_the_value_0x00_with_the_reason_padding(self):
+        for name in LAST_BYTE_REASONS:
+            with self.subTest(name):
+                self.setUp()
+                self.change(name, "padding", "0x00")
+                self.assert_only(
+                    "case z: field value of changedByte is 0x00, "
+                    "which a padding byte has already"
+                )
+
+    def test_the_value_0x00_with_the_other_reasons(self):
+        for name, reasons in LAST_BYTE_REASONS.items():
+            for reason in set(reasons) - {"padding"}:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(name, reason, "0x00")
+                    self.assertEqual(self.found(), [])
+
+
+class BlobsOfDataPosted(Named):
+    HASH = {"versionedHash": "0x0151"}
+    ENTRY = "case z: each entry of blobs holds versionedHash and nothing else"
+    NOT_A_LIST = "case z: field blobs of DataPosted is not a list"
+
+    def add(self, fields: dict):
+        self.events["cases"].append({"id": "z", "label": "DataPosted", "input": fields})
+
+    def test_a_list_of_no_one_or_more_blobs(self):
+        for number in (0, 1, 7):
+            with self.subTest(number):
+                self.setUp()
+                self.add({"blobs": [self.HASH] * number})
+                self.assertEqual(self.found(), [])
+
+    def test_what_is_no_list(self):
+        self.add({"blobs": self.HASH})
+        self.assert_only(self.NOT_A_LIST)
+
+    def test_an_entry_that_does_not_hold_versioned_hash_alone(self):
+        for entry in (
+            {},
+            {"marker": "0x22"},
+            {**self.HASH, "marker": "0x22"},
+            {**self.HASH, "previousValue": "0x1011"},
+        ):
+            with self.subTest(entry=entry):
+                self.setUp()
+                self.add({"blobs": [self.HASH, entry]})
+                self.assert_only(self.ENTRY)
+
+    def test_an_entry_that_is_no_object(self):
+        self.add({"blobs": ["0x0151"]})
+        self.assert_only("case z: field blobs is not an object or a list of objects")
+
+    def test_versioned_hash_outside_the_list(self):
+        for fields in ({"versionedHash": "0x0151"}, {"lines": [self.HASH]}):
+            with self.subTest(fields=fields):
+                self.setUp()
+                self.add(fields)
+                self.assert_only("case z: field versionedHash stands in DataPosted only in blobs")
+
+    def test_previous_value(self):
+        for fields in ({"previousValue": "0x1011"}, {"lines": [{"previousValue": "0x1011"}]}):
+            with self.subTest(fields=fields):
+                self.setUp()
+                self.add({"blobs": [], **fields})
+                self.assert_only(
+                    "case z: field previousValue is only for a case of label 0x0702"
+                )
+
+
+class AnotherLengthOfTheList(Named):
+    """A refused ListCreated or ListUpdated with the reason length and no fault field, where
+    `addresses`, `additions` or `removals` is the change."""
+
+    ONE = FaultFields.ONE
+    A = {"address": MADE_UP_ADDRESS}
+
+    @staticmethod
+    def of_bytes(number: int) -> dict:
+        return {"address": "0x" + "33" * number}
+
+    def without_fault(self, origin: str, reason: str = "length", **change):
+        self.refuse(origin, reason, **change)
+
+    def assert_passes(self, origin: str, **change):
+        with self.subTest(origin, change=change):
+            self.setUp()
+            self.without_fault(origin, **change)
+            self.assertEqual(self.found(), [])
+
+    def assert_fails(self, origin: str, **change):
+        with self.subTest(origin, change=change):
+            self.setUp()
+            self.without_fault(origin, **change)
+            self.assert_only(self.ONE)
+
+    def test_the_four_cases_of_the_issue(self):
+        longer = self.of_bytes(21)
+        self.assert_passes("ListCreated", addresses=[])
+        self.assert_passes("ListCreated", addresses=[longer])
+        self.assert_passes("ListUpdated", additions=[])
+        self.assert_passes("ListUpdated", additions=[longer])
+
+    def test_19_and_21_bytes_pass(self):
+        for number in (19, 21):
+            self.assert_passes("ListCreated", addresses=[self.A, self.of_bytes(number)])
+            self.assert_passes("ListUpdated", removals=[self.of_bytes(number)])
+
+    def test_a_multiple_of_20_bytes_fails(self):
+        for number in (0, 20, 40):
+            self.assert_fails("ListCreated", addresses=[self.A, self.of_bytes(number)])
+            self.assert_fails("ListUpdated", removals=[self.of_bytes(number)])
+
+    def test_two_wrong_addresses_fail(self):
+        for other in (19, 40):
+            wrong = [self.of_bytes(21), self.of_bytes(other)]
+            self.assert_fails("ListCreated", addresses=wrong)
+            self.assert_fails("ListUpdated", additions=wrong[:1], removals=wrong[1:])
+
+    def test_an_empty_list_beside_a_list_with_an_address_fails(self):
+        self.assert_fails("ListUpdated", additions=[], removals=[self.A])
+
+    def test_without_the_list_or_the_address(self):
+        self.assert_fails("ListCreated", addresses={})
+        self.assert_fails("ListCreated", addresses=[{}])
+        self.assert_fails("ListUpdated", additions={})
+        for name, fields in (
+            ("ListCreated", ("addresses",)),
+            ("ListUpdated", ("additions", "removals")),
+        ):
+            for field in fields:
+                with self.subTest(name, without=field):
+                    self.setUp()
+                    good = dict(self.named(name)["input"])
+                    del good[field]
+                    self.events["cases"].append(
+                        {
+                            "id": "z",
+                            "label": name,
+                            "input": good,
+                            "refused": "length",
+                            "madeFrom": name,
+                        }
+                    )
+                    self.assert_only(self.ONE)
+
+    def test_with_a_fault_field_as_well(self):
+        self.without_fault("ListCreated", addresses=[], missingBytes="1")
+        self.assert_only("case z: the input is not that of 'ListCreated' with one change")
+
+    def test_another_reason(self):
+        for reason in ("padding", "state-hash", "order", "line-count"):
+            with self.subTest(reason):
+                self.setUp()
+                self.without_fault("ListCreated", reason, addresses=[])
+                self.assert_only(self.ONE)
+
+    def test_every_other_name(self):
+        origins = {
+            "PayoutRefused": "PayoutRefused-1",
+            "Paid": "Paid-1",
+            "payExit": "payExit-2",
+            "VoteEnded": "VoteEnded-1",
+        }
+        for name in NAMES:
+            if name in ("ListCreated", "ListUpdated"):
+                continue
+            self.assert_fails(origins.get(name, name), addresses=[], additions=[], removals=[])
+
+
+class AddressesOfAGoodList(Named):
+    CREATED = "case ListCreated: a good case of ListCreated has at least 1 address, each of 20 bytes"
+    UPDATED = "case ListUpdated: a good case of ListUpdated has at least 1 address, each of 20 bytes"
+
+    def assert_good(self, name: str, message: str | None, **fields):
+        with self.subTest(name, fields=fields):
+            self.setUp()
+            self.put(name, **fields)
+            # The two length cases keep the change, so they stay made from the good case.
+            self.assertEqual(self.found(), [] if message is None else [message])
+
+    def test_no_address(self):
+        self.assert_good("ListCreated", self.CREATED, addresses=[])
+        self.assert_good("ListUpdated", self.UPDATED, additions=[], removals=[])
+
+    def test_an_address_of_another_length(self):
+        for number in (19, 21, 40):
+            wrong = [AnotherLengthOfTheList.of_bytes(number)]
+            self.assert_good("ListCreated", self.CREATED, addresses=wrong)
+            self.assert_good("ListUpdated", self.UPDATED, removals=wrong)
+
+    def test_one_list_of_an_update_may_be_empty(self):
+        self.assert_good("ListUpdated", None, additions=[], removals=[AnotherLengthOfTheList.A])
+
+
+# SIE-684, "Good cases": the patterns.
+LAST_P = pattern(0x80, 32)
+LAST_M = pattern(0x20, 32)
+LAST_A = pattern(0x40, 20)
+LAST_N = "72623859790382856"
+LAST_K = "1108152157446"
+# The four hashes that follow the three of blob-chain-three-blobs in `DataPosted`.
+LAST_HASHES = ["0x01" + pattern(start, 31)[2:] for start in (0xB1, 0xD1, 0x11, 0x31)]
+# The case that the two length cases of each event are made from.
+LAST_LENGTH_ORIGINS = {
+    "DataPosted": "data-posted-1",
+    "RootFinished": "root-finished",
+    "QuickRejected": "quick-rejected",
+    "PaymentFailed": "payment-failed",
+    "Sealed": "sealed",
+    "KeyTakenOver": "key-taken-over",
+    "VoteEnded": "vote-ended-carried-out",
+    "ExitOpened": "exit-opened",
+    "PayAddressSet": "pay-address-set",
+    "ListCreated": "list-created-1",
+    "ListUpdated": "list-updated-addition",
+}
+
+
+def rows(offsets: tuple, value: str, reason: str) -> list:
+    return [(offset, value, reason) for offset in offsets]
+
+
+# SIE-684, "Refused cases", the table of changed bytes: offset, value and reason.
+LAST_CHANGED_BYTES = {
+    ("DataPosted", "data-posted-1"): [
+        *rows((0, 11, 32, 55, 64), "0x01", "padding"),
+        (95, "0x61", "padding"),
+        (96, "0x01", "length"),
+        *((127, value, "length") for value in ("0x00", "0x02")),
+    ],
+    ("RootFinished", "root-finished"): rows((32, 55), "0x01", "padding"),
+    ("Sealed", "sealed"): rows((32, 55), "0x01", "padding"),
+    ("ExitOpened", "exit-opened"): rows((32, 55), "0x01", "padding"),
+    ("QuickRejected", "quick-rejected"): rows((0, 23), "0x01", "padding"),
+    ("PaymentFailed", "payment-failed"): rows((32, 43), "0x01", "padding"),
+    ("KeyTakenOver", "key-taken-over"): rows((32, 43), "0x01", "padding"),
+    ("VoteEnded", "vote-ended-carried-out"): [
+        *rows((0, 23, 32, 62), "0x01", "padding"),
+        *((63, value, "unknown-code") for value in ("0x00", "0x04")),
+    ],
+    ("PayAddressSet", "pay-address-set"): rows((32, 43, 64, 87), "0x01", "padding"),
+    ("ListCreated", "list-created-1"): [
+        *rows((0, 23, 64, 148, 159), "0x01", "padding"),
+        (95, "0x61", "padding"),
+        (96, "0x01", "length"),
+        *rows((32, 63), "0x01", "state-hash"),
+    ],
+    ("ListCreated", "list-created-127"): [(2667, "0x01", "state-hash")],
+    ("ListUpdated", "list-updated-1-and-1"): [
+        *rows((32, 252), "0x01", "padding"),
+        (63, "0x41", "padding"),
+        (64, "0x01", "length"),
+        *rows((0, 31, 251), "0x01", "state-hash"),
+    ],
+    ("ListUpdated", "list-updated-addition"): [(232, "0x01", "padding")],
+}
+
+
+class TheCommittedLastEventCases(unittest.TestCase):
+    """The cases of the eleven events of ADR-122, while they wait and once they stand in
+    inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-blob-chain.json", "inputs-last-events.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.by_id = {case["id"]: case for case in cases}
+        self.cases = [case for case in cases if case["label"] in LAST_LENGTH_ORIGINS]
+
+    def published(self, identifier: str) -> dict:
+        return copy.deepcopy(self.by_id[identifier]["input"])
+
+    def good_cases(self) -> dict:
+        """Each good case of the issue by its id, as its name and its input."""
+        blobs = self.published("blob-chain-three-blobs")["blobs"]
+        blobs += [{"versionedHash": value} for value in LAST_HASHES]
+        found = {
+            f"data-posted-{number}": (
+                "DataPosted",
+                {"uploader": LAST_A, "uploadNumber": LAST_N, "blobs": blobs[:number]},
+            )
+            for number in (1, 6, 0, 7)
+        }
+        found.update(
+            {
+                "root-finished": ("RootFinished", {"rootHash": LAST_P, "rootHeight": LAST_K}),
+                "quick-rejected": ("QuickRejected", {"quickNumber": LAST_K}),
+                "payment-failed": (
+                    "PaymentFailed",
+                    {"lineId": pattern(0x00, 32), "receiver": LAST_A},
+                ),
+                "sealed": ("Sealed", {"seal": pattern(0xA0, 32), "time": "1798003600"}),
+                "key-taken-over": ("KeyTakenOver", {"marker": LAST_M, "sender": LAST_A}),
+                "exit-opened": ("ExitOpened", {"rootHash": LAST_P, "time": "1798003600"}),
+                "exit-opened-root-0": (
+                    "ExitOpened",
+                    {"rootHash": ZERO_HASH, "time": "1798007200"},
+                ),
+            }
+        )
+        for identifier, result in (("carried-out", "1"), ("cancelled", "2"), ("vetoed", "3")):
+            fields = {"actionNumber": LAST_N, "voteResult": result}
+            found[f"vote-ended-{identifier}"] = ("VoteEnded", fields)
+        pay = self.published("pay-address-0001")
+        names = ("slhDsaKey", "payAddress", "messageNumber")
+        found["pay-address-set"] = ("PayAddressSet", {name: pay[name] for name in names})
+        for number in (1, 2, 127):
+            addresses = self.published(f"first-list-{number}")["addresses"]
+            self.assertEqual(len(addresses), number)
+            found[f"list-created-{number}"] = (
+                "ListCreated",
+                {"fileDate": "1798848000", "addresses": addresses},
+            )
+        addition = self.published("list-update-1-and-1")
+        addition["removals"] = []
+        found["list-updated-addition"] = ("ListUpdated", addition)
+        for identifier, origin in (
+            ("list-updated-removal", "list-update-removal-only"),
+            ("list-updated-1-and-1", "list-update-1-and-1"),
+        ):
+            found[identifier] = ("ListUpdated", self.published(origin))
+        return found
+
+    def refused(self, name: str, origin: str) -> list[tuple[dict, str]]:
+        """The refused cases made from one good case, each as what it changes and its
+        reason."""
+        good = self.by_id[origin]["input"]
+        found = []
+        for case in self.cases:
+            if case["label"] == name and case.get("madeFrom") == origin:
+                self.assertLessEqual(good.keys(), case["input"].keys(), case["id"])
+                changed = {
+                    key: value
+                    for key, value in case["input"].items()
+                    if key not in good or good[key] != value
+                }
+                found.append((changed, case.get("refused")))
+        return found
+
+    def test_the_good_cases(self):
+        wanted = self.good_cases()
+        self.assertEqual(len(wanted), 21)
+        self.assertEqual(
+            sorted(case["id"] for case in self.cases if "refused" not in case),
+            sorted(wanted),
+        )
+        for identifier, (name, fields) in wanted.items():
+            with self.subTest(identifier):
+                case = self.by_id[identifier]
+                self.assertEqual((case["label"], case["input"]), (name, fields))
+
+    def test_one_byte_short_and_one_long(self):
+        for name, origin in LAST_LENGTH_ORIGINS.items():
+            with self.subTest(name):
+                found = self.refused(name, origin)
+                self.assertEqual(
+                    [why for changed, why in found if changed == {"missingBytes": "1"}],
+                    ["length"],
+                )
+                [(extra, why)] = [entry for entry in found if "extraBytes" in entry[0]]
+                self.assertEqual((list(extra), why), (["extraBytes"], "length"))
+                self.assertRegex(extra["extraBytes"], "^0x[0-9a-f]{2}$")
+
+    def test_each_changed_byte(self):
+        for (name, origin), wanted_rows in LAST_CHANGED_BYTES.items():
+            found = self.refused(name, origin)
+            for offset, value, reason in wanted_rows:
+                with self.subTest(origin, offset=offset, value=value):
+                    wanted = {"changedByte": {"offset": str(offset), "value": value}}
+                    self.assertEqual(
+                        [why for changed, why in found if changed == wanted], [reason]
+                    )
+
+    def list_changes(self) -> list[tuple[str, str, dict]]:
+        """The four other lengths of a list: the name, `madeFrom` and the change."""
+        one = self.published("first-list-1")["addresses"][0]["address"]
+        added = self.published("list-update-1-and-1")["additions"][0]["address"]
+        return [
+            ("ListCreated", "list-created-1", {"addresses": []}),
+            ("ListCreated", "list-created-1", {"addresses": [{"address": one + "ff"}]}),
+            ("ListUpdated", "list-updated-addition", {"additions": []}),
+            (
+                "ListUpdated",
+                "list-updated-addition",
+                {"additions": [{"address": added + "ff"}]},
+            ),
+        ]
+
+    def test_the_other_lengths_of_a_list(self):
+        for name, origin, change in self.list_changes():
+            with self.subTest(origin, change=change):
+                found = self.refused(name, origin)
+                self.assertEqual(
+                    [why for changed, why in found if changed == change], ["length"]
+                )
+
+    def test_no_other_refused_case_of_the_eleven_names(self):
+        changed = sum(len(wanted) for wanted in LAST_CHANGED_BYTES.values())
+        counts = (2 * len(LAST_LENGTH_ORIGINS), changed, len(self.list_changes()))
+        self.assertEqual(counts, (22, 49, 4))
+        self.assertEqual(sum("refused" in case for case in self.cases), sum(counts))
 
 
 if __name__ == "__main__":

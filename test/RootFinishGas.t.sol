@@ -16,7 +16,7 @@ import {RootChainStandIn} from "./utils/RootChainStandIn.sol";
 ///
 /// The test runs in Forge's isolation mode, which the last line of this comment sets. There
 /// a call that a test makes with `call` is a transaction of its own that finds every
-/// storage slot cold, and `vm.lastCallGas` gives its whole gas with the 21,000.
+/// storage slot cold, and `vm.lastFrameGas` gives its whole gas with the 21,000.
 /// forge-config: default.isolate = true
 contract RootFinishGasTest is Test {
     uint256 internal constant START = 1_800_000_000;
@@ -47,7 +47,7 @@ contract RootFinishGasTest is Test {
         vm.warp(START + 7200 + 16 + 259_200 + 43_200);
         assertEq(chain.finished(), 0);
         (bool recorded,) = address(chain).call(abi.encodeCall(RootChainStandIn.record, ()));
-        Vm.Gas memory gas = vm.lastCallGas();
+        Vm.Gas memory gas = vm.lastFrameGas();
 
         assertTrue(recorded);
         assertEq(chain.finished(), 16);

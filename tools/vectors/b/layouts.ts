@@ -102,6 +102,7 @@ const neverZero = (field: Field): Field => ({ ...field, ruledOut: (value) => val
 // Section 9: the start of a day in UTC, which 86,400 divides.
 const day = (name: string): Field => ({ ...number(name, 8), ruledOut: (value) => value % 86400n !== 0n });
 const linkKey = hex("linkKey", 2592);
+const versionedHash = hex("versionedHash");
 
 // Section 5: a tag and a line differ in their first hash alone.
 const lineOrTag = (firstHash: string): Field[] => [
@@ -356,7 +357,7 @@ const extraBytes: Field = {
   },
 };
 
-// Typed from sections 2 to 7, 9 and 12 of the interface ADR, from point 3 of ADR-113 for 0x050f
+// Typed from sections 2 to 9 and 12 of the interface ADR, from point 3 of ADR-113 for 0x050f
 // to 0x0511 and from SIE-311 rule 16 for 0xff01: the fields after the label, in the order they
 // are packed, each with its bytes. Numbers are big-endian. The markers of 0x0107 are put in
 // order in reader. The bytes of the lines in 0x0303 are those of one line, the bytes of a list
@@ -540,6 +541,7 @@ export const layouts: Record<string, Field[]> = {
     amountOf("gasDeposit"),
     hex("rootHash"),
   ],
+  "0x0702": [hex("previousValue"), versionedHash],
   "0x0901": [hex("seed"), number("generation", 2), number("addressNumber", 8), number("keyIndex", 2)],
   "0x0902": [hex("seed"), number("generation", 2), number("addressNumber", 8)],
   "0x0903": [hex("payerSecret")],
@@ -662,6 +664,25 @@ export function reader(label: string, input: unknown, where: string): () => Uint
     if (label === "0x0301" || label === "0x0302") lineRules(parts.fields);
     const bytes = concat([labelBytes(label), ...read]);
     if (reserveLabels.includes(label)) readReserve(label, bytes);
+    return bytes;
+  };
+}
+
+// Section 8: a blob chain starts with 32 zero bytes, and each blob, in the order given, is one
+// step 0x0702 on the value before it. The README: a chain has blobs, a list of at least one
+// object, each with versionedHash alone. Every stop happens here, before any refusal. The
+// function that comes back refuses, or gives the bytes of the last step.
+export function chainReader(input: unknown, where: string): () => Uint8Array {
+  const blobs = listOf(fieldsOf(input, where, ["blobs"]).blobs, "blobs");
+  if (blobs.length === 0) throw new Stop("blobs is empty");
+  const hashes = blobs.map((blob) => partsOf([versionedHash], blob, "blobs").read);
+  return () => {
+    let previous = new Uint8Array(32);
+    let bytes = previous;
+    for (const [hash] of hashes.map((read) => read())) {
+      bytes = concat([labelBytes("0x0702"), previous, hash]);
+      previous = keccak256(bytes);
+    }
     return bytes;
   };
 }

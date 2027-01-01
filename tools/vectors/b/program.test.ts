@@ -23,9 +23,9 @@ const vectors = join(here, "../../../vectors");
 const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
 // The cases of inputs.json and, behind them, those that wait in inputs-next.json, in
-// inputs-round-2b.json, in inputs-events-calls.json, in inputs-reserves.json and in
-// inputs-strict-events.json while these files are there.
-const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// inputs-round-2b.json, in inputs-events-calls.json, in inputs-reserves.json, in
+// inputs-strict-events.json and in inputs-blob-chain.json while these files are there.
+const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -81,6 +81,7 @@ const lengthOf: Record<string, number | null> = {
   "0x0511": 100,
   "0x0601": 203,
   "0x0602": 225,
+  "0x0702": 66,
   "0x0901": 46,
   "0x0902": 44,
   "0x0903": 34,
@@ -302,6 +303,8 @@ const layoutOf: Record<string, Layout> = {
     ["gasDeposit", 181, 12],
     ["rootHash", 193, 32],
   ],
+  // Section 8, "Blob chain": the previous value, then the versioned hash of the blob.
+  "0x0702": [["previousValue", 2, 32], ["versionedHash", 34, 32]],
   "0x0901": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8], ["keyIndex", 44, 2]],
   "0x0902": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8]],
   "0x0903": [["payerSecret", 2, 32]],
@@ -473,6 +476,13 @@ function valuesOf(label: string, input: Fields): Fields {
     return { ...input, ...numbers, ...namedAddresses("addition", input.additions), ...namedAddresses("removal", input.removals) };
   }
   if (label === "0xff03") return { ...input, nameLength: String(bytesOf(input.networkName)) };
+  // Section 8: a chain starts with 32 zero bytes, and each blob in the order given is one step on
+  // the value before it. The README: the bytes of a chain are those of its last step.
+  if (label === "0x0702" && input.blobs !== undefined) {
+    let previousValue = hex(zero);
+    for (const { versionedHash } of input.blobs.slice(0, -1)) previousValue = hex(keccak256(expectedBytes(label, { previousValue, versionedHash })));
+    return { previousValue, versionedHash: input.blobs.at(-1).versionedHash };
+  }
   // Point 3 of ADR-113: the hash of the message before it is Keccak-256 of that whole message,
   // from its label to its last own value. The number of keys stands before the keys.
   if (reserveLabels.includes(label)) {
@@ -1632,6 +1642,82 @@ test("lines and seats are packed in the order of the input: two in the other ord
   }
 });
 
+// ---- The blob chain, of section 8 of the interface ADR.
+
+const ownCase = (id: string): Worked => {
+  const found = ownCases.find((c) => c.id === id);
+  assert.ok(found, `${id} is in the output`);
+  return found;
+};
+const threeBlobs = (): Fields[] => plain("blob-chain-three-blobs").input.blobs;
+const chainOf = (what: string, blobs: Fields[]): Case => ({ id: `chain of ${what}`, label: "0x0702", input: { blobs } });
+
+test("each of the six cases of the blob chain has its outcome: two steps and two chains are good, and a versioned hash one byte short or long is refused as length", () => {
+  const outcomes: [id: string, refused?: string][] = [
+    ["blob-chain-first-step"],
+    ["blob-chain-step"],
+    ["blob-chain-step-short", "length"],
+    ["blob-chain-step-long", "length"],
+    ["blob-chain-three-blobs"],
+    ["blob-chain-three-blobs-reordered"],
+  ];
+  assert.deepEqual(given.cases.filter((c) => c.label === "0x0702").map((c) => c.id), outcomes.map(([id]) => id));
+  for (const [id, refused] of outcomes) {
+    const c = ownCase(id);
+    if (refused !== undefined) {
+      checkRefused(c, refused);
+      continue;
+    }
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "result"], id);
+    assert.ok(c.bytes!.length === 2 + 2 * 66 && c.result!.length === 2 + 2 * 32, `${id}: 66 bytes and a result of 32`);
+  }
+  // 31 and 33 bytes where the good step has 32.
+  assert.deepEqual(["blob-chain-step", "blob-chain-step-short", "blob-chain-step-long"].map((id) => bytesOf(plain(id).input.versionedHash)), [32, 31, 33]);
+});
+
+test("a chain of one, two and three blobs has the bytes and the result of its last step: from 32 zero bytes, each blob in the order given on the result before it", (t) => {
+  const [[, previousAt, previousWidth], [, hashAt, hashWidth]] = layoutOf["0x0702"];
+  const cases = [1, 2, 3].map((count) => chainOf(`${count} blobs`, threeBlobs().slice(0, count)));
+  for (const [i, c] of workedOut(t, cases).entries()) {
+    assert.equal(c.input.blobs.length, i + 1, c.id);
+    let previous = zero;
+    let bytes = new Uint8Array(0);
+    for (const blob of c.input.blobs) {
+      bytes = new Uint8Array(lengthOf["0x0702"]!);
+      bytes.set(fromHex("0x0702"), 0);
+      bytes.set(previous, previousAt);
+      bytes.set(fromHex(blob.versionedHash), hashAt);
+      assert.deepEqual([previous.length, bytesOf(blob.versionedHash)], [previousWidth, hashWidth], c.id);
+      previous = keccak256(bytes);
+    }
+    assert.ok(c.bytes === hex(bytes), `${c.id}: bytes of the last step`);
+    assert.ok(c.result === hex(previous), `${c.id}: result of the last step`);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "result"], c.id);
+  }
+});
+
+test("a chain of one blob has the bytes and the result of the single step from 32 zero bytes", (t) => {
+  const step = plain("blob-chain-first-step");
+  assert.equal(step.input.previousValue, bytes32("00"));
+  const [one, chain] = workedOut(t, [step, chainOf("the blob of the first step", [{ versionedHash: step.input.versionedHash }])]);
+  checkHashed(one);
+  assert.ok(chain.bytes === one.bytes && chain.result === one.result, "the chain is the step");
+});
+
+test("the same three blobs in the two orders of the inputs give other bytes and another result", () => {
+  const [first, second] = ["blob-chain-three-blobs", "blob-chain-three-blobs-reordered"].map(ownCase);
+  const hashes = (c: Worked): string[] => c.input.blobs.map((blob: Fields) => blob.versionedHash);
+  assert.equal(hashes(first).length, 3);
+  assert.notDeepEqual(hashes(second), hashes(first));
+  assert.deepEqual(hashes(second).sort(), hashes(first).sort());
+  // No sorting is right for both: one order is neither rising nor falling, nor the other reversed.
+  assert.notDeepEqual(hashes(second), hashes(first).reverse());
+  assert.ok([first, second].some((c) => hashes(c).join() !== hashes(c).sort().join() && hashes(c).join() !== hashes(c).sort().reverse().join()), "one order is not sorted");
+  checkHashed(first);
+  checkHashed(second);
+  assert.ok(second.bytes !== first.bytes && second.result !== first.result, "bytes and result differ");
+});
+
 // ---- The three messages of a SIETCH reserve, of round 2c.
 
 // The 32 bytes at offset 48 of a worked-out message: the hash of the message before it.
@@ -2510,6 +2596,22 @@ refusing.push(
     }),
   ]),
 );
+
+// Section 8: the previous value and the versioned hash have 32 bytes each, in a step and in every
+// entry of a chain. One byte shorter and one byte longer, in the first and in the last place.
+for (const name of ["previousValue", "versionedHash"]) {
+  refusing.push(
+    ["length", changed("blob-chain-step", `short ${name}`, (c) => (c.input[name] = c.input[name].slice(0, -2)))],
+    ["length", changed("blob-chain-step", `long ${name}`, (c) => (c.input[name] += "00"))],
+  );
+}
+for (const at of [0, -1]) {
+  refusing.push(
+    ["length", changed("blob-chain-three-blobs", `short versioned hash at ${at}`, (c) => (c.input.blobs.at(at).versionedHash = c.input.blobs.at(at).versionedHash.slice(0, -2)))],
+    ["length", changed("blob-chain-three-blobs", `long versioned hash at ${at}`, (c) => (c.input.blobs.at(at).versionedHash += "00"))],
+  );
+}
+refusing.push(["length", changed("blob-chain-three-blobs", "a versioned hash without bytes in the middle", (c) => (c.input.blobs[1].versionedHash = "0x"))]);
 
 test("the hex fields of the three messages of a reserve that get one byte less and one byte more are those of ADR-113", () => {
   // By hand from point 3: the interface version, the network hash and the hash of the message
@@ -3779,6 +3881,40 @@ stopping.push(
   [notOneLess("input"), changed("reserve-payment-after-payment", "the number before the message before it", (c) => (c.input.messageBefore.sequenceNumber = c.input.sequenceNumber))],
   [notOneLess("messageBefore"), changed("reserve-chain-4-payment", "number 3 behind number 3 two messages before it", (c) => (c.input.messageBefore.messageBefore.sequenceNumber = "3"))],
   ["sequenceNumber in messageBefore is a value that the ADR rules out", changed("reserve-chain-2-fee-rate", "number 1 behind number 0", (c) => Object.assign(c.input, { sequenceNumber: "1", messageBefore: { ...c.input.messageBefore, sequenceNumber: "0" } }))],
+);
+
+// The README, "Blob chain": a case has exactly one of two forms, with no other field in its
+// input. A step has previousValue and versionedHash, and a chain has blobs, a list of at least
+// one object, each with versionedHash alone. Anything else stops the program, before any refusal.
+stopping.push(
+  ["unknown field previousValue in input", changed("blob-chain-three-blobs", "a previous value beside the blobs", (c) => (c.input.previousValue = bytes32("00")))],
+  ["unknown field versionedHash in input", changed("blob-chain-three-blobs", "a versioned hash beside the blobs", (c) => (c.input.versionedHash = c.input.blobs[0].versionedHash))],
+  ["unknown field previousValue in input", changed("blob-chain-step", "blobs beside a whole step", (c) => (c.input.blobs = [{ versionedHash: c.input.versionedHash }]))],
+  ["field versionedHash is missing in input", changed("blob-chain-step", "half a step: the previous value alone", (c) => delete c.input.versionedHash)],
+  ["field previousValue is missing in input", changed("blob-chain-step", "half a step: the versioned hash alone", (c) => delete c.input.previousValue)],
+  ["field previousValue is missing in input", changed("blob-chain-step", "an empty input", (c) => (c.input = {}))],
+  ["unknown field colour in input", changed("blob-chain-step", "unknown field in a step", (c) => colour(c.input))],
+  ["unknown field colour in input", changed("blob-chain-three-blobs", "unknown field beside the blobs", (c) => colour(c.input))],
+  ["blobs is not a list", changed("blob-chain-three-blobs", "blobs is an object", (c) => (c.input.blobs = { versionedHash: c.input.blobs[0].versionedHash }))],
+  ["blobs is not a list", changed("blob-chain-three-blobs", "blobs is one versioned hash as text", (c) => (c.input.blobs = c.input.blobs[0].versionedHash))],
+  ["blobs is empty", changed("blob-chain-three-blobs", "no blob", (c) => (c.input.blobs = []))],
+  ["blobs is not an object", changed("blob-chain-three-blobs", "the last blob as text", (c) => (c.input.blobs[2] = c.input.blobs[2].versionedHash))],
+  ["blobs is not an object", changed("blob-chain-three-blobs", "the first blob as a list", (c) => (c.input.blobs[0] = [c.input.blobs[0]]))],
+  ["field versionedHash is missing in blobs", changed("blob-chain-three-blobs", "the last blob without its versioned hash", (c) => delete c.input.blobs[2].versionedHash)],
+  ["unknown field colour in blobs", changed("blob-chain-three-blobs", "unknown field in the last blob", (c) => colour(c.input.blobs[2]))],
+  ["unknown field previousValue in blobs", changed("blob-chain-three-blobs", "a previous value in the second blob", (c) => (c.input.blobs[1].previousValue = bytes32("00")))],
+  ["versionedHash in blobs is not lower-case hex", changed("blob-chain-three-blobs", "the last versioned hash in capitals", (c) => (c.input.blobs[2].versionedHash = bytes32("EE")))],
+  // Every stop happens before any refusal.
+  ["unknown field colour in input", changed("blob-chain-step-short", "unknown field in a step that would be refused", (c) => colour(c.input))],
+  [
+    "unknown field colour in blobs",
+    changed("blob-chain-three-blobs", "unknown field in the last blob behind a short versioned hash", (c) => {
+      c.input.blobs[0].versionedHash = c.input.blobs[0].versionedHash.slice(0, -2);
+      colour(c.input.blobs[2]);
+    }),
+  ],
+  // The three fields stand in no case of another label.
+  ["unknown field blobs in input", changed("note-0001", "blobs in a case of another label", (c) => (c.input.blobs = []))],
 );
 
 for (const [message, c] of stopping) {

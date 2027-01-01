@@ -1,6 +1,6 @@
 import { keccak256, shake256 } from "./hashes.ts";
 import { labels } from "./labels.ts";
-import { concat, labelBytes, layouts, reader, Refused, reserveLabels, Stop, toHex, toNumber } from "./layouts.ts";
+import { chainReader, concat, labelBytes, layouts, reader, Refused, reserveLabels, Stop, toHex, toNumber } from "./layouts.ts";
 import { names, workOutName, type WorkedName } from "./names.ts";
 import { isZero, treeReader, trees, zero } from "./trees.ts";
 
@@ -33,7 +33,9 @@ export function workOut(label: unknown, input: unknown): Worked {
   if (trees[number] !== undefined && typeof input === "object" && input !== null && Object.hasOwn(input, "leaves")) {
     work = treeReader(number, input);
   } else {
-    const read = reader(number, input, "input");
+    // The README: a case of 0x0702 is one step, or a chain, which has blobs.
+    const isChain = number === "0x0702" && typeof input === "object" && input !== null && Object.hasOwn(input, "blobs");
+    const read = isChain ? chainReader(input, "input") : reader(number, input, "input");
     work = () => {
       const bytes = read();
       // The empty rule holds for one node as it does in a tree: no bytes, a zero result.

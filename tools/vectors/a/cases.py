@@ -26,9 +26,12 @@ from table import (
     NEW_KEYS,
     NEW_KEYS_AT,
     NO_SEAT,
+    OWN_FORM,
     OWN_VALUES,
     PAY_EXIT,
+    PROOFS,
     QUICK_LINES_AT,
+    RATE,
     RECORD_KINDS,
     REQUEST_RECORD,
     RESERVE_LABELS,
@@ -41,8 +44,11 @@ from table import (
     SHAKE,
     SHAKE_OUTPUT,
     SIGNED,
+    TRANSACTION_HEAD,
+    TRANSACTIONS,
     TREASURY,
     TREES,
+    TYPE_CODE,
     VOTE_ACTION_AT,
     VOTE_CODE_AT,
     Bytes,
@@ -127,7 +133,7 @@ def _case(case) -> dict:
         )
         label, fields = case["label"], case["input"]
         if not isinstance(label, str) or (
-            label not in FIELDS and label not in NAMES
+            label not in (*FIELDS, *NAMES, *OWN_FORM)
         ):
             raise Stop(f"unknown label {label}")
         head = {"id": case["id"], "label": label, "input": fields}
@@ -138,6 +144,10 @@ def _case(case) -> dict:
                 return head | _tree(label, TREES[label], fields)
             if label == "0x0702" and "blobs" in _object(fields, "input"):
                 return head | _chain(fields)
+            if label == "0x0801":
+                return head | _transaction(fields)
+            if label == "0x0802":
+                return head | _proof_part(fields)
             return head | _single(label, fields)
         except Refused as refused:
             return head | _refusal(label, str(refused))
@@ -293,6 +303,37 @@ def _check_action(fields: dict) -> None:
         raise Refused("length")
 
 
+def _check_body(fields: dict) -> None:
+    """The plain checks of ADR-101 section 11, on values that fit."""
+    lines = fields.get("lines", [])
+    for line in lines:
+        _check_line(line)
+    if lines:
+        markers = [line["marker"] for line in lines]
+    else:
+        merged = ("lowerMarker", "higherMarker")
+        markers = [fields[name] for name in merged if name in fields]
+    # Lower-case hex of one width: the order of the text is that of the bytes.
+    if any(a >= b for a, b in zip(markers, markers[1:])):
+        raise Refused("order")
+    for name in ("asset", "changeNoteHash"):
+        if len({line[name] for line in lines}) > 1:
+            raise Refused("lines-differ")
+    if lines and _zero(lines[0]["changeNoteHash"]):
+        if not _zero(fields["message"]):
+            raise Refused("message-not-zero")
+
+
+def _check_note_asset(fields: dict) -> None:
+    """ADR-113 point 6: a deposit has the asset of its vault, which is not 0.
+
+    Every number from 2^32 on has asset 0.
+    """
+    is_deposit = int(fields["depositNumber"]) < 2**32
+    if is_deposit != (int(fields["asset"]) != 0):
+        raise Refused("asset")
+
+
 def _check_seats(fields: dict) -> None:
     """ADR-114: a seat has both keys or none."""
     for seat in fields["seats"]:
@@ -331,6 +372,8 @@ def _preimage(label: str, fields: dict, zero_share: bool = False) -> bytes:
     values = [_field(field, fields) for field in _layout(label, fields)]
     if label == "0x0508":
         _check_action(fields)
+    if label == "0x0108":
+        _check_note_asset(fields)
     if label in LINE_LABELS:
         _check_line(fields, zero_share)
     if label == "0x0503":
@@ -458,6 +501,67 @@ def _chain(fields: dict) -> dict:
         data = _preimage("0x0702", {"previousValue": _hex(value), **blob})
         value = _hash("0x0702", data)
     return {"bytes": _hex(data), "result": _hex(value)}
+
+
+def _transaction(fields) -> dict:
+    """The hash of a transaction and what both proof checks get.
+
+    ADR-101 section 11, with the SIETCH fee of ADR-113 point 1.
+    """
+    # The type code comes first: it says which other names the input has.
+    _names(fields, "input", {TYPE_CODE.name}, fields)
+    _value(TYPE_CODE, fields[TYPE_CODE.name])
+    kind = TRANSACTIONS[fields[TYPE_CODE.name]]
+    rate = (RATE,) if kind.rates_in_fee else ()
+    layout = (*TRANSACTION_HEAD, *kind.public, *kind.messages, *rate)
+    _check_names(fields, layout, "input")
+
+    head, public, messages = (
+        b"".join(_field(field, fields) for field in part)
+        for part in (TRANSACTION_HEAD, kind.public, kind.messages)
+    )
+    _check_body(fields)
+    data = bytes.fromhex("0801") + head + public + messages
+    result = _hash("0x0801", data)
+
+    statement = head + result + public
+    if kind.rates_in_fee:
+        units = int.from_bytes(_value(RATE, fields[RATE.name]), "big")
+        statement += (kind.rates_in_fee * units).to_bytes(12, "big")
+    return {
+        "bytes": _hex(data),
+        "result": _hex(result),
+        "statement": _hex(statement),
+    }
+
+
+def _proof_part(fields) -> dict:
+    """The proof hash: each proof after its length (ADR-101 section 11).
+
+    A refused case states another length, or has bytes after the last proof.
+    """
+    stated = {f"{proof}Length" for proof in PROOFS}
+    allowed = stated | {"extraBytes"}
+    _names(fields, "input", {f"{proof}Proof" for proof in PROOFS}, allowed)
+    faults = sorted(allowed & fields.keys())
+    if len(faults) > 1:
+        raise Stop(f"more than one of {', '.join(faults)}")
+
+    data = bytes.fromhex("0802")
+    for proof in PROOFS:
+        value = _data(f"{proof}Proof", fields[f"{proof}Proof"])
+        length = len(value).to_bytes(4, "big")
+        name = f"{proof}Length"
+        if name in fields:
+            if _value(Number(name, 4), fields[name]) == length:
+                raise Stop(f"{name} is the length of its proof")
+            raise Refused("length")
+        data += length + value
+    if "extraBytes" in fields:
+        if not _data("extraBytes", fields["extraBytes"]):
+            raise Stop("extraBytes is empty")
+        raise Refused("leftover")
+    return {"bytes": _hex(data), "result": _hex(_hash("0x0802", data))}
 
 
 def _word(data: bytes) -> bytes:

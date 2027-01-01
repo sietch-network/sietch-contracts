@@ -4,7 +4,7 @@ Nothing here is taken from the files in vectors/. The run compares the labels
 with labels.json, so that one wrong entry there cannot pass into the results.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass
 
 
@@ -114,7 +114,7 @@ class Number:
     name: str
     size: int
     # The values that exist. None: every value that fits the field.
-    allowed: range | tuple | None = None
+    allowed: Container[int] | None = None
     # Why another value is refused. None: no reason is named, so the run stops.
     reason: str | None = None
 
@@ -175,6 +175,25 @@ def code(name: str, *values: int) -> Number:
 
 
 DEPOSIT_NUMBER = Number("depositNumber", 8, range(1, 2**32), "deposit-number")
+
+
+class _NoteNumbers:
+    """ADR-113 point 6: the numbers that 0x0108 may hold.
+
+    A deposit, a released SIETCH entry or a payment from a reserve. The range
+    that is reserved for pay is in none of them.
+    """
+
+    def __contains__(self, number: int) -> bool:
+        if number in DEPOSIT_NUMBER.allowed or number in range(2**32 + 1, 2**33):
+            return True
+        # 2^48 + 2^32 x reserve + sequence number, and the sequence starts at 1.
+        return number in range(2**48, 2**48 + 2**47) and number % 2**32 != 0
+
+
+# The same field as DEPOSIT_NUMBER, which the deposit tree, its leaf and the
+# deposit record keep to deposits.
+NOTE_NUMBER = Number("depositNumber", 8, _NoteNumbers(), "deposit-number")
 GENERATION = Number("generation", 2)
 
 NODE = tuple(Bytes(f"child{child}") for child in range(4))
@@ -359,7 +378,7 @@ FIELDS = {
     "0x0106": (Bytes("marker"), Number("outputIndex", 2, (0, 1))),
     # Written in ascending order, whichever is named first.
     "0x0107": (Bytes("firstMarker"), Bytes("secondMarker")),
-    "0x0108": (GENERATION, Number("asset", 8), DEPOSIT_NUMBER),
+    "0x0108": (GENERATION, Number("asset", 8), NOTE_NUMBER),
     "0x0201": (GENERATION, Bytes("oneTimeKey")),
     "0x0202": NODE,
     "0x0301": (Bytes("oneTimeKey"), *LINE),
@@ -621,6 +640,66 @@ FIELDS = {
 def _only_seats(seats: range) -> Callable[[bytes], bool]:
     """Of a 1-byte map, with the lowest bit for seat 0."""
     return lambda data: data[0] < 2 ** len(seats)
+
+
+# ADR-101 section 11: a transaction has one layout for each type code.
+
+
+@dataclass(frozen=True)
+class Transaction:
+    # Both are written in the body, the public values before the messages.
+    public: tuple
+    messages: tuple
+    # How often the SIETCH fee takes the rate (ADR-113 point 1). 0: no fee.
+    rates_in_fee: int = 0
+
+
+def _sealed(name: str) -> Bytes:
+    """The sealed message for a new note."""
+    return Bytes(name, 128)
+
+
+def _lines_of_a_body(count: int) -> Items:
+    """The lines of section 5, each without its label."""
+    return Items(
+        "lines",
+        range(count, count + 1),
+        fields=(Bytes("withdrawalTag"), *LINE),
+    )
+
+
+TRANSACTIONS = {
+    # Transfer.
+    "0x0001": Transaction(
+        (Bytes("marker"), Bytes("noteHash0"), Bytes("noteHash1")),
+        (_sealed("message0"), _sealed("message1")),
+        rates_in_fee=8,
+    ),
+    # Merge.
+    "0x0002": Transaction(
+        (Bytes("lowerMarker"), Bytes("higherMarker"), Bytes("noteHash")),
+        (_sealed("message"),),
+        rates_in_fee=1,
+    ),
+    # Withdrawal of 1 note and of 2 notes.
+    "0x0003": Transaction((_lines_of_a_body(1),), (_sealed("message"),)),
+    "0x0004": Transaction((_lines_of_a_body(2),), (_sealed("message"),)),
+}
+TYPE_CODE = Bytes(
+    "typeCode",
+    2,
+    only=tuple(bytes.fromhex(kind[2:]) for kind in TRANSACTIONS),
+    reason="unknown-code",
+)
+# What every body starts with.
+TRANSACTION_HEAD = (VERSION, TYPE_CODE, GENERATION, Bytes("noteTreeRoot"))
+# The rate that the state keeps beside the note tree root. It is in no body.
+RATE = Number("unitsPerCredit", 12, range(10**22 + 1))
+
+# The two proofs of a proof part, in their order.
+PROOFS = ("plonky3", "longfellow")
+# Worked out in a way of their own, so they have no entry in FIELDS.
+OWN_FORM = ("0x0801", "0x0802")
 
 
 # ADR-101 section 10, ADR-118 and ADR-119. These have cases and no label

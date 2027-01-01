@@ -35,12 +35,15 @@ ROUND_LABELS = NODE_LABELS + (
     "0x0201", "0x0401", "0x0403", "0x0405", "0x0407", "0x0409",
     "0x0901", "0x0902", "0x0903", "0x0911",
     "0x0702",
+    "0x0801", "0x0802",
     "0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503",
     "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602",
     "0x0508", "0x050b", "0x050c", "0x050d", "0x050e",
     "0x050f", "0x0510", "0x0511",
     "0xff01", "0xff02", "0xff03",
 )
+# Their layouts are typed in test_transactions.py, and not in LAYOUTS.
+TRANSACTION_LABELS = ("0x0801", "0x0802")
 # ADR-113 point 3: the three messages of a SIETCH reserve.
 RESERVE_LABELS = ("0x050f", "0x0510", "0x0511")
 # ADR-101 section 9: the messages that are signed.
@@ -98,6 +101,7 @@ def real_cases() -> list[dict]:
     cases = read("inputs.json")["cases"]
     for name in (
         "inputs-next.json",
+        "inputs-transactions.json",
         "inputs-round-2b.json",
         "inputs-events-calls.json",
         "inputs-strict-events.json",
@@ -898,7 +902,8 @@ SHAKE_OUTPUT = {"0x0901": 32, "0x0902": 32, "0x0903": 34, "0x0911": 32}
 
 class Layouts(unittest.TestCase):
     def test_every_label_of_the_round_has_its_layout_and_hash(self):
-        self.assertEqual(sorted(LAYOUTS), sorted(ROUND_LABELS))
+        typed = sorted([*LAYOUTS, *TRANSACTION_LABELS])
+        self.assertEqual(typed, sorted(ROUND_LABELS))
         cases = [
             make_case(label, fields, label)
             for label, (fields, _) in LAYOUTS.items()
@@ -975,6 +980,12 @@ class Layouts(unittest.TestCase):
 
 # The labels without one length, as ADR-101 gives it from the input.
 VARYING_LENGTHS = {
+    "0x0801": lambda fields: {
+        "0x0001": 392, "0x0002": 264, "0x0003": 328, "0x0004": 488,
+    }[fields["typeCode"]],
+    "0x0802": lambda fields: 10 + len(
+        raw(fields["plonky3Proof"]) + raw(fields["longfellowProof"])
+    ),
     "0x0303": lambda fields: 2 + 162 * len(fields["lines"]),
     "0x0508": lambda fields: ACTIONS[fields["actionCode"]][0],
     "0x0510": lambda fields: 89 + 32 * len(fields["newKeys"]),
@@ -1500,6 +1511,8 @@ class Output(unittest.TestCase):
                     rest = ["result"]
                 elif source["label"] == "0x0903":
                     rest = ["bytes", "result", "keyIndex"]
+                elif source["label"] == "0x0801":
+                    rest = ["bytes", "result", "statement"]
                 elif source["label"] in SIGNED_LABELS:
                     rest = ["bytes", "result", "signed"]
                 else:

@@ -167,7 +167,7 @@ class GasSnapshotTest(unittest.TestCase):
         result = self.run_program("--check", program=PROGRAM)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.forge_calls()[0], str(REPO))
+        self.assertEqual(Path(self.forge_calls()[0]).resolve(), REPO)
 
     def test_out_read_by_a_test_with_another_name_is_refused(self) -> None:
         self.write(

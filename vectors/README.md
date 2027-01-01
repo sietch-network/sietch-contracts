@@ -9,6 +9,7 @@ Shared test vectors for the interface version `0x0100`.
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
 | `inputs-payment-events.json` | Inputs of the cases of the seven events of ADR-119, which wait until both programs know them |
 | `inputs-last-events.json` | Inputs of the cases of the eleven events of ADR-122, which wait until both programs know them |
+| `inputs-transactions.json` | Inputs of the cases of the transaction `0x0801` and the proof part `0x0802`, and of the cases of `0x0108` for the numbers of ADR-113, which wait until both programs know them |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
@@ -17,7 +18,7 @@ Shared test vectors for the interface version `0x0100`.
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json`, `inputs-blob-chain.json`, `inputs-payment-events.json` and `inputs-last-events.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json`, `inputs-blob-chain.json`, `inputs-payment-events.json`, `inputs-last-events.json` and `inputs-transactions.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -60,7 +61,7 @@ A refused input differs from the input of its `madeFrom` case in a single field,
 
 ### Refusal reasons
 
-`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`, `padding`, `previous-hash`, `seat-keys`, `root-hash`, `set-hash`, `state-hash`
+`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`, `padding`, `previous-hash`, `seat-keys`, `root-hash`, `set-hash`, `state-hash`, `lines-differ`, `asset`
 
 ### Fields of an input
 
@@ -73,11 +74,11 @@ A case of a node label holds either one node or a tree:
 * One node has `child0`, `child1`, `child2` and `child3`.
 * A tree has `leaves` and the fields of the next section.
 
-A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls". A case of `0x0510` with `numberOfKeys` is made in a fourth way, see "Messages of a SIETCH reserve".
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls". A case of `0x0510` with `numberOfKeys` is made in a fourth way, see "Messages of a SIETCH reserve". A case of `0x0802` with `plonky3Length` or `longfellowLength` is made in a fifth way, see "Transactions and the proof part".
 
 ### Lines, seats and values that are not given
 
-* `lines` is a list of objects, each with the fields of a line `0x0302`. It stands in `0x0303` and `0x0502`. A case of `0x0502` gives no number of lines and no hash of them: the programs work both out.
+* `lines` is a list of objects, each with the fields of a line `0x0302`. It stands in `0x0303` and `0x0502`, and in a withdrawal `0x0801`. A case of `0x0502` gives no number of lines and no hash of them: the programs work both out.
 * `seats` in `0x0503` is a list of 20 objects, each with `leanSphincsKey` and `slhDsaKey`. An empty seat is all zeros. A set in which a seat has exactly one zero key is refused as a whole, with the reason `seat-keys` (ADR-114).
 * A case of `0x0601` gives no note hash: the programs work it out from the other fields, as the contract does.
 
@@ -295,6 +296,73 @@ These three fields stand in no case of another label, with one exception: `DataP
 
 Two chains hold the same three blobs in two orders. With one chain alone, a program that sorts the blobs, forwards or backwards, could go unseen: it is right wherever the given order is already the sorted one. No sorting is right for both chains.
 
+### Transactions and the proof part
+
+`0x0801` is the transaction hash and `0x0802` the proof hash. The words are those of ADR-101 section 11, which alone says how each value is laid out. ADR-113 point 1 adds the SIETCH fee to the statement of a transfer and of a merge.
+
+| Name | In | Words of the ADR |
+| --- | --- | --- |
+| `interfaceVersion` | `0x0801`, every type | Interface version |
+| `typeCode` | `0x0801`, every type | Type code |
+| `generation` | `0x0801`, every type | Generation |
+| `noteTreeRoot` | `0x0801`, every type | Note tree root |
+| `marker` | Transfer | Marker |
+| `noteHash0` | Transfer | Note hash of output 0 |
+| `noteHash1` | Transfer | Note hash of output 1 |
+| `message0` | Transfer | Message for output 0 |
+| `message1` | Transfer | Message for output 1 |
+| `lowerMarker` | Merge | Lower marker |
+| `higherMarker` | Merge | Higher marker |
+| `noteHash` | Merge | Note hash of the new note |
+| `message` | Merge, both withdrawals | Message for the new note. In a withdrawal the message for the change note |
+| `lines` | Both withdrawals | The line without its label. With 2 notes the first line, then the second |
+| `unitsPerCredit` | Transfer, merge | The rate that the state keeps beside the note tree root, from which the validator works the SIETCH fee out |
+| `plonky3Proof` | `0x0802` | Plonky3 proof |
+| `longfellowProof` | `0x0802` | Longfellow proof |
+| `plonky3Length` | `0x0802`, in a refused case only | Length of the Plonky3 proof |
+| `longfellowLength` | `0x0802`, in a refused case only | Length of the Longfellow proof |
+
+* A transaction is one layout for each type code: `0x0001` is a transfer, `0x0002` a merge, `0x0003` a withdrawal of 1 note and `0x0004` a withdrawal of 2 notes. `typeCode` is hex, like `interfaceVersion`. A case has the four fields of every type and the fields of its own type, and no other field.
+* `lines` is a list of one object in `0x0003` and of two in `0x0004`. Each has exactly the eight fields of a line `0x0302`: `withdrawalTag`, `marker`, `share`, `asset`, `receiver`, `quickFee`, `payoutTip` and `changeNoteHash`.
+* `unitsPerCredit` is the SIETCH fee rate. It is in the statement only, through the fee, and never in the body, so two cases that differ in it alone have the same bytes and the same transaction hash. A withdrawal has none: its statement has no fee.
+* Without a change note, `changeNoteHash` is zero in each line and `message` is 128 zero bytes.
+* A case of `0x0802` gives the two proofs, each as hex of any length, and no length: the programs work both out. Only a refused case has `plonky3Length` or `longfellowLength`, at the top of its input. That number then stands in the proof part in place of the length that follows from the proof. `extraBytes` holds bytes that follow the Longfellow proof.
+* A case gives no transaction hash and no statement, which are worked-out values.
+
+The reasons of a refused case:
+
+| Reason | In | The fault |
+| --- | --- | --- |
+| `length` | `0x0801` | One hex field is one byte short or long, so the body has not the length of its type |
+| `unknown-code` | `0x0801` | The type code is none of the four |
+| `version` | `0x0801` | Another interface version |
+| `order` | Merge, withdrawal of 2 notes | The higher marker, or the marker of the second line, is lower than the other marker or equal to it |
+| `lines-differ` | Withdrawal of 2 notes | The second line has another asset or another change note hash than the first |
+| `message-not-zero` | Both withdrawals | No line has a change note, and a byte of the message is not zero |
+| `share-zero`, `fee-above-share`, `digits` | Withdrawal of 2 notes | The fault of a line `0x0302`, in the second line |
+| `length` | `0x0802` | A length is not that of the bytes which follow it |
+| `leftover` | `0x0802` | A byte follows the Longfellow proof |
+
+In a withdrawal of 2 notes a fault inside a line stands in the second line, so a reader that checks only the first line is found. `lines-differ` is a reason of `0x0801` only.
+
+`check.py` holds the four type codes. `labels.json` gives `0x0801` no length, and still `check.py` asks of each type what it asks of a label with a fixed length: a good case, a refused case that is one byte short and one that is long. A good case has a type code of that list. A refused case with another code belongs to no type: its fields are those of the case that it is made from, and a case that is short or long in `typeCode` counts for none. A good case in which all numbers differ and all hex values differ is asked of each type, over the fields at the top of its input and over the values in `lines`. `asset` and `changeNoteHash` count once where both lines hold the same value, because the ADR makes them equal there, and each must still differ from every other value of its kind.
+
+`madeFrom` takes `lines` for one field, so `check.py` alone does not see a second change inside a line. `tools/vectors/test_check.py` compares each case of `0x0801` and `0x0802` with the table of its issue, value by value, and fails for a case of these two labels that the table does not have.
+
+### The number of a note
+
+`depositNumber` in `0x0108` is the number of ADR-113 point 6, and `asset` must fit it:
+
+| Number | What it numbers | Asset |
+| --- | --- | --- |
+| 1 to 2^32 - 1 | A deposit | That of the vault, never 0 |
+| 2^32 + 1 to 2^33 - 1 | A released SIETCH entry | 0 |
+| 2^48 + 1 to 2^48 + 2^47 - 1 | A payment from a reserve | 0 |
+
+0 and 2^32 are in no range of the ADR and have the reason `deposit-number`, whatever the asset is. An asset that does not fit its number has the reason `asset`, which is a reason of `0x0108` only: asset 0 with a deposit number, or another asset with a number from 2^32 + 1 on.
+
+ADR-113 keeps the numbers 2^40 to 2^40 + 2^39 - 1 free, and a published case cannot change. So `check.py` refuses a case of `0x0108` with such a number, good or refused.
+
 ### Events, the sanctions question and calls
 
 Thirty-two things of ADR-101 section 10 have cases and no label number: the events `Deposited`, `RootRejected`, `RootVoided`, `RootDelayed`, `PayoutRefused`, `ExitEntry`, `RootLanded`, `RootConfirmed`, `VotePassed`, `BackupSwitched`, `QuickLanded`, `Paid`, `ForcedRevealed`, `ExitRevealed`, `RequestReopened`, `ValidatorChangeScheduled`, `ClosingStarted`, `DataPosted`, `RootFinished`, `QuickRejected`, `PaymentFailed`, `Sealed`, `KeyTakenOver`, `VoteEnded`, `ExitOpened`, `PayAddressSet`, `ListCreated` and `ListUpdated`, the question `isSanctioned`, and the inputs of the calls `refundDeposit`, `payExit` and `collectDepositFee`. A case holds the name in `label` in place of a number, spelled as here. `check.py` holds the thirty-two names. `labels.json` holds none of them, because it equals the label table of the ADR.
@@ -452,6 +520,8 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 A good case of `0x0903` also has `keyIndex`, the key index as decimal text, directly after `result`. The program works it out: `inputs.json` does not give it for this label.
 
 A good case of `0x0501`, `0x0502`, `0x0504` to `0x0509`, `0x050b`, `0x050c`, `0x050e`, `0x050f`, `0x0510`, `0x0511`, `0xff01` and `0xff02` also has `signed`, directly after `result`: the 40 signed bytes of ADR-101 section 9. No file of inputs holds it. `0x050d` and `0xff03` have none, because nobody signs them.
+
+A good case of `0x0801` also has `statement`, directly after `result`: the bytes that both proof checks get, by ADR-101 section 11 and ADR-113 point 1. No file of inputs holds it.
 
 ## sietch-vectors.json
 

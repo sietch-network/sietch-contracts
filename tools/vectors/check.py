@@ -27,6 +27,7 @@ WAITING_INPUTS = (
     "inputs-blob-chain.json",
     "inputs-payment-events.json",
     "inputs-last-events.json",
+    "inputs-transactions.json",
 )
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
@@ -40,7 +41,7 @@ LATER_ROUNDS = frozenset(
     """
     0x0203 0x0204
     0x0701
-    0x0801 0x0802 0x0803 0x0804 0x0805 0x0806 0x0807
+    0x0803 0x0804 0x0805 0x0806 0x0807
     0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
     0x090c 0x090d 0x090e 0x090f 0x0910 0x0911 0x0912 0x0913
     """.split()
@@ -177,11 +178,54 @@ CHAIN_FIELDS = frozenset({"blobs"})
 # list may be empty.
 DATA_POSTED = "DataPosted"
 
+# The transaction hash (ADR-101 section 11). It is one layout for each type code, as the
+# action is for each action code, and a case has exactly the fields of its type. The fee
+# rate of a transfer and of a merge is in their statement only (ADR-113 point 1).
+TRANSACTION = "0x0801"
+TRANSACTION_HEAD = ("interfaceVersion", "typeCode", "generation", "noteTreeRoot")
+TRANSACTION_FIELDS = {
+    "0x0001": (
+        *TRANSACTION_HEAD,
+        "marker",
+        "noteHash0",
+        "noteHash1",
+        "message0",
+        "message1",
+        "unitsPerCredit",
+    ),
+    "0x0002": (
+        *TRANSACTION_HEAD,
+        "lowerMarker",
+        "higherMarker",
+        "noteHash",
+        "message",
+        "unitsPerCredit",
+    ),
+    "0x0003": (*TRANSACTION_HEAD, "lines", "message"),
+    "0x0004": (*TRANSACTION_HEAD, "lines", "message"),
+}
+# The lines of a withdrawal, by its type code, with their words in a message.
+LINES_OF_A_WITHDRAWAL = {"0x0003": (1, "one line"), "0x0004": (2, "two lines")}
+# The fields of a line 0x0302 (ADR-101 section 5). Each line of a withdrawal has them all.
+LINE_FIELDS = frozenset(
+    "withdrawalTag marker share asset receiver quickFee payoutTip changeNoteHash".split()
+)
+# ADR-101 section 11 makes these two equal in both lines of a withdrawal.
+SAME_IN_BOTH_LINES = frozenset({"asset", "changeNoteHash"})
+# The proof part. The programs work out the length of each proof, and only a refused case
+# gives one.
+PROOF = "0x0802"
+PROOF_LENGTHS = ("plonky3Length", "longfellowLength")
+# The number of a note. ADR-113 point 6 keeps these numbers free for pay, and a published
+# case cannot change, so no case has one.
+NOTE_NUMBER = "0x0108"
+RESERVED_NUMBERS = range(2**40, 2**40 + 2**39)
+
 REASONS = frozenset(
     """
     length leftover unknown-code version position deposit-number share-zero amount
     fee-above-share digits order message-not-zero signature path line-count seats padding
-    previous-hash seat-keys root-hash set-hash state-hash
+    previous-hash seat-keys root-hash set-hash state-hash lines-differ asset
     """.split()
 )
 # The reasons that only some labels have, each with those labels and their words in a message.
@@ -191,6 +235,8 @@ REASON_LABELS = {
     "root-hash": ({"RootLanded"}, "RootLanded"),
     "set-hash": ({"ValidatorChangeScheduled"}, "ValidatorChangeScheduled"),
     "state-hash": (LISTS_OF_ADDRESSES.keys(), "ListCreated or ListUpdated"),
+    "lines-differ": ({TRANSACTION}, f"label {TRANSACTION}"),
+    "asset": ({NOTE_NUMBER}, f"label {NOTE_NUMBER}"),
 }
 # The fields that name the fault of a refused case of a name. Such a case has exactly one
 # of them. changedByte has its reasons in CHANGED_BYTE_REASONS, and each other field has
@@ -239,16 +285,18 @@ HEX_FIELDS = frozenset(
     actionCode address backupBridgeKey backupKey blobChain bridgeKey caller
     cancelledActionCode changeNoteHash child0 child1 child2 child3 codeHash contract
     dataHash depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash
-    extraBytes feePot firstMarker firstNewKey interfaceVersion key keyPath keyRoot
-    lander lastSietchBlockHash leaf leanSphincsKey leftOut lineId linkKey listContract marker
+    extraBytes feePot firstMarker firstNewKey higherMarker interfaceVersion key keyPath keyRoot
+    lander lastSietchBlockHash leaf leanSphincsKey leftOut lineId linkKey listContract
+    longfellowProof lowerMarker marker message message0 message1
     nameAndKeysHash networkHash networkName newAddress newOracleContract newRootContract
-    newSetHash nextSetHash node noteHash noteLeaf noteTreeRoot number oldKey oldMarker1
-    oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap parentRootHash
-    payAddress payHash payerSecret previousMessageHash previousValue publicKey randomNumber
+    newSetHash nextSetHash node noteHash noteHash0 noteHash1 noteLeaf noteTreeRoot number
+    oldKey oldMarker1 oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap
+    parentRootHash payAddress payHash payerSecret plonky3Proof previousMessageHash
+    previousValue publicKey randomNumber
     randomness receiver requestAnswersRoot rootContract rootHash salt seal secondMarker secondNewKey seed
     sender sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
-    spendSecretHash stateHashBefore taggingBlockHash token uploader validatorSeats value versionedHash
-    votingKeyMlDsa votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
+    spendSecretHash stateHashBefore taggingBlockHash token typeCode uploader validatorSeats value
+    versionedHash votingKeyMlDsa votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
     """.split()
 )
 NUMBER_FIELDS = frozenset(
@@ -260,8 +308,9 @@ NUMBER_FIELDS = frozenset(
     feeCharged feeCredits fileDate filedAt firstSeat gasDeposit generation highestDepositCovered
     highestFeeAccepted holdActionNumber index keyIndex keyType kind landerPart landingPart
     landingTime lapsesAt lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
-    lengthInSeconds level lineEWeiADay lineIndex messageNumber missingBytes newCap
-    newFee newGeneration notesInTree numberOfKeys numberOfLines outputIndex payoutTip place
+    lengthInSeconds level lineEWeiADay lineIndex longfellowLength messageNumber missingBytes
+    newCap newFee newGeneration notesInTree numberOfKeys numberOfLines outputIndex payoutTip
+    place plonky3Length
     position queue quickFee quickNumber recordLength recordNumber reference requestNumber reserve
     restartNumber revealBlock revealTime rootHeight route sealTime seat secondSeat
     sequenceNumber share sibling sietchBlockNumber startTime taggingBlockNumber takesEffectAt
@@ -278,7 +327,7 @@ KEY_PATH_FIELDS = {
 }
 TREES_BY_KEY = frozenset({"0x0402", "0x0404"})
 # Fields that stand at the top of an input and in no object below it.
-TOP_ONLY = KEY_PATH_FIELDS.keys() | ONLY_IN_A_NAME | {"numberOfKeys"}
+TOP_ONLY = KEY_PATH_FIELDS.keys() | ONLY_IN_A_NAME | {"numberOfKeys", *PROOF_LENGTHS}
 GROUP_FIELDS = frozenset(
     {
         "additions",
@@ -305,7 +354,7 @@ LABEL_NUMBER = re.compile(r"0x[0-9a-f]{4}")
 LABEL_KEYS = ["number", "name", "hash", "length"]
 CASE_KEYS = ["id", "label", "input"]
 OPTIONAL_CASE_KEYS = ["refused", "failure", "madeFrom", "forbidden"]
-EXPECTED_VALUES = frozenset({"bytes", "result", "signed"})
+EXPECTED_VALUES = frozenset({"bytes", "result", "signed", "statement"})
 
 
 class Refused(Exception):
@@ -442,6 +491,37 @@ def check_data_posted(fields: dict):
 def check_blobs(blobs: list):
     if any(blob.keys() != {"versionedHash"} for blob in blobs):
         raise Refused("each entry of blobs holds versionedHash and nothing else")
+
+
+def check_transaction(case: dict):
+    """A case whose type code is on the list has the fields of its type and no other. A
+    refused case with another code belongs to no type, and has the fields of the case it
+    is made from."""
+    fields = case["input"]
+    code = fields.get("typeCode")
+    if code not in TRANSACTION_FIELDS:
+        if "refused" not in case:
+            raise Refused(
+                f"a good case of label {TRANSACTION} has a type code of the list, not {code!r}"
+            )
+        return
+    where = f"a case of label {TRANSACTION} with type code {code}"
+    for name in TRANSACTION_FIELDS[code]:
+        if name not in fields:
+            raise Refused(f"{where} has no field {name}")
+    for name in fields:
+        if name not in TRANSACTION_FIELDS[code]:
+            raise Refused(f"{where} has the field {name}, which that type does not have")
+    if code not in LINES_OF_A_WITHDRAWAL:
+        return
+    count, words = LINES_OF_A_WITHDRAWAL[code]
+    lines = fields["lines"]
+    if not isinstance(lines, list) or len(lines) != count:
+        raise Refused(f"a withdrawal with type code {code} has exactly {words} in lines")
+    if any(line.keys() != LINE_FIELDS for line in lines):
+        raise Refused(
+            "each line of a withdrawal holds the eight fields of a line 0x0302 and nothing else"
+        )
 
 
 def check_hash_before(fields: dict):
@@ -641,6 +721,17 @@ def check_case(case: dict, lengths: dict, file: str):
         check_hash_before(case["input"])
     if "numberOfKeys" in case["input"] and not (label == NEW_KEYS and "refused" in case):
         raise Refused(f"field numberOfKeys is only for a refused case of label {NEW_KEYS}")
+    for name in PROOF_LENGTHS:
+        if name in case["input"] and not (label == PROOF and "refused" in case):
+            raise Refused(f"field {name} is only for a refused case of label {PROOF}")
+    if label == TRANSACTION:
+        check_transaction(case)
+    number = case["input"].get("depositNumber")
+    if label == NOTE_NUMBER and number is not None and int(number) in RESERVED_NUMBERS:
+        raise Refused(
+            f"depositNumber {number} is in the range 2^40 to 2^40 + 2^39 - 1, "
+            "which ADR-113 keeps free"
+        )
     check_key_path_fields(case)
     code = case["input"].get("actionCode")
     coded = label in (ACTION, VOTE_PASSED)
@@ -713,11 +804,16 @@ def size_change(good: dict, other: dict) -> int | None:
 
 def layouts(cases: list, lengths: dict) -> list[tuple[str, str, list]]:
     """Every layout as its name, its label and its cases. A case of an action whose code
-    is not on the list belongs to none, nor does a case of payExit whose entry kind is
-    not."""
+    is not on the list belongs to none, nor does a case of a transaction whose type code
+    is not, nor a case of payExit whose entry kind is not."""
     found = []
     for label in lengths:
         own = [case for case in cases if case["label"] == label]
+        if label == TRANSACTION:
+            for code in TRANSACTION_FIELDS:
+                typed = [case for case in own if case["input"].get("typeCode") == code]
+                found.append((f"label {label} with type code {code}", label, typed))
+            continue
         if label != ACTION:
             found.append((f"label {label}", label, own))
             continue
@@ -792,7 +888,11 @@ def coverage_problems(cases: list, lengths: dict) -> list[str]:
                 for case in own
                 if HEX_FIELDS & case["input"].keys()
             ]
-        elif lengths[label] or label == ACTION or label in VARYING_WITH_LENGTH_CASES:
+        elif (
+            lengths[label]
+            or label in (ACTION, TRANSACTION)
+            or label in VARYING_WITH_LENGTH_CASES
+        ):
             wrong = [case["input"] for case in own if case.get("refused") == "length"]
             changes = {size_change(a, b) for a in good for b in wrong}
             for change, word in ((-1, "short"), (1, "long")):
@@ -873,6 +973,16 @@ def values_of(fields: dict, names: set) -> list:
     return found
 
 
+def line_values(fields: dict, names: frozenset) -> list:
+    """The values of these fields in the lines of a withdrawal. A value that is the same in
+    both lines counts once where the ADR makes it so."""
+    found = []
+    for name in names:
+        held = [line[name] for line in fields.get("lines", ())]
+        found += set(held) if name in SAME_IN_BOTH_LINES else held
+    return found
+
+
 def equal_value_problems(cases: list, lengths: dict) -> list[str]:
     """Layouts where a program could swap two fields and no good case would show it."""
     found = []
@@ -886,11 +996,15 @@ def equal_value_problems(cases: list, lengths: dict) -> list[str]:
                 names = known & VOTE_PASSED_FIELDS
             else:
                 names = set().union(known & asked, *(known & fields.keys() for fields in good))
-            if len(names) < 2:
+            # A transaction is asked over the values in its lines too, so a withdrawal with
+            # one number at the top is not passed over.
+            in_lines = known & LINE_FIELDS if label == TRANSACTION else frozenset()
+            if len(names) < 2 and not in_lines:
                 continue
             if not any(
                 names <= fields.keys()
-                and len(set(values := values_of(fields, names))) == len(values)
+                and len(set(values := values_of(fields, names) + line_values(fields, in_lines)))
+                == len(values)
                 for fields in good
             ):
                 found.append(f"{name} has no good case with all its {kind} fields different")

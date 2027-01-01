@@ -23,7 +23,7 @@ def made_up_labels() -> list:
         label("0x0101", "4"),
         label("0x0108", "20"),  # on the list of labels without a hex field
         label("0x0109", None),
-        label("0x0801", "564"),  # on the list of later rounds
+        label("0x0804", "564"),  # on the list of later rounds
     ]
 
 
@@ -273,9 +273,9 @@ class TableOfTheIssue(Made):
 
     def test_a_label_on_the_later_round_list_that_has_a_case(self):
         self.inputs["cases"].append(
-            {"id": "f", "label": "0x0801", "input": {"marker": "0x22"}}
+            {"id": "f", "label": "0x0804", "input": {"marker": "0x22"}}
         )
-        self.assert_only("label 0x0801 has a case, take it off the later-round list")
+        self.assert_only("label 0x0804 has a case, take it off the later-round list")
 
     def test_a_fixed_length_without_its_two_refused_cases(self):
         del self.inputs["cases"][1:3]
@@ -1179,8 +1179,8 @@ class NextFile(Made):
         )
 
     def test_a_label_on_the_later_round_list(self):
-        self.new_cases(self.good("f", "0x0801"))
-        self.assert_only("label 0x0801 has a case, take it off the later-round list")
+        self.new_cases(self.good("f", "0x0804"))
+        self.assert_only("label 0x0804 has a case, take it off the later-round list")
 
     def test_bytes_and_result_in_a_case(self):
         for name in ("bytes", "result", "signed"):
@@ -1328,8 +1328,8 @@ class RoundFile(Made):
         self.assertEqual(self.found(), [])
 
     def test_a_label_on_the_later_round_list(self):
-        self.new_cases(self.good("f", "0x0801"))
-        self.assert_only("label 0x0801 has a case, take it off the later-round list")
+        self.new_cases(self.good("f", "0x0804"))
+        self.assert_only("label 0x0804 has a case, take it off the later-round list")
 
     def test_expected_values_in_a_case(self):
         for name in ("bytes", "result", "signed"):
@@ -4947,6 +4947,1027 @@ class TheCommittedLastEventCases(unittest.TestCase):
         counts = (2 * len(LAST_LENGTH_ORIGINS), changed, len(self.list_changes()))
         self.assertEqual(counts, (22, 49, 4))
         self.assertEqual(sum("refused" in case for case in self.cases), sum(counts))
+
+
+class TransactionsFile(RoundFile):
+    """inputs-transactions.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-transactions.json"
+
+    def setUp(self):
+        super().setUp()
+        # None: there is no such file.
+        self.transactions = None
+
+    def new_cases(self, *cases) -> dict:
+        self.transactions = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.transactions
+
+    def write(self):
+        super().write()
+        if self.transactions is not None:
+            (self.folder / self.NAME).write_text(json.dumps(self.transactions))
+
+
+# SIE-700, "Fields": what a transaction 0x0801 holds for each of the four type codes of
+# ADR-101 section 11, here with made-up values. No two of them are equal, except the asset
+# and the change note hash of the two lines, which the ADR makes equal.
+TRANSACTION_HEAD = {
+    "interfaceVersion": "0x0100",
+    "generation": "32768",
+    "noteTreeRoot": "0xa0a1",
+}
+MADE_UP_LINES = [
+    {
+        "withdrawalTag": "0x1011",
+        "marker": "0x2021",
+        "share": "500",
+        "asset": "1",
+        "receiver": "0x4041",
+        "quickFee": "12",
+        "payoutTip": "34",
+        "changeNoteHash": "0x6061",
+    },
+    {
+        "withdrawalTag": "0xc0c1",
+        "marker": "0xe0e1",
+        "share": "700",
+        "asset": "1",
+        "receiver": "0x5455",
+        "quickFee": "56",
+        "payoutTip": "78",
+        "changeNoteHash": "0x6061",
+    },
+]
+TRANSACTION_OWN = {
+    "0x0001": {
+        "marker": "0x2021",
+        "noteHash0": "0x4041",
+        "noteHash1": "0x6061",
+        "message0": "0x0203",
+        "message1": "0x8081",
+        "unitsPerCredit": "9",
+    },
+    "0x0002": {
+        "lowerMarker": "0x2021",
+        "higherMarker": "0x4041",
+        "noteHash": "0x6061",
+        "message": "0x8081",
+        "unitsPerCredit": "9",
+    },
+    "0x0003": {"lines": MADE_UP_LINES[:1], "message": "0x8081"},
+    "0x0004": {"lines": MADE_UP_LINES, "message": "0x8081"},
+}
+TYPE_CODES = ["0x0001", "0x0002", "0x0003", "0x0004"]
+LINE_FIELDS = [
+    "withdrawalTag",
+    "marker",
+    "share",
+    "asset",
+    "receiver",
+    "quickFee",
+    "payoutTip",
+    "changeNoteHash",
+]
+# SIE-700, comment of 20:55 UTC on 1 January 2027: the field that the two length cases of
+# each type change. In a withdrawal it is a field of the last line.
+LENGTH_FIELDS = {
+    "0x0001": "message0",
+    "0x0002": "noteHash",
+    "0x0003": "withdrawalTag",
+    "0x0004": "receiver",
+}
+MADE_UP_PROOF = {"plonky3Proof": "0x1011", "longfellowProof": "0x2021"}
+PROOF_LENGTHS = ["plonky3Length", "longfellowLength"]
+
+
+def transaction(code: str) -> dict:
+    """The fields of a good transaction of this type."""
+    return copy.deepcopy({**TRANSACTION_HEAD, "typeCode": code, **TRANSACTION_OWN[code]})
+
+
+def made_up_transaction_cases() -> list:
+    """What the check asks of 0x0801 and 0x0802: of each type a good case, and the same one
+    byte short and one byte long, and a good proof part. A good transaction has its type
+    code as its id."""
+    cases = []
+    for code in TYPE_CODES:
+        cases.append({"id": code, "label": "0x0801", "input": transaction(code)})
+        field = LENGTH_FIELDS[code]
+        # Every made-up value has two bytes.
+        for word, value in (("short", "0x10"), ("long", "0x101112")):
+            fields = transaction(code)
+            held = fields["lines"][-1] if "lines" in fields else fields
+            held[field] = value
+            cases.append(
+                {
+                    "id": f"{code}-{word}",
+                    "label": "0x0801",
+                    "input": fields,
+                    "refused": "length",
+                    "madeFrom": code,
+                }
+            )
+    cases.append({"id": "proof", "label": "0x0802", "input": dict(MADE_UP_PROOF)})
+    return cases
+
+
+class Transactions(Made):
+    """The made-up cases of the transaction and the proof part, in the file where they
+    wait."""
+
+    NAME = "inputs-transactions.json"
+
+    def setUp(self):
+        super().setUp()
+        self.labels += [label("0x0801", None), label("0x0802", None)]
+        self.transactions = {
+            "interfaceVersion": "0x0100",
+            "cases": made_up_transaction_cases(),
+        }
+
+    def write(self):
+        super().write()
+        (self.folder / self.NAME).write_text(json.dumps(self.transactions))
+
+    def waiting(self, identifier: str) -> dict:
+        return next(c for c in self.transactions["cases"] if c["id"] == identifier)
+
+    def remove(self, *identifiers: str):
+        self.transactions["cases"] = [
+            case for case in self.transactions["cases"] if case["id"] not in identifiers
+        ]
+
+    def change(self, identifier: str, alter):
+        """Alters the input of a good case and of the refused cases made from it."""
+        for case in self.transactions["cases"]:
+            if identifier in (case["id"], case.get("madeFrom")):
+                alter(case["input"])
+
+    def add(self, fields: dict, number: str = "0x0801"):
+        """A further good case m."""
+        self.transactions["cases"].append({"id": "m", "label": number, "input": fields})
+
+    def refuse(self, origin: str, reason: str, alter):
+        """A refused case z: the input of `origin`, altered."""
+        good = self.waiting(origin)
+        fields = copy.deepcopy(good["input"])
+        alter(fields)
+        self.transactions["cases"].append(
+            {
+                "id": "z",
+                "label": good["label"],
+                "input": fields,
+                "refused": reason,
+                "madeFrom": origin,
+            }
+        )
+
+
+class TheFourTypes(Transactions):
+    """Label 0x0801 is one layout for each of the four type codes, and labels.json gives
+    it no length: each type still needs a good case, one a byte short and one a byte long."""
+
+    def test_the_type_codes_and_fields_of_the_check_are_those_of_the_issue(self):
+        self.assertEqual(list(check.TRANSACTION_FIELDS), TYPE_CODES)
+        for code in TYPE_CODES:
+            with self.subTest(code):
+                wanted = transaction(code)
+                self.assertEqual(set(check.TRANSACTION_FIELDS[code]), set(wanted))
+                self.assertEqual(len(check.TRANSACTION_FIELDS[code]), len(wanted))
+        self.assertEqual(sorted(check.LINE_FIELDS), sorted(LINE_FIELDS))
+
+    def test_the_made_up_cases_pass(self):
+        self.assertEqual(self.found(), [])
+
+    def test_neither_label_is_on_the_later_round_list(self):
+        for number in ("0x0801", "0x0802"):
+            self.assertNotIn(number, check.LATER_ROUNDS)
+
+    def test_a_type_without_a_case(self):
+        for code in TYPE_CODES:
+            with self.subTest(code):
+                self.setUp()
+                self.remove(code, f"{code}-short", f"{code}-long")
+                self.assert_only(f"label 0x0801 with type code {code} has no good case")
+
+    def test_a_type_with_refused_cases_only(self):
+        for code in TYPE_CODES:
+            with self.subTest(code):
+                self.setUp()
+                self.remove(code)
+                self.assert_only(f"label 0x0801 with type code {code} has no good case")
+
+    def test_a_type_without_its_short_or_its_long_case(self):
+        for code in TYPE_CODES:
+            for word in ("short", "long"):
+                with self.subTest(code, word=word):
+                    self.setUp()
+                    self.remove(f"{code}-{word}")
+                    self.assert_only(
+                        f"label 0x0801 with type code {code} has no refused case "
+                        f"that is one byte too {word}"
+                    )
+
+    def test_a_proof_part_without_a_case(self):
+        self.remove("proof")
+        self.assert_only("label 0x0802 has no good case")
+
+    def test_a_type_code_that_is_shorter_or_longer_does_not_count(self):
+        # Such a case belongs to no type, as a case with another action code does.
+        for word, code in (("short", "0x00"), ("long", "0x000100")):
+            with self.subTest(word):
+                self.setUp()
+                self.waiting(f"0x0001-{word}")["input"] = {
+                    **transaction("0x0001"),
+                    "typeCode": code,
+                }
+                self.assert_only(
+                    f"label 0x0801 with type code 0x0001 has no refused case "
+                    f"that is one byte too {word}"
+                )
+
+    def test_a_good_case_with_a_code_outside_the_list(self):
+        for code in ("0x0000", "0x0005"):
+            with self.subTest(code):
+                self.setUp()
+                self.add({**transaction("0x0001"), "typeCode": code})
+                self.assert_only(
+                    "case m: a good case of label 0x0801 has a type code of the list, "
+                    f"not {code!r}"
+                )
+
+    def test_a_good_case_without_a_type_code(self):
+        fields = transaction("0x0001")
+        del fields["typeCode"]
+        self.add(fields)
+        self.assert_only(
+            "case m: a good case of label 0x0801 has a type code of the list, not None"
+        )
+
+    def test_a_refused_case_with_a_code_outside_the_list_passes(self):
+        for code in ("0x0000", "0x0005"):
+            with self.subTest(code):
+                self.setUp()
+                self.refuse(
+                    "0x0001", "unknown-code", lambda fields: fields.update(typeCode=code)
+                )
+                self.assertEqual(self.found(), [])
+
+
+class FieldsOfAType(Transactions):
+    """A case of 0x0801 whose type code is on the list has exactly the fields of its type,
+    good or refused."""
+
+    LINE = "each line of a withdrawal holds the eight fields of a line 0x0302 and nothing else"
+
+    def extra(self, code: str, name: str, identifier: str = "m") -> str:
+        return (
+            f"case {identifier}: a case of label 0x0801 with type code {code} has the "
+            f"field {name}, which that type does not have"
+        )
+
+    def number_of_lines(self, code: str) -> str:
+        words = {"0x0003": "one line", "0x0004": "two lines"}[code]
+        return f"case m: a withdrawal with type code {code} has exactly {words} in lines"
+
+    def test_a_missing_field(self):
+        for code in TYPE_CODES:
+            for name in transaction(code):
+                if name == "typeCode":
+                    continue
+                with self.subTest(code, field=name):
+                    self.setUp()
+                    fields = transaction(code)
+                    del fields[name]
+                    self.add(fields)
+                    self.assert_only(
+                        f"case m: a case of label 0x0801 with type code {code} "
+                        f"has no field {name}"
+                    )
+
+    def test_an_extra_field(self):
+        for code in TYPE_CODES:
+            with self.subTest(code):
+                self.setUp()
+                self.add({**transaction(code), "salt": "0x7071"})
+                self.assert_only(self.extra(code, "salt"))
+
+    def test_a_field_of_another_type(self):
+        for code, name, value in (
+            ("0x0001", "message", "0x7071"),
+            ("0x0002", "noteHash0", "0x7071"),
+            ("0x0002", "marker", "0x7071"),
+            ("0x0003", "unitsPerCredit", "9"),
+            ("0x0004", "marker", "0x7071"),
+        ):
+            with self.subTest(code, field=name):
+                self.setUp()
+                self.add({**transaction(code), name: value})
+                self.assert_only(self.extra(code, name))
+
+    def test_an_extra_field_in_a_refused_case(self):
+        for code in TYPE_CODES:
+            with self.subTest(code):
+                self.setUp()
+                self.refuse(code, "leftover", lambda fields: fields.update(extraBytes="0xff"))
+                self.assert_only(self.extra(code, "extraBytes", "z"))
+
+    def test_lines_in_a_transfer_or_a_merge(self):
+        for code in ("0x0001", "0x0002"):
+            with self.subTest(code):
+                self.setUp()
+                self.add({**transaction(code), "lines": copy.deepcopy(MADE_UP_LINES[:1])})
+                self.assert_only(self.extra(code, "lines"))
+
+    def test_the_number_of_lines(self):
+        third = {**MADE_UP_LINES[1], "withdrawalTag": "0x7071", "marker": "0xf0f1"}
+        for code, wanted in (("0x0003", 1), ("0x0004", 2)):
+            for number in (0, 1, 2, 3):
+                with self.subTest(code, lines=number):
+                    self.setUp()
+                    lines = copy.deepcopy([*MADE_UP_LINES, third][:number])
+                    self.add({**transaction(code), "lines": lines})
+                    if number == wanted:
+                        self.assertEqual(self.found(), [])
+                    else:
+                        self.assert_only(self.number_of_lines(code))
+
+    def test_one_line_that_is_not_in_a_list(self):
+        self.add({**transaction("0x0003"), "lines": dict(MADE_UP_LINES[0])})
+        self.assert_only(self.number_of_lines("0x0003"))
+
+    def test_a_line_without_one_of_its_fields(self):
+        for code in ("0x0003", "0x0004"):
+            for name in LINE_FIELDS:
+                with self.subTest(code, field=name):
+                    self.setUp()
+                    fields = transaction(code)
+                    del fields["lines"][-1][name]
+                    self.add(fields)
+                    self.assert_only(f"case m: {self.LINE}")
+
+    def test_a_line_with_another_field(self):
+        for name, value in (("salt", "0x7071"), ("message", "0x7071"), ("amount", "9")):
+            with self.subTest(name):
+                self.setUp()
+                fields = transaction("0x0004")
+                fields["lines"][0][name] = value
+                self.add(fields)
+                self.assert_only(f"case m: {self.LINE}")
+
+    def test_a_line_with_another_field_in_a_refused_case(self):
+        self.refuse("0x0004", "order", lambda fields: fields["lines"][1].update(salt="0x7071"))
+        self.assert_only(f"case z: {self.LINE}")
+
+
+class ProofLengths(Transactions):
+    """The programs work out both lengths of a proof part. Only a refused case of 0x0802
+    gives one, at the top of its input."""
+
+    def only(self, identifier: str, name: str) -> str:
+        return f"case {identifier}: field {name} is only for a refused case of label 0x0802"
+
+    def test_in_a_refused_proof_part_passes(self):
+        for name in PROOF_LENGTHS:
+            with self.subTest(name):
+                self.setUp()
+                self.refuse("proof", "length", lambda fields: fields.update({name: "3"}))
+                self.assertEqual(self.found(), [])
+
+    def test_in_a_good_proof_part(self):
+        for name in PROOF_LENGTHS:
+            with self.subTest(name):
+                self.setUp()
+                self.add({**MADE_UP_PROOF, name: "2"}, "0x0802")
+                self.assert_only(self.only("m", name))
+
+    def test_in_a_case_of_another_label(self):
+        # Case e is good and case b is refused.
+        for identifier in ("e", "b"):
+            for name in PROOF_LENGTHS:
+                with self.subTest(identifier, field=name):
+                    self.setUp()
+                    self.case(identifier)["input"][name] = "2"
+                    self.assert_only(self.only(identifier, name))
+
+    def test_below_the_top_of_the_input(self):
+        for name in PROOF_LENGTHS:
+            with self.subTest(name):
+                self.setUp()
+                self.refuse(
+                    "proof", "length", lambda fields: fields.update(lines=[{name: "3"}])
+                )
+                self.assert_only(
+                    f"case z: field {name} does not stand at the top of the input"
+                )
+
+
+class TheTwoReasonsOfRound3(Transactions):
+    """`lines-differ` is a reason of the transaction 0x0801 only, and `asset` one of the
+    number 0x0108 only."""
+
+    def refuse_number(self, reason: str):
+        """A refused case g of 0x0108: case d with another asset."""
+        self.inputs["cases"].append(
+            {
+                "id": "g",
+                "label": "0x0108",
+                "input": {**self.case("d")["input"], "asset": "3"},
+                "refused": reason,
+                "madeFrom": "d",
+            }
+        )
+
+    def test_lines_differ_in_a_transaction_passes(self):
+        self.refuse(
+            "0x0004", "lines-differ", lambda fields: fields["lines"][1].update(asset="2")
+        )
+        self.assertEqual(self.found(), [])
+
+    def test_asset_in_a_number_of_a_note_passes(self):
+        self.refuse_number("asset")
+        self.assertEqual(self.found(), [])
+
+    def test_lines_differ_in_a_case_of_another_label(self):
+        only = "the reason lines-differ is only for a case of label 0x0801"
+        self.case("b")["refused"] = "lines-differ"
+        self.assert_only(f"case b: {only}")
+        self.setUp()
+        self.refuse_number("lines-differ")
+        self.assert_only(f"case g: {only}")
+        self.setUp()
+        self.refuse("proof", "lines-differ", lambda fields: fields.update(extraBytes="0xff"))
+        self.assert_only(f"case z: {only}")
+
+    def test_asset_in_a_case_of_another_label(self):
+        only = "the reason asset is only for a case of label 0x0108"
+        self.case("b")["refused"] = "asset"
+        self.assert_only(f"case b: {only}")
+        for identifier in ("0x0003-short", "0x0004-long"):
+            with self.subTest(identifier):
+                self.setUp()
+                self.waiting(identifier)["refused"] = "asset"
+                self.assert_only(f"case {identifier}: {only}")
+
+
+class EqualValuesOfATransaction(Transactions):
+    """A good case with all its values different is asked of each type, over the top of the
+    input and over every line. The asset and the change note hash of the two lines are
+    exempt against each other, and against nothing else."""
+
+    def lacks(self, code: str, kind: str) -> str:
+        return (
+            f"label 0x0801 with type code {code} has no good case "
+            f"with all its {kind} fields different"
+        )
+
+    def in_line(self, code: str, line: int, kind: str, **change: str):
+        """Changes one line of the good case of this type and of the cases made from it,
+        and asks that no good case of the type is left with all its values different."""
+        with self.subTest(code, line=line, change=change):
+            self.setUp()
+            self.change(code, lambda fields: fields["lines"][line].update(change))
+            self.assert_only(self.lacks(code, kind))
+
+    def test_two_equal_numbers_at_the_top(self):
+        for code in ("0x0001", "0x0002"):
+            with self.subTest(code):
+                self.setUp()
+                self.change(code, lambda fields: fields.update(unitsPerCredit="32768"))
+                self.assert_only(self.lacks(code, "number"))
+
+    def test_two_equal_byte_strings_at_the_top(self):
+        for code, change in (
+            ("0x0001", {"noteHash1": "0x2021"}),
+            ("0x0002", {"higherMarker": "0x2021"}),
+            ("0x0003", {"message": "0xa0a1"}),
+            ("0x0004", {"message": "0xa0a1"}),
+        ):
+            with self.subTest(code):
+                self.setUp()
+                self.change(code, lambda fields: fields.update(change))
+                self.assert_only(self.lacks(code, "hex"))
+
+    def test_two_equal_numbers_inside_one_line(self):
+        self.in_line("0x0003", 0, "number", payoutTip="12")
+        self.in_line("0x0004", 0, "number", payoutTip="12")
+        self.in_line("0x0004", 1, "number", share="56")
+
+    def test_two_equal_byte_strings_inside_one_line(self):
+        self.in_line("0x0003", 0, "hex", marker="0x4041")
+        self.in_line("0x0004", 0, "hex", marker="0x4041")
+        self.in_line("0x0004", 1, "hex", withdrawalTag="0xe0e1")
+
+    def test_two_equal_numbers_between_the_two_lines(self):
+        self.in_line("0x0004", 1, "number", share="500")
+        self.in_line("0x0004", 1, "number", quickFee="34")
+
+    def test_two_equal_byte_strings_between_the_two_lines(self):
+        self.in_line("0x0004", 1, "hex", marker="0x2021")
+        self.in_line("0x0004", 1, "hex", withdrawalTag="0x2021")
+
+    def test_a_number_of_a_line_equal_to_one_at_the_top(self):
+        self.in_line("0x0003", 0, "number", share="32768")
+        self.in_line("0x0004", 0, "number", share="32768")
+        self.in_line("0x0004", 1, "number", payoutTip="32768")
+
+    def test_a_byte_string_of_a_line_equal_to_one_at_the_top(self):
+        self.in_line("0x0003", 0, "hex", marker="0xa0a1")
+        self.in_line("0x0004", 0, "hex", marker="0x8081")
+        self.in_line("0x0004", 1, "hex", withdrawalTag="0x0100")
+
+    def test_asset_and_change_note_hash_are_equal_in_both_lines_and_pass(self):
+        first, second = self.waiting("0x0004")["input"]["lines"]
+        self.assertEqual(
+            (first["asset"], first["changeNoteHash"]),
+            (second["asset"], second["changeNoteHash"]),
+        )
+        self.assertEqual(self.found(), [])
+
+    def test_the_asset_of_both_lines_equal_to_another_number(self):
+        self.in_line("0x0004", 0, "number", share="1")
+        self.in_line("0x0004", 1, "number", payoutTip="1")
+
+    def test_the_change_note_hash_of_both_lines_equal_to_another_byte_string(self):
+        self.in_line("0x0004", 0, "hex", marker="0x6061")
+        self.in_line("0x0004", 1, "hex", withdrawalTag="0x6061")
+        with self.subTest("the message"):
+            self.setUp()
+            self.change("0x0004", lambda fields: fields.update(message="0x6061"))
+            self.assert_only(self.lacks("0x0004", "hex"))
+
+    def test_an_asset_or_a_change_note_hash_of_one_line_alone_counts_too(self):
+        # The two differ between the lines here, so each stands for itself.
+        self.in_line("0x0004", 1, "number", asset="12")
+        self.in_line("0x0004", 1, "hex", changeNoteHash="0x2021")
+        self.in_line("0x0004", 0, "number", asset="78")
+        self.in_line("0x0004", 0, "hex", changeNoteHash="0xe0e1")
+
+    def test_one_good_case_with_all_different_is_enough(self):
+        for code in ("0x0003", "0x0004"):
+            with self.subTest(code):
+                self.setUp()
+                self.change(code, lambda fields: fields["lines"][0].update(payoutTip="12"))
+                self.add(transaction(code))
+                self.assertEqual(self.found(), [])
+
+
+class ReservedNumbers(Made):
+    """ADR-113 point 6 keeps the numbers 2^40 to 2^40 + 2^39 - 1 free, so no case of
+    0x0108 has one, good or refused."""
+
+    FIRST, LAST = 2**40, 2**40 + 2**39 - 1
+
+    def kept_free(self, identifier: str, number: int) -> str:
+        return (
+            f"case {identifier}: depositNumber {number} is in the range 2^40 to "
+            "2^40 + 2^39 - 1, which ADR-113 keeps free"
+        )
+
+    def good(self, number: int):
+        """Case d, the good case of 0x0108, with this number."""
+        self.case("d")["input"]["depositNumber"] = str(number)
+
+    def refuse(self, number: int):
+        """A refused case g: case d with this number."""
+        self.inputs["cases"].append(
+            {
+                "id": "g",
+                "label": "0x0108",
+                "input": {**self.case("d")["input"], "depositNumber": str(number)},
+                "refused": "deposit-number",
+                "madeFrom": "d",
+            }
+        )
+
+    def test_the_ends_of_the_range_are_those_of_the_adr(self):
+        self.assertEqual((self.FIRST, self.LAST), (1099511627776, 1649267441663))
+
+    def test_both_ends_in_a_good_case(self):
+        for number in (self.FIRST, self.LAST):
+            with self.subTest(number):
+                self.setUp()
+                self.good(number)
+                self.assert_only(self.kept_free("d", number))
+
+    def test_both_ends_in_a_refused_case(self):
+        for number in (self.FIRST, self.LAST):
+            with self.subTest(number):
+                self.setUp()
+                self.refuse(number)
+                self.assert_only(self.kept_free("g", number))
+
+    def test_the_numbers_beside_the_range_pass(self):
+        for number in (self.FIRST - 1, self.LAST + 1):
+            for put in (self.good, self.refuse):
+                with self.subTest(number, put=put.__name__):
+                    self.setUp()
+                    put(number)
+                    self.assertEqual(self.found(), [])
+
+
+class Statement(Transactions):
+    """A program works the statement of a transaction out, so no file of inputs holds
+    `statement`, as none holds `signed`."""
+
+    def test_in_a_case_of_inputs_json(self):
+        self.case("e")["statement"] = "0x22"
+        self.assert_only("case e: statement is not allowed in inputs.json")
+
+    def test_in_an_input_of_inputs_json(self):
+        self.case("e")["input"]["statement"] = "0x22"
+        self.assert_only("case e: statement is not allowed in inputs.json")
+
+    def test_in_a_case_of_a_waiting_file(self):
+        self.waiting("0x0001")["statement"] = "0x22"
+        self.assert_only(f"case 0x0001: statement is not allowed in {self.NAME}")
+
+    def test_in_an_input_of_a_waiting_file(self):
+        self.waiting("0x0001")["input"]["statement"] = "0x22"
+        self.assert_only(f"case 0x0001: statement is not allowed in {self.NAME}")
+
+    def test_in_a_line_of_a_waiting_file(self):
+        self.waiting("0x0004")["input"]["lines"][1]["statement"] = "0x22"
+        self.assert_only(f"case 0x0004: statement is not allowed in {self.NAME}")
+
+
+# SIE-700, "Good cases" and "Refused cases", with the choices of its comments of 19:02 and
+# 20:55 UTC on 1 January 2027. The values are patterns.
+ZERO_MESSAGE = "0x" + "00" * 128
+TX_HEAD = {
+    "interfaceVersion": "0x0100",
+    "generation": "32768",
+    "noteTreeRoot": pattern(0xA0, 32),
+}
+TX_LINES = [
+    {
+        "withdrawalTag": pattern(0x00, 32),
+        "marker": pattern(0x20, 32),
+        "share": "5000000",
+        "asset": "1",
+        "receiver": pattern(0x40, 20),
+        "quickFee": "12000",
+        "payoutTip": "3400",
+        "changeNoteHash": pattern(0x60, 32),
+    },
+    {
+        "withdrawalTag": pattern(0xC0, 32),
+        "marker": pattern(0xE0, 32),
+        "share": "8000000",
+        "asset": "1",
+        "receiver": pattern(0x54, 20),
+        "quickFee": "560000",
+        "payoutTip": "7800",
+        "changeNoteHash": pattern(0x60, 32),
+    },
+]
+# ADR-113 point 1 with SIE-267 rule 44: a rate, and the highest one.
+TX_RATE = "1234567890123456789"
+TX_HIGHEST_RATE = "10000000000000000000000"
+# A marker below the one that must be the lower of two, which is pattern(0x20, 32).
+TX_LOWER_MARKER = pattern(0x10, 32)
+# ADR-101 section 11 and section 5: the bytes of each value of a body. The fee rate is in
+# the statement only.
+TX_BYTES = {
+    "interfaceVersion": 2,
+    "typeCode": 2,
+    "generation": 2,
+    "noteTreeRoot": 32,
+    "marker": 32,
+    "noteHash0": 32,
+    "noteHash1": 32,
+    "message0": 128,
+    "message1": 128,
+    "lowerMarker": 32,
+    "higherMarker": 32,
+    "noteHash": 32,
+    "message": 128,
+    "withdrawalTag": 32,
+    "share": 12,
+    "asset": 8,
+    "receiver": 20,
+    "quickFee": 12,
+    "payoutTip": 12,
+    "changeNoteHash": 32,
+}
+TX_NUMBERS = ("generation", "share", "asset", "quickFee", "payoutTip")
+BODY_BYTES = {"0x0001": 390, "0x0002": 262, "0x0003": 326, "0x0004": 486}
+# The published case that two refused cases of 0x0108 are made from.
+NUMBER_DEPOSIT_0001 = {"asset": "1", "depositNumber": "1", "generation": "32768"}
+
+
+def in_last_line(fields: dict, **change: str) -> dict:
+    """The one change of a refused case that alters the last line of a withdrawal."""
+    lines = copy.deepcopy(fields["lines"])
+    lines[-1].update(change)
+    return {"lines": lines}
+
+
+def without_change_note(fields: dict) -> dict:
+    lines = [{**line, "changeNoteHash": ZERO_HASH} for line in fields["lines"]]
+    return {**fields, "lines": lines, "message": ZERO_MESSAGE}
+
+
+def good_cases_of_round_3() -> dict:
+    """Each good case of the issue by its id, as its label and its input."""
+    transfer = {
+        **TX_HEAD,
+        "typeCode": "0x0001",
+        "marker": pattern(0x20, 32),
+        "noteHash0": pattern(0x40, 32),
+        "noteHash1": pattern(0x60, 32),
+        "message0": pattern(0x00, 128),
+        "message1": pattern(0x80, 128),
+        "unitsPerCredit": TX_RATE,
+    }
+    merge = {
+        **TX_HEAD,
+        "typeCode": "0x0002",
+        "lowerMarker": pattern(0x20, 32),
+        "higherMarker": pattern(0x40, 32),
+        "noteHash": pattern(0x60, 32),
+        "message": pattern(0x80, 128),
+        "unitsPerCredit": TX_RATE,
+    }
+    one_note = {
+        **TX_HEAD,
+        "typeCode": "0x0003",
+        "lines": copy.deepcopy(TX_LINES[:1]),
+        "message": pattern(0x80, 128),
+    }
+    two_notes = {**one_note, "typeCode": "0x0004", "lines": copy.deepcopy(TX_LINES)}
+    # Comment of 19:02 UTC: without a change note the second line has no fee and no tip.
+    two_notes_no_change = without_change_note(two_notes)
+    two_notes_no_change["lines"][1].update(quickFee="0", payoutTip="0")
+    transactions = {
+        "transaction-transfer": transfer,
+        "transaction-transfer-highest-rate": {**transfer, "unitsPerCredit": TX_HIGHEST_RATE},
+        "transaction-merge": merge,
+        "transaction-withdrawal-1-note": one_note,
+        "transaction-withdrawal-1-note-no-change": without_change_note(one_note),
+        "transaction-withdrawal-2-notes": two_notes,
+        "transaction-withdrawal-2-notes-no-change": two_notes_no_change,
+    }
+    proofs = {
+        "proof-two-short-proofs": {
+            "plonky3Proof": pattern(0x00, 5),
+            "longfellowProof": pattern(0x10, 3),
+        },
+        "proof-300-bytes": {
+            "plonky3Proof": "0x" + bytes(place % 256 for place in range(300)).hex(),
+            "longfellowProof": pattern(0x80, 7),
+        },
+    }
+    # ADR-113 point 6: the first and the last number of a released entry and of a payment
+    # from a reserve, the last of reserve 0 and the first of reserve 1.
+    numbers = {
+        "number-entry-first": 2**32 + 1,
+        "number-entry-last": 2**33 - 1,
+        "number-reserve-0-first": 2**48 + 1,
+        "number-reserve-0-last": 2**48 + 2**32 - 1,
+        "number-reserve-1-first": 2**48 + 2**32 + 1,
+        "number-reserve-last": 2**48 + 2**47 - 1,
+    }
+    found = {identifier: ("0x0801", fields) for identifier, fields in transactions.items()}
+    found.update({identifier: ("0x0802", fields) for identifier, fields in proofs.items()})
+    for identifier, number in numbers.items():
+        fields = {"asset": "0", "depositNumber": str(number), "generation": "32768"}
+        found[identifier] = ("0x0108", fields)
+    return found
+
+
+def refused_cases_of_round_3(good: dict) -> dict:
+    """Each refused case of the issue by its id, as its reason, the case it is made from
+    and its one change."""
+    found = {}
+    transfer, merge = "transaction-transfer", "transaction-merge"
+    one_note, two_notes = "transaction-withdrawal-1-note", "transaction-withdrawal-2-notes"
+    # One byte short and one byte long, in another field for each type.
+    for origin, field in ((transfer, "message0"), (merge, "noteHash")):
+        value = good[origin][1][field]
+        found[f"{origin}-short"] = ("length", origin, {field: value[:-2]})
+        found[f"{origin}-long"] = ("length", origin, {field: value + "ff"})
+    for origin, field in ((one_note, "withdrawalTag"), (two_notes, "receiver")):
+        fields = good[origin][1]
+        value = fields["lines"][-1][field]
+        for word, wrong in (("short", value[:-2]), ("long", value + "ff")):
+            change = in_last_line(fields, **{field: wrong})
+            found[f"{origin}-{word}"] = ("length", origin, change)
+    for identifier, code in (("transaction-type-0", "0x0000"), ("transaction-type-5", "0x0005")):
+        found[identifier] = ("unknown-code", transfer, {"typeCode": code})
+    found["transaction-version"] = ("version", transfer, {"interfaceVersion": "0x0101"})
+    second = good[two_notes][1]
+    for word, marker in (("lower", TX_LOWER_MARKER), ("equal", pattern(0x20, 32))):
+        found[f"{merge}-marker-{word}"] = ("order", merge, {"higherMarker": marker})
+        found[f"{two_notes}-marker-{word}"] = (
+            "order",
+            two_notes,
+            in_last_line(second, marker=marker),
+        )
+    # Comment of 20:55 UTC: the share becomes quick fee + tip - 1, so the fee keeps its digits.
+    above = str(560000 + 7800 - 1)
+    for word, reason, change in (
+        ("other-asset", "lines-differ", {"asset": "2"}),
+        ("other-change-note", "lines-differ", {"changeNoteHash": pattern(0x70, 32)}),
+        ("fees-above-share", "fee-above-share", {"share": above}),
+        ("fee-digits", "digits", {"quickFee": "561000"}),
+    ):
+        found[f"{two_notes}-{word}"] = (reason, two_notes, in_last_line(second, **change))
+    for origin in (f"{one_note}-no-change", f"{two_notes}-no-change"):
+        for word, message in (
+            ("first", "0x01" + "00" * 127),
+            ("last", "0x" + "00" * 127 + "01"),
+        ):
+            found[f"{origin}-message-{word}-byte"] = (
+                "message-not-zero",
+                origin,
+                {"message": message},
+            )
+    found[f"{two_notes}-no-change-share-zero"] = (
+        "share-zero",
+        f"{two_notes}-no-change",
+        in_last_line(good[f"{two_notes}-no-change"][1], share="0"),
+    )
+    proof = "proof-two-short-proofs"
+    found["proof-longfellow-length-one-more"] = ("length", proof, {"longfellowLength": "4"})
+    found["proof-plonky3-length-highest"] = ("length", proof, {"plonky3Length": "4294967295"})
+    found["proof-leftover"] = ("leftover", proof, {"extraBytes": "0xff"})
+    deposit, entry = "number-deposit-0001", "number-entry-first"
+    found["number-deposit-0"] = ("deposit-number", deposit, {"depositNumber": "0"})
+    found["number-deposit-asset-0"] = ("asset", deposit, {"asset": "0"})
+    found["number-entry-2-32"] = ("deposit-number", entry, {"depositNumber": str(2**32)})
+    found["number-entry-asset-1"] = ("asset", entry, {"asset": "1"})
+    return found
+
+
+class TheCommittedTransactionCases(unittest.TestCase):
+    """The cases of SIE-700, while they wait and once they stand in inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-transactions.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.cases = cases
+        self.by_id = {case["id"]: case for case in cases}
+        self.good = good_cases_of_round_3()
+        self.refused = refused_cases_of_round_3(self.good)
+        # Every case that a refused one is made from, as its label and its input.
+        self.origins = {**self.good, "number-deposit-0001": ("0x0108", NUMBER_DEPOSIT_0001)}
+
+    def transactions(self) -> list[dict]:
+        """The inputs of the good cases of 0x0801, as the files hold them."""
+        return [
+            self.by_id[identifier]["input"]
+            for identifier, (number, _) in self.good.items()
+            if number == "0x0801"
+        ]
+
+    def test_there_are_15_good_and_31_refused_cases(self):
+        self.assertEqual((len(self.good), len(self.refused)), (15, 31))
+        self.assertEqual(
+            Counter(reason for reason, _, _ in self.refused.values()),
+            {
+                "length": 10,
+                "unknown-code": 2,
+                "version": 1,
+                "order": 4,
+                "lines-differ": 2,
+                "message-not-zero": 4,
+                "share-zero": 1,
+                "fee-above-share": 1,
+                "digits": 1,
+                "leftover": 1,
+                "deposit-number": 2,
+                "asset": 2,
+            },
+        )
+
+    def test_the_good_cases(self):
+        for identifier, (number, fields) in self.good.items():
+            with self.subTest(identifier):
+                self.assertEqual(
+                    self.by_id[identifier],
+                    {"id": identifier, "label": number, "input": fields},
+                )
+
+    def test_the_refused_cases(self):
+        self.assertEqual(self.by_id["number-deposit-0001"]["input"], NUMBER_DEPOSIT_0001)
+        for identifier, (reason, origin, change) in self.refused.items():
+            number, fields = self.origins[origin]
+            with self.subTest(identifier):
+                self.assertEqual(
+                    self.by_id[identifier],
+                    {
+                        "id": identifier,
+                        "label": number,
+                        "input": {**fields, **change},
+                        "refused": reason,
+                        "madeFrom": origin,
+                    },
+                )
+
+    def test_no_other_case_of_the_transaction_and_the_proof_part(self):
+        labels = {identifier: number for identifier, (number, _) in self.good.items()}
+        for identifier, (_, origin, _) in self.refused.items():
+            labels[identifier] = self.origins[origin][0]
+        wanted = [
+            identifier
+            for identifier, number in labels.items()
+            if number in ("0x0801", "0x0802")
+        ]
+        # 7 good and 24 refused transactions, 2 good and 3 refused proof parts.
+        self.assertEqual(len(wanted), 36)
+        self.assertEqual(
+            sorted(c["id"] for c in self.cases if c["label"] in ("0x0801", "0x0802")),
+            sorted(wanted),
+        )
+
+    def test_each_value_of_a_body_has_its_bytes(self):
+        for fields in self.transactions():
+            values = [pair for pair in values_in(fields) if pair[0] != "unitsPerCredit"]
+            with self.subTest(fields["typeCode"]):
+                self.assertEqual(
+                    sum(TX_BYTES[name] for name, _ in values), BODY_BYTES[fields["typeCode"]]
+                )
+                for name, value in values:
+                    if name in TX_NUMBERS:
+                        self.assertLess(int(value), 256 ** TX_BYTES[name], name)
+                    else:
+                        self.assertEqual(len(value), 2 + 2 * TX_BYTES[name], name)
+
+    def test_every_good_transaction_keeps_the_plain_checks_of_the_adr(self):
+        for fields in self.transactions():
+            lines = fields.get("lines", [])
+            with self.subTest(fields["typeCode"]):
+                if "lowerMarker" in fields:
+                    self.assertLess(
+                        int(fields["lowerMarker"], 16), int(fields["higherMarker"], 16)
+                    )
+                if "unitsPerCredit" in fields:
+                    # SIE-267 rule 44: never below 0.001 SIETCH or above 10,000.
+                    self.assertGreaterEqual(int(fields["unitsPerCredit"]), 10**15)
+                    self.assertLessEqual(int(fields["unitsPerCredit"]), 10**22)
+                for line in lines:
+                    fee, tip = line["quickFee"], line["payoutTip"]
+                    self.assertGreaterEqual(int(line["share"]), 1)
+                    self.assertLessEqual(int(fee) + int(tip), int(line["share"]))
+                    self.assertLessEqual(len(fee.rstrip("0")), 2)
+                    self.assertLessEqual(len(tip.rstrip("0")), 2)
+                    self.assertEqual(
+                        line["changeNoteHash"] == ZERO_HASH, fields["message"] == ZERO_MESSAGE
+                    )
+                if len(lines) == 2:
+                    first, second = lines
+                    self.assertLess(int(first["marker"], 16), int(second["marker"], 16))
+                    self.assertEqual(first["asset"], second["asset"])
+                    self.assertEqual(first["changeNoteHash"], second["changeNoteHash"])
+
+    def test_one_good_case_of_each_type_has_all_values_different(self):
+        numbers = (*TX_NUMBERS, "unitsPerCredit")
+        for identifier in (
+            "transaction-transfer",
+            "transaction-merge",
+            "transaction-withdrawal-1-note",
+            "transaction-withdrawal-2-notes",
+        ):
+            values = values_in(self.by_id[identifier]["input"])
+            # The ADR makes these two equal in both lines, so each counts once.
+            same = [pair for pair in values if pair[0] in ("asset", "changeNoteHash")]
+            values = [pair for pair in values if pair not in same] + sorted(set(same))
+            self.assertLessEqual(len(set(same)), 2, identifier)
+            for kind in (True, False):
+                held = [value for name, value in values if (name in numbers) == kind]
+                with self.subTest(identifier, numbers=kind):
+                    self.assertEqual(len(set(held)), len(held))
+
+    def test_the_numbers_of_a_note_are_those_of_adr_113(self):
+        # The ADR writes the ends of its two new ranges in digits.
+        found = {
+            identifier: fields["depositNumber"]
+            for identifier, (number, fields) in self.good.items()
+            if number == "0x0108"
+        }
+        self.assertEqual(
+            [
+                found[identifier]
+                for identifier in (
+                    "number-entry-first",
+                    "number-entry-last",
+                    "number-reserve-0-first",
+                    "number-reserve-last",
+                )
+            ],
+            ["4294967297", "8589934591", "281474976710657", "422212465065983"],
+        )
+
+    def test_no_case_has_a_number_of_the_reserved_pay_range(self):
+        for identifier in (*self.good, *self.refused):
+            for name, value in values_in(self.by_id[identifier]["input"]):
+                if name == "depositNumber":
+                    with self.subTest(identifier):
+                        self.assertNotIn(int(value), PAY_RANGE)
 
 
 if __name__ == "__main__":

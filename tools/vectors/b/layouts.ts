@@ -49,7 +49,7 @@ export function word(bytes: Uint8Array): Uint8Array {
   return bytes;
 }
 
-function listOf(value: unknown, name: string): unknown[] {
+export function listOf(value: unknown, name: string): unknown[] {
   if (!Array.isArray(value)) throw new Stop(`${name} is not a list`);
   return value;
 }
@@ -600,10 +600,11 @@ export function partsOf(layout: Field[], input: unknown, where: string): { field
 
 // Section 5, for a tag and a line: the share is at least 1, quick fee and tip together are not
 // above it, and each of the two has at most two significant digits. The sum is a whole number of
-// any size, never cut to the 12 bytes of an amount.
-function lineRules(fields: Fields): void {
+// any size, never cut to the 12 bytes of an amount. ADR-119: a line in QuickLanded may have the
+// share 0, and there alone `zeroShare` lifts that one rule.
+function lineRules(fields: Fields, zeroShare: boolean): void {
   const [share, quickFee, payoutTip] = ["share", "quickFee", "payoutTip"].map((name) => BigInt(fields[name] as string));
-  if (share === 0n) throw new Refused("share-zero");
+  if (share === 0n && !zeroShare) throw new Refused("share-zero");
   if (quickFee + payoutTip > share) throw new Refused("fee-above-share");
   for (let digits of [quickFee, payoutTip]) {
     while (digits !== 0n && digits % 10n === 0n) digits /= 10n;
@@ -651,7 +652,7 @@ export function readReserve(label: string, bytes: Uint8Array): void {
 
 // Reads the fields of a label. Every stop happens here, before any refusal. The function that
 // comes back refuses, or gives the bytes that are hashed, label included.
-export function reader(label: string, input: unknown, where: string): () => Uint8Array {
+export function reader(label: string, input: unknown, where: string, zeroShare = false): () => Uint8Array {
   const parts = partsOf(fieldsFor(label, input, where), input, where);
   if (label === "0x0508" && oneZero(parts.fields)) throw new Stop(`only one of newOracleContract and codeHash in ${where} is zero`);
   return () => {
@@ -661,7 +662,7 @@ export function reader(label: string, input: unknown, where: string): () => Uint
       if (first === second) throw new Refused("order");
       if (first > second) read.reverse();
     }
-    if (label === "0x0301" || label === "0x0302") lineRules(parts.fields);
+    if (label === "0x0301" || label === "0x0302") lineRules(parts.fields, zeroShare);
     const bytes = concat([labelBytes(label), ...read]);
     if (reserveLabels.includes(label)) readReserve(label, bytes);
     return bytes;

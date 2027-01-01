@@ -7,7 +7,9 @@ import {
   fieldsOf,
   hex,
   hexOf,
+  labelBytes,
   layouts,
+  listOf,
   number,
   numberOf,
   objectOf,
@@ -31,8 +33,8 @@ type Piece = Field | number;
 // also gets the whole data, for the root hash of RootLanded.
 type FixedBytes = { from: number; to: number; holds: (value: bigint, data: Uint8Array) => boolean; reason: string; onlyIf?: { at: number; is: number } };
 // `bytes` is the length that the ADR gives. `event` is the text whose Keccak-256 is the first
-// topic. `fixedBytes` is what ADR-117 or ADR-118 fixes in the data, in the order in which the
-// reader looks.
+// topic. `fixedBytes` is what ADR-117, ADR-118 or ADR-119 fixes in the data, in the order in
+// which the reader looks.
 type Row = { bytes: number; pieces: Piece[]; event?: string; fixedBytes?: FixedBytes[] };
 
 const ascii = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, "ascii"));
@@ -158,14 +160,117 @@ function votePassed(code: string): Row {
 }
 const votePassedRows: Record<string, Row> = Object.fromEntries(Object.keys(actions).map((code) => [code, votePassed(code)]));
 
+// Point 1 of ADR-119: QuickLanded has no single length either. A batch of n lines has 162 x n
+// bytes of lines, then p zero bytes fill the last word, and the data has 352 + 162 x n + p
+// bytes. A table with a row for each of 1 to 32 lines could not build a batch without a line or
+// of more than 32, which SIE-639 wants built whole, so the row is made for the number asked.
+// The input has that number in its list, and the reader finds it in the length field. A line has
+// its label and may have the share 0. A map bit for a line that the batch does not have gives
+// no good bytes.
+function quickLanded(n: number): Row {
+  const p = (32 - ((162 * n) % 32)) % 32;
+  const lines: Field = {
+    name: "lines",
+    bytes: 162 * n,
+    made: {
+      of: ["lines"],
+      read: (fields) => {
+        const read = listOf(fields.lines, "lines").map((line) => reader("0x0302", line, "lines", true));
+        return () => concat(read.map((ofLine) => ofLine()));
+      },
+    },
+  };
+  return {
+    event: "QuickLanded(uint64,uint64,uint64,bytes32,bytes,uint64,address,uint16,uint64,uint32)",
+    bytes: 352 + 162 * n + p,
+    pieces: [
+      ...padded(number("restartNumber", 8)),
+      ...padded(number("batchNumber", 8)),
+      ...padded(number("taggingBlockNumber", 8)),
+      hex("taggingBlockHash"),
+      fixed("startOfLines", bigEndian(320n, 32)),
+      ...padded(number("landingTime", 8)),
+      ...padded(hex("lander", 20)),
+      ...padded(number("landingPart", 2)),
+      ...padded(number("quickNumber", 8)),
+      ...padded({ ...hex("leftOut", 4), ruledOut: (map) => map >> BigInt(n) !== 0n }),
+      fixed("lengthOfLines", bigEndian(BigInt(162 * n), 32)),
+      lines,
+      p,
+    ],
+    // The table of point 3. The reader has taken n from bytes 320 to 351, so their row holds for
+    // every batch that it reads: it stands here so that a changed byte there is a fault.
+    fixedBytes: [
+      zeros(0, 23),
+      zeros(32, 55),
+      zeros(64, 87),
+      only(128, 159, [320n], "padding"),
+      zeros(160, 183),
+      zeros(192, 203),
+      zeros(224, 253),
+      zeros(256, 279),
+      zeros(288, 315),
+      { from: 316, to: 319, holds: (map) => map >> BigInt(n) === 0n, reason: "line-count" },
+      only(320, 351, [BigInt(162 * n)], "length"),
+      ...(p === 0 ? [] : [zeros(352 + 162 * n, 351 + 162 * n + p)]),
+    ],
+  };
+}
+
+// Points 1 and 3 of ADR-119: ForcedRevealed and ExitRevealed hold a record 0x0602 and differ in
+// the kind that they take at byte 68: 1 is a request and 2 a claim. The label of the record and
+// everything else inside it is the business of its own decoder.
+const revealed = (event: string, kind: bigint): Row => ({
+  event,
+  bytes: 320,
+  pieces: [fixed("startOfRecord", bigEndian(32n, 32)), fixed("lengthOfRecord", bigEndian(225n, 32)), record, 31],
+  fixedBytes: [only(0, 31, [32n], "padding"), zeros(32, 62), only(63, 63, [225n], "length"), only(68, 68, [kind], "unknown-code"), zeros(289, 319)],
+});
+
+// Point 2 of ADR-119: the keys are the set of section 9 without its label, and the set hash is
+// Keccak-256 of the label 0x0503 and the keys. A set that its decoder refuses gives no good bytes.
+const validatorSet = byLabel("0x0503");
+const keysOfSet: Field = {
+  name: "keys",
+  bytes: 1440,
+  made: {
+    of: validatorSet.made!.of,
+    read: (fields, where) => {
+      const read = validatorSet.made!.read(fields, where);
+      return () => read().subarray(2);
+    },
+  },
+};
+const hashOfSet: Field = {
+  name: "setHash",
+  bytes: 32,
+  made: {
+    of: validatorSet.made!.of,
+    read: (fields, where) => {
+      const read = validatorSet.made!.read(fields, where);
+      return () => keccak256(read());
+    },
+  },
+};
+// Point 3 of ADR-119: bytes 0 to 31 of ValidatorChangeScheduled are Keccak-256 of the label
+// 0x0503 and bytes 128 to 1,567. As in RootLanded the row stands once for the hash and once for
+// what it covers.
+const setHashOver = (from: number, to: number): FixedBytes => ({
+  from,
+  to,
+  holds: (_, data) => toHex(data.subarray(0, 32)) === toHex(keccak256(concat([labelBytes("0x0503"), data.subarray(128, 1568)]))),
+  reason: "set-hash",
+});
+
 // Typed from section 10 of the interface ADR: the six events, the sanctions question and the
 // inputs of three calls, each with its length and its values in their order. An event and the
 // question have Ethereum's padded encoding. The input of a call is packed without padding, by
 // SIE-232 rule 10. payExit has one row for each kind of exit entry. None of the ten is a label,
 // so none stands in the table of the labels. The fixed bytes of the six events and the question
 // are typed from the table in point 2 of ADR-117, which has none for a call. The four events
-// behind them are typed from points 1 and 3 of ADR-118.
-export const names: Record<string, Row | { kinds: Record<string, Row> } | { codes: Record<string, Row> }> = {
+// behind them are typed from points 1 and 3 of ADR-118, and the seven behind those from points 1
+// and 3 of ADR-119.
+export const names: Record<string, Row | { kinds: Record<string, Row> } | { codes: Record<string, Row> } | { lines: (n: number) => Row }> = {
   Deposited: {
     event: "Deposited(bytes,address)",
     bytes: 320,
@@ -274,6 +379,40 @@ export const names: Record<string, Row | { kinds: Record<string, Row> } | { code
   },
   BackupSwitched: { event: "BackupSwitched(uint64)", bytes: 32, pieces: padded(number("restartNumber", 8)), fixedBytes: [zeros(0, 23)] },
   VotePassed: { codes: votePassedRows },
+  QuickLanded: { lines: quickLanded },
+  Paid: {
+    event: "Paid(bytes32,bytes32,uint8,uint96,uint96,uint96,address,uint96,uint96)",
+    bytes: 288,
+    // The order is not that of PayoutRefused, which starts with the route.
+    pieces: [
+      hex("lineId"),
+      hex("marker"),
+      ...padded(oneOf("route", routes)),
+      ...padded(number("amountSent", 12)),
+      ...padded(number("quickFee", 12)),
+      ...padded(number("tip", 12)),
+      ...padded(hex("sender", 20)),
+      ...padded(number("landerPart", 12)),
+      ...padded(number("amountOwed", 12)),
+    ],
+    fixedBytes: [zeros(64, 94), only(95, 95, routes, "unknown-code"), zeros(96, 115), zeros(128, 147), zeros(160, 179), zeros(192, 203), zeros(224, 243), zeros(256, 275)],
+  },
+  ForcedRevealed: revealed("ForcedRevealed(bytes)", 1n),
+  ExitRevealed: revealed("ExitRevealed(bytes)", 2n),
+  RequestReopened: {
+    event: "RequestReopened(uint64,uint64)",
+    bytes: 64,
+    pieces: [...padded(number("requestNumber", 8)), ...padded(number("place", 8))],
+    fixedBytes: [zeros(0, 23), zeros(32, 55)],
+  },
+  ValidatorChangeScheduled: {
+    event: "ValidatorChangeScheduled(bytes32,bytes,uint64)",
+    bytes: 1568,
+    pieces: [hashOfSet, fixed("startOfKeys", bigEndian(96n, 32)), ...padded(number("startTime", 8)), fixed("lengthOfKeys", bigEndian(1440n, 32)), keysOfSet],
+    // The keys are judged by their length and their hash alone.
+    fixedBytes: [setHashOver(0, 31), only(32, 63, [96n], "padding"), zeros(64, 87), zeros(96, 125), only(126, 127, [1440n], "length"), setHashOver(128, 1567)],
+  },
+  ClosingStarted: { event: "ClosingStarted(uint64)", bytes: 32, pieces: padded(number("startTime", 8)), fixedBytes: [zeros(0, 23)] },
 };
 
 // The row of VotePassed for the code at bytes 314 and 315 of its data. Data that ends before
@@ -285,10 +424,27 @@ function votePassedIn(bytes: Uint8Array): Row {
   return votePassedRows[code];
 }
 
+// The row of QuickLanded for the number of lines in bytes 320 to 351 of its data, by point 3 of
+// ADR-119. Data that ends before that number has a wrong length, and so has a number that 162
+// does not divide. No line and more than 32 are a wrong number of lines, also in data that is
+// whole for them.
+function quickLandedIn(bytes: Uint8Array): Row {
+  if (bytes.length < 352) throw new Refused("length");
+  const lengthOfLines = toNumber(bytes.subarray(320, 352));
+  if (lengthOfLines % 162n !== 0n) throw new Refused("length");
+  const n = lengthOfLines / 162n;
+  if (n < 1n || n > 32n) throw new Refused("line-count");
+  return quickLanded(Number(n));
+}
+
 // The row of a name. For payExit the kind of the exit entry says which one, never the bytes.
-// For VotePassed the action code of the input does.
-function rowOf(name: string, entryKind?: bigint, actionCode?: string): Row {
+// For VotePassed the action code of the input does, and for QuickLanded its number of lines.
+function rowOf(name: string, entryKind?: bigint, actionCode?: string, lines?: number): Row {
   const named = names[name];
+  if ("lines" in named) {
+    if (lines === undefined) throw new Stop("field lines is missing in input");
+    return named.lines(lines);
+  }
   if ("codes" in named) {
     if (actionCode === undefined || !Object.hasOwn(named.codes, actionCode)) throw new Stop("actionCode in input is a value that the ADR rules out");
     return named.codes[actionCode];
@@ -305,10 +461,11 @@ const fixedIn = (row: Row, bytes: Uint8Array): FixedBytes[] => (row.fixedBytes ?
 // Reads the bytes of a name strictly, from the bytes alone. It knows the name and, for payExit,
 // the kind of the exit entry, and nothing else of the case. It refuses another length, by the
 // ADR and SIE-232 rule 10, and then the first of the row's fixed bytes that holds another value,
-// with the reason of ADR-117 or ADR-118. Every other byte may have any value. For VotePassed
-// the code in the bytes says which row counts.
+// with the reason of ADR-117, ADR-118 or ADR-119. Every other byte may have any value. For
+// VotePassed the code in the bytes says which row counts, and for QuickLanded the length of its
+// lines.
 export function readName(name: string, bytes: Uint8Array, entryKind?: bigint): void {
-  const row = name === "VotePassed" ? votePassedIn(bytes) : rowOf(name, entryKind);
+  const row = name === "VotePassed" ? votePassedIn(bytes) : name === "QuickLanded" ? quickLandedIn(bytes) : rowOf(name, entryKind);
   if (bytes.length !== row.bytes) throw new Refused("length");
   for (const { from, to, holds, reason } of fixedIn(row, bytes)) {
     if (!holds(toNumber(bytes.subarray(from, to + 1)), bytes)) throw new Refused(reason);
@@ -346,6 +503,9 @@ const ruledOut: Record<string, (value: (name: string) => bigint) => string | und
   },
   // "What payExit takes": a forced debt has a request record, which section 7 gives the kind 1.
   payExit: (value) => (value("entryKind") === 4n && value("kind") !== 1n ? "kind in input is not 1 for entryKind 4" : undefined),
+  // Point 3 of ADR-119: a request has the kind 1 and a claim the kind 2.
+  ForcedRevealed: (value) => (value("kind") !== 1n ? "kind in input is not 1 for ForcedRevealed" : undefined),
+  ExitRevealed: (value) => (value("kind") !== 2n ? "kind in input is not 2 for ExitRevealed" : undefined),
 };
 
 // The four fields of the README that name a fault. A case has at most one of them.
@@ -374,7 +534,7 @@ function withFault(name: string, row: Row, good: Uint8Array, fault: string, give
     faulty.set(bigEndian(length, 32), lengthOfRecord.at);
     return faulty;
   }
-  // changedByte: one byte that ADR-117 or ADR-118 fixes gets another value. A call has no such byte.
+  // changedByte: one byte that ADR-117, ADR-118 or ADR-119 fixes gets another value. A call has no such byte.
   if (row.fixedBytes === undefined) throw new Stop(`changedByte stands in a case of ${name}`);
   const change = fieldsOf(given, "changedByte", ["offset", "value"]);
   const offset = numberOf(change.offset, "offset", "changedByte");
@@ -386,6 +546,10 @@ function withFault(name: string, row: Row, good: Uint8Array, fault: string, give
   if (!fixedIn(row, good).some(({ from, to }) => at >= from && at <= to)) throw new Stop("changedByte in input hits no padding byte");
   if (byte[0] === good[at]) throw new Stop("value in changedByte is the value that the byte has");
   faulty[at] = byte[0];
+  // ADR-119 leaves open which reason the length of another number of lines has in the same data.
+  if (name === "QuickLanded" && at >= 320 && at <= 351 && toNumber(faulty.subarray(320, 352)) % 162n === 0n) {
+    throw new Stop("changedByte in input makes the length of lines another multiple of 162");
+  }
   return faulty;
 }
 
@@ -410,7 +574,12 @@ export function workOutName(name: string, input: unknown): WorkedName {
     if (!Object.hasOwn(own, "actionCode")) throw new Stop("field actionCode is missing in input");
     actionCode = toHex(hexOf(own.actionCode, "actionCode", "input"));
   }
-  const row = rowOf(name, entryKind, actionCode);
+  let lines: number | undefined;
+  if (name === "QuickLanded" && Object.hasOwn(own, "lines")) lines = listOf(own.lines, "lines").length;
+  // The README: a batch without a line or of more than 32 is built whole and names no fault.
+  const whole = lines !== undefined && (lines < 1 || lines > 32);
+  if (whole && fault !== undefined) throw new Stop(`${fault} stands in a case of QuickLanded without 1 to 32 lines`);
+  const row = rowOf(name, entryKind, actionCode, lines);
   const parts = partsOf(row.pieces.filter((piece): piece is Field => typeof piece !== "number"), own, "input");
   let good: Uint8Array;
   try {
@@ -423,10 +592,10 @@ export function workOutName(name: string, input: unknown): WorkedName {
   const wrong = ruledOut[name]?.((field) => BigInt(own[field] as string));
   if (wrong !== undefined) throw new Stop(wrong);
 
-  if (fault === undefined) {
+  if (fault === undefined && !whole) {
     return row.event === undefined ? { bytes: toHex(good) } : { bytes: toHex(good), topic: toHex(keccak256(ascii(row.event))) };
   }
-  const faulty = withFault(name, row, good, fault, fields[fault]);
+  const faulty = fault === undefined ? good : withFault(name, row, good, fault, fields[fault]);
   try {
     readName(name, faulty, entryKind);
   } catch (error) {

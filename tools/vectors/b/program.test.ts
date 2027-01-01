@@ -24,9 +24,9 @@ const labelsText = readFileSync(join(vectors, "labels.json"), "utf8");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
 // The cases of inputs.json and, behind them, those that wait in inputs-next.json, in
 // inputs-round-2b.json, in inputs-events-calls.json, in inputs-reserves.json, in
-// inputs-strict-events.json, in inputs-blob-chain.json and in inputs-root-vote-events.json while
-// these files are there.
-const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json", "inputs-root-vote-events.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// inputs-strict-events.json, in inputs-blob-chain.json, in inputs-root-vote-events.json and in
+// inputs-payment-events.json while these files are there.
+const waiting = ["inputs-next.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json", "inputs-root-vote-events.json", "inputs-payment-events.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -675,7 +675,9 @@ const tenNames = ["Deposited", "RootRejected", "RootVoided", "RootDelayed", "Pay
 const isName = (label: string): boolean => tenNames.includes(label);
 // The four events of ADR-118. Their layouts and their tests stand apart from those of the ten names.
 const fourNames = ["RootLanded", "RootConfirmed", "VotePassed", "BackupSwitched"];
-const isAnyName = (label: string): boolean => isName(label) || fourNames.includes(label);
+// The seven events of ADR-119, which stand apart in the same way.
+const sevenNames = ["QuickLanded", "Paid", "ForcedRevealed", "ExitRevealed", "RequestReopened", "ValidatorChangeScheduled", "ClosingStarted"];
+const isAnyName = (label: string): boolean => isName(label) || fourNames.includes(label) || sevenNames.includes(label);
 
 // The first topic of an event is Keccak-256 of its name and the types of its values, as the ADR
 // declares them. No value is indexed, so an event has no other topic.
@@ -975,6 +977,7 @@ test("the test's own layouts fill each length of this round and cover every labe
   assert.deepEqual(inInputs.filter((label) => !isAnyName(label)), Object.keys(lengthOf).sort());
   assert.deepEqual(inInputs.filter(isName), [...tenNames].sort());
   assert.deepEqual(inInputs.filter((label) => fourNames.includes(label)), [...fourNames].sort());
+  assert.deepEqual(inInputs.filter((label) => sevenNames.includes(label)), [...sevenNames].sort());
   for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
 });
 
@@ -2710,10 +2713,10 @@ test("the test's own layouts of the ten names fill the lengths that the ADR give
   for (const layout of Object.values(payExitLayouts)) assert.equal(paddingOf(layout).length, 0);
 });
 
-test("the program's table has the fourteen names, and of the ten names and the five kinds of payExit each has the length and the event text typed here", () => {
+test("the program's table has the twenty-one names, and of the ten names and the five kinds of payExit each has the length and the event text typed here", () => {
   const table: Fields = names;
-  assert.deepEqual(Object.keys(table).sort(), [...tenNames, ...fourNames].sort());
-  assert.ok([...tenNames, ...fourNames].every((name) => !labels.some((label) => label.number === name)), "no name stands in the table of the labels");
+  assert.deepEqual(Object.keys(table).sort(), [...tenNames, ...fourNames, ...sevenNames].sort());
+  assert.ok([...tenNames, ...fourNames, ...sevenNames].every((name) => !labels.some((label) => label.number === name)), "no name stands in the table of the labels");
   const rows: [name: string, row: Fields, layout: NameLayout][] = [
     ...Object.keys(nameLayouts).map((name): [string, Fields, NameLayout] => [name, table[name], nameLayouts[name]]),
     ...payExitKinds.map((kind): [string, Fields, NameLayout] => [`payExit ${kind}`, table.payExit.kinds[kind], payExitLayouts[kind]]),
@@ -2796,15 +2799,15 @@ test("every good case of a name has the bytes of its layout with the length of t
   for (const kind of ["0", ...payExitKinds.filter((kind) => kind !== "3")]) assert.ok(has("ExitEntry", "entryKind", kind), `the inputs have a good ExitEntry of kind ${kind}`);
 });
 
-test("the ten topics differ, and each is the same for every case of its event", () => {
+test("the seventeen topics differ, and each is the same for every case of its event", () => {
   const topics = new Map<string, Set<string>>();
   for (const c of ownCases) {
     if (c.topic === undefined) continue;
     topics.set(c.label, (topics.get(c.label) ?? new Set()).add(c.topic));
   }
-  assert.deepEqual([...topics.keys()].sort(), [...Object.keys(eventText), ...fourNames].sort());
+  assert.deepEqual([...topics.keys()].sort(), [...Object.keys(eventText), ...fourNames, ...sevenNames].sort());
   for (const [name, found] of topics) assert.equal(found.size, 1, name);
-  assert.equal(new Set([...topics.values()].flatMap((found) => [...found])).size, 10);
+  assert.equal(new Set([...topics.values()].flatMap((found) => [...found])).size, 17);
 });
 
 test("RootRejected and RootVoided with the same values have the same bytes and another topic", (t) => {
@@ -4610,5 +4613,816 @@ test("a case of one of the four events stops without any one of its fields, with
     const c = changed(id, `${name} 2^64 - 1`, (other) => (other.input[name] = largest));
     const worked = workOut(c.label, c.input) as Fields;
     assert.ok(worked.refused === undefined && worked.bytes === hex(eventData(c.label, c.input)), `${c.id}: bytes`);
+  }
+});
+
+// ---- The seven events of ADR-119: QuickLanded, Paid, ForcedRevealed, ExitRevealed,
+// RequestReopened, ValidatorChangeScheduled and ClosingStarted. What the test expects is typed
+// from points 1 and 3 of ADR-119, apart from the program's table.
+
+const texts119: Record<string, string> = {
+  QuickLanded: "QuickLanded(uint64,uint64,uint64,bytes32,bytes,uint64,address,uint16,uint64,uint32)",
+  Paid: "Paid(bytes32,bytes32,uint8,uint96,uint96,uint96,address,uint96,uint96)",
+  ForcedRevealed: "ForcedRevealed(bytes)",
+  ExitRevealed: "ExitRevealed(bytes)",
+  RequestReopened: "RequestReopened(uint64,uint64)",
+  ValidatorChangeScheduled: "ValidatorChangeScheduled(bytes32,bytes,uint64)",
+  ClosingStarted: "ClosingStarted(uint64)",
+};
+// Point 1: the bytes of the event data of the six events that have one length.
+const dataOf119: Record<string, number> = { Paid: 288, ForcedRevealed: 320, ExitRevealed: 320, RequestReopened: 64, ValidatorChangeScheduled: 1568, ClosingStarted: 32 };
+// Point 1: a batch of n lines has p = (32 - 162 x n mod 32) mod 32 zero bytes behind its lines,
+// and 352 + 162 x n + p bytes of event data.
+const fillOf = (n: number): number => (32 - ((162 * n) % 32)) % 32;
+const quickData = (n: number): number => 352 + 162 * n + fillOf(n);
+// The same by hand, for the batches that the ADR checked: lines, p and the bytes of the data.
+const lengths119: [n: number, p: number, data: number][] = [[1, 30, 544], [2, 28, 704], [16, 0, 2944], [31, 2, 5376], [32, 0, 5536]];
+
+// Point 1: the event data of a case, from the fields of its input. A line is that of section 5
+// with its label, the record that of section 7, and the keys are the set of section 9 without
+// its label. The set hash is Keccak-256 of the label 0x0503 and the keys.
+function eventData119(label: string, input: Fields): Uint8Array {
+  if (label === "QuickLanded") {
+    const lines: Uint8Array[] = input.lines.map((line: Fields) => expectedBytes("0x0302", line));
+    const head = [word(input.restartNumber), word(input.batchNumber), word(input.taggingBlockNumber), fromHex(input.taggingBlockHash), word(320)];
+    const values = [input.landingTime, input.lander, input.landingPart, input.quickNumber, input.leftOut].map(word);
+    return joined(...head, ...values, word(162 * lines.length), ...lines, new Uint8Array(fillOf(lines.length)));
+  }
+  if (label === "Paid") {
+    const values = [input.route, input.amountSent, input.quickFee, input.tip, input.sender, input.landerPart, input.amountOwed].map(word);
+    return joined(fromHex(input.lineId), fromHex(input.marker), ...values);
+  }
+  if (label === "ForcedRevealed" || label === "ExitRevealed") return joined(word(32), word(225), expectedBytes("0x0602", input), new Uint8Array(31));
+  if (label === "RequestReopened") return joined(word(input.requestNumber), word(input.place));
+  if (label === "ClosingStarted") return word(input.startTime);
+  assert.equal(label, "ValidatorChangeScheduled");
+  const set = expectedBytes("0x0503", input);
+  return joined(keccak256(set), word(96), word(input.startTime), word(1440), set.subarray(2));
+}
+
+// Point 3: the rows of the table, apart from the length of the whole, in the form of the rows of
+// ADR-118 above. The keys of ValidatorChangeScheduled stand in the row of the set hash.
+const setHashHolds = (bytes: Uint8Array): boolean => hex(bytes.subarray(0, 32)) === hex(keccak256(joined(fromHex("0x0503"), bytes.subarray(128, 1568))));
+const recordRows = (kind: number): Row118[] => [
+  { from: 0, to: 31, reason: "padding", holds: (value) => value === 32n, wrong: [0x01, 0x21] },
+  zero118(32, 62),
+  { from: 63, to: 63, reason: "length", holds: (value) => value === 225n, wrong: [0xe0, 0xe2] },
+  // Kind 1 is a request and kind 2 a claim: each event takes its own and not the other's.
+  { from: 68, to: 68, reason: "unknown-code", holds: (value) => value === BigInt(kind), wrong: [0x00, 3 - kind] },
+  zero118(289, 319),
+];
+const rows119: Record<string, Row118[]> = {
+  Paid: [
+    zero118(64, 94),
+    { from: 95, to: 95, reason: "unknown-code", holds: (value) => value >= 1n && value <= 6n, wrong: [0x00, 0x07] },
+    zero118(96, 115),
+    zero118(128, 147),
+    zero118(160, 179),
+    zero118(192, 203),
+    zero118(224, 243),
+    zero118(256, 275),
+  ],
+  ForcedRevealed: recordRows(1),
+  ExitRevealed: recordRows(2),
+  RequestReopened: [zero118(0, 23), zero118(32, 55)],
+  ValidatorChangeScheduled: [
+    // The test of the rows changes one bit of the hash, whatever the hash holds.
+    { from: 0, to: 31, reason: "set-hash", holds: (_, bytes) => setHashHolds(bytes), wrong: [0x01, 0xff] },
+    { from: 32, to: 63, reason: "padding", holds: (value) => value === 96n, wrong: [0x01, 0x61] },
+    zero118(64, 87),
+    zero118(96, 125),
+    { from: 126, to: 127, reason: "length", holds: (value) => value === 1440n, wrong: [0x04, 0xa1] },
+  ],
+  ClosingStarted: [zero118(0, 23)],
+};
+// The rows of a batch of n lines. The values in `wrong` break the map and the length of a batch
+// of one line: bit 31 and bit 1, and a length that 162 does not divide.
+const rowsOfQuick = (n: number): Row118[] => [
+  zero118(0, 23),
+  zero118(32, 55),
+  zero118(64, 87),
+  { from: 128, to: 159, reason: "padding", holds: (value) => value === 320n, wrong: [0x01, 0x41] },
+  zero118(160, 183),
+  zero118(192, 203),
+  zero118(224, 253),
+  zero118(256, 279),
+  zero118(288, 315),
+  { from: 316, to: 319, reason: "line-count", holds: (value) => value >> BigInt(n) === 0n, wrong: [0x80, 0x02] },
+  { from: 320, to: 351, reason: "length", holds: (value) => value === BigInt(162 * n), wrong: [0x01, 0xa3] },
+  ...(fillOf(n) === 0 ? [] : [zero118(352 + 162 * n, quickData(n) - 1)]),
+];
+const rowsOf119 = (c: Case): Row118[] => (c.label === "QuickLanded" ? rowsOfQuick(c.input.lines.length) : rows119[c.label]);
+const inKeys = (c: Case, at: number): boolean => c.label === "ValidatorChangeScheduled" && at >= 128 && at <= 1567;
+const rowAt119 = (c: Case, at: number): Row118 | undefined => rowsOf119(c).find(({ from, to }) => at >= from && at <= to);
+
+// Point 3 as the test reads it: the reason for which the table refuses event data, or undefined
+// where it takes them. The length field of the lines says how many lines there are: data that
+// ends before it has a wrong length, a number that 162 does not divide is a wrong length, and
+// no line or more than 32 is a wrong number of lines.
+function table119(label: string, bytes: Uint8Array): string | undefined {
+  let rows = rows119[label];
+  if (label === "QuickLanded") {
+    if (bytes.length < 352) return "length";
+    const lengthOfLines = BigInt(hex(bytes.subarray(320, 352)));
+    if (lengthOfLines % 162n !== 0n) return "length";
+    const n = lengthOfLines / 162n;
+    if (n < 1n || n > 32n) return "line-count";
+    if (bytes.length !== quickData(Number(n))) return "length";
+    rows = rowsOfQuick(Number(n));
+  } else if (bytes.length !== dataOf119[label]) return "length";
+  return rows.find(({ from, to, holds = (value) => value === 0n }) => !holds(BigInt(hex(bytes.subarray(from, to + 1))), bytes))?.reason;
+}
+
+const good119 = (label?: string): Case[] => good.filter((c) => (label === undefined ? sevenNames.includes(c.label) : c.label === label)).map((c) => plain(c.id));
+// One good case of each event, with a batch of one line.
+const oneOfEach119 = (): Case[] => ["quick-landed-1", "paid-quick", "forced-revealed", "exit-revealed", "request-reopened", "validator-change-scheduled", "closing-started"].map(plain);
+// A batch of n lines, made of the lines of the batch of 32, with a map chosen here.
+const batchOf = (n: number, leftOut = "0x00000000"): Case => {
+  const base = plain("quick-landed-32");
+  const lines = Array.from({ length: n }, (_, i) => structuredClone(base.input.lines[i % 32]));
+  return { id: `QuickLanded with ${n} lines and the map ${leftOut}`, label: "QuickLanded", input: { ...base.input, lines, leftOut } };
+};
+const mapOf = (map: number): string => "0x" + map.toString(16).padStart(8, "0");
+// The event data with one byte of the keys changed and the set hash of the new keys.
+function withKeyByte(bytes: Uint8Array, at: number, value: number): Uint8Array {
+  const other = withByte(bytes, at, value);
+  other.set(keccak256(joined(fromHex("0x0503"), other.subarray(128, 1568))), 0);
+  return other;
+}
+const anotherMultiple = "changedByte in input makes the length of lines another multiple of 162";
+const goodOf = (c: Case): void => {
+  const worked = workOut(c.label, c.input) as Fields;
+  assert.ok(worked.refused === undefined && worked.bytes === hex(eventData119(c.label, c.input)), `${c.id}: good, with the bytes of the ADR`);
+  assert.equal(readerSays(c, fromHex(worked.bytes)), undefined, `${c.id}: the reader takes them`);
+};
+
+test("the test's table of ADR-119's lengths has the zero bytes that fill the last word, and the lengths that the ADR gives for 1 and for 32 lines", () => {
+  for (const [n, p, data] of lengths119) {
+    assert.deepEqual([fillOf(n), quickData(n)], [p, data], `${n} lines`);
+    assert.ok(p >= 0 && p < 32 && (162 * n + p) % 32 === 0, `${n} lines: p fills the last word`);
+  }
+  // The ADR: 544 bytes for 1 line with p = 30, and 5,536 for 32 lines with p = 0.
+  assert.deepEqual([quickData(1), fillOf(1), quickData(32), fillOf(32)], [544, 30, 5536, 0]);
+  // No line and 33 lines, built whole: the 11 words in front alone, and 5,346 bytes of lines with 30 behind them.
+  assert.deepEqual([quickData(0), quickData(33)], [352, 5728]);
+  // Sections 5, 7 and 9: a line has 162 bytes, a record 225 and a set 1,440 behind its label.
+  assert.deepEqual([lengthOf["0x0302"], lengthOf["0x0602"], lengthOf["0x0503"]! - 2], [162, 225, 1440]);
+  assert.equal(64 + 225 + 31, dataOf119.ForcedRevealed);
+  assert.equal(128 + 1440, dataOf119.ValidatorChangeScheduled);
+});
+
+test("the program's table has the seven events of ADR-119 with the length, the event text and the fixed bytes typed here, and QuickLanded with a row for any number of lines", () => {
+  const table: Fields = names;
+  const check = (name: string, row: Fields, bytes: number, rows: Row118[]): void => {
+    assert.equal(row.bytes, bytes, name);
+    assert.equal(row.event, texts119[name.split(" ")[0]], name);
+    const widths = row.pieces.reduce((sum: number, piece: number | Fields) => sum + (typeof piece === "number" ? piece : piece.bytes), 0);
+    assert.equal(widths, bytes, `${name}: the fields and the padding fill the length`);
+    assert.deepEqual(row.fixedBytes.map(({ from, to, reason }: Fields) => [from, to, reason]), rows.map(({ from, to, reason }) => [from, to, reason]), `${name}: the fixed bytes`);
+  };
+  for (const [name, bytes] of Object.entries(dataOf119)) {
+    // The keys stand in the program's table as a second row of the set hash.
+    const keys: Row118[] = name === "ValidatorChangeScheduled" ? [{ from: 128, to: 1567, reason: "set-hash", wrong: [0x01, 0xff] }] : [];
+    check(name, table[name], bytes, [...rows119[name], ...keys]);
+  }
+  assert.deepEqual(Object.keys(table.QuickLanded), ["lines"]);
+  for (const n of [0, 1, 2, 16, 31, 32, 33, 64]) check(`QuickLanded of ${n} lines`, table.QuickLanded.lines(n), quickData(n), rowsOfQuick(n));
+  for (const [n, , data] of lengths119) assert.equal(table.QuickLanded.lines(n).bytes, data, `${n} lines`);
+});
+
+test("each case of the seven events in the files is good with the event data and the topic of ADR-119, or refused with the reason that the file names and the bytes of its good case with the one fault", () => {
+  const cases = ownCases.filter((c) => sevenNames.includes(c.label));
+  assert.equal(cases.length, given.cases.filter((c) => sevenNames.includes(c.label)).length);
+  const reasons = new Set<string>();
+  let wholeBatches = 0;
+  for (const c of cases) {
+    const from = given.cases.find((other) => other.id === c.id)!;
+    if (from.refused === undefined) {
+      assert.ok(c.bytes === hex(eventData119(c.label, c.input)), `${c.id}: bytes`);
+      assert.ok(c.topic === hex(keccak256(ascii(texts119[c.label]))), `${c.id}: topic`);
+      assert.equal(bytesOf(c.bytes!), c.label === "QuickLanded" ? quickData(c.input.lines.length) : dataOf119[c.label], `${c.id}: length`);
+      assert.equal(table119(c.label, fromHex(c.bytes!)), undefined, `${c.id}: the table takes the good bytes`);
+      assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+      continue;
+    }
+    // The reason is read here, from the file, and never by the program.
+    assert.equal(c.refused, from.refused, c.id);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
+    const base = given.cases.find((other) => other.id === from.madeFrom);
+    assert.ok(base !== undefined && base.label === c.label && base.refused === undefined, `${c.id}: made from a good case of ${c.label}`);
+    reasons.add(`${c.label} ${from.refused}`);
+    const goodBytes = eventData119(base.label, base.input);
+    if (!faultFields.some((name) => Object.hasOwn(c.input, name))) {
+      // The README's exception: the list of lines is the change, and the data is built whole.
+      assert.equal(c.label, "QuickLanded", c.id);
+      assert.ok(c.input.lines.length === 0 || c.input.lines.length > 32, `${c.id}: no line or more than 32`);
+      assert.deepEqual({ ...c.input, lines: base.input.lines }, base.input, c.id);
+      const whole = eventData119(c.label, c.input);
+      assert.ok(c.bytes === hex(whole), `${c.id}: the whole data of its lines`);
+      assert.equal(whole.length, quickData(c.input.lines.length), `${c.id}: length`);
+      assert.deepEqual([table119(c.label, whole), from.refused], ["line-count", "line-count"], c.id);
+      wholeBatches += 1;
+      continue;
+    }
+    assert.deepEqual(withoutFault(c.input), base.input, c.id);
+    const faulty = withFault(goodBytes, c.input);
+    assert.ok(hex(faulty) !== hex(goodBytes), `${c.id}: the fault changes the bytes`);
+    assert.ok(c.bytes === hex(faulty), `${c.id}: the bytes of ${base.id} with the fault`);
+    assert.equal(table119(c.label, faulty), from.refused, `${c.id}: the table of the ADR gives the reason of the file`);
+    if (c.input.extraBytes !== undefined || c.input.missingBytes !== undefined) assert.equal(c.refused, "length", c.id);
+  }
+  // "Shared cases" of ADR-119: the good cases of each event, and a refused one for each reason of the table.
+  const goodCases = cases.filter((c) => c.refused === undefined);
+  for (const name of sevenNames) assert.ok(goodCases.some((c) => c.label === name), `the files have a good case of ${name}`);
+  const batches = goodCases.filter((c) => c.label === "QuickLanded").map((c) => ({ n: c.input.lines.length as number, map: BigInt(c.input.leftOut), shares: c.input.lines.map((line: Fields) => line.share) as string[] }));
+  for (const n of [1, 32]) assert.ok(batches.some((batch) => batch.n === n), `a good batch of ${n} lines`);
+  assert.ok(batches.some(({ n, map }) => (map & 1n) === 1n && ((map >> BigInt(n - 1)) & 1n) === 1n), "a good batch with the first and the last line left out");
+  assert.ok(batches.some(({ map, shares }) => shares.some((share, i) => share === "0" && ((map >> BigInt(i)) & 1n) === 1n)), "a good batch with a left-out line of the share 0");
+  for (const route of ["1", "2", "3", "4", "5", "6"]) assert.ok(goodCases.some((c) => c.label === "Paid" && c.input.route === route), `a good Paid of route ${route}`);
+  const emptySeats = goodCases.filter((c) => c.label === "ValidatorChangeScheduled").map((c) => c.input.seats.filter((seat: Fields) => BigInt(seat.leanSphincsKey) === 0n && BigInt(seat.slhDsaKey) === 0n).length);
+  assert.deepEqual(emptySeats.sort(), [0, 1], "a set of 20 filled seats and one with an empty seat");
+  assert.equal(wholeBatches, 2, "a batch without a line and one of more than 32");
+  assert.deepEqual([...reasons].sort(), [
+    "ClosingStarted length",
+    "ClosingStarted padding",
+    "ExitRevealed length",
+    "ExitRevealed padding",
+    "ExitRevealed unknown-code",
+    "ForcedRevealed length",
+    "ForcedRevealed padding",
+    "ForcedRevealed unknown-code",
+    "Paid length",
+    "Paid padding",
+    "Paid unknown-code",
+    "QuickLanded length",
+    "QuickLanded line-count",
+    "QuickLanded padding",
+    "RequestReopened length",
+    "RequestReopened padding",
+    "ValidatorChangeScheduled length",
+    "ValidatorChangeScheduled padding",
+    "ValidatorChangeScheduled set-hash",
+  ]);
+});
+
+test("QuickLanded with 1, 2, 16, 31 and 32 lines is worked out with the lengths of ADR-119, and with no line, 33 or 64 lines it is built whole and refused as line-count", (t) => {
+  const goodBatches = lengths119.map(([n]) => batchOf(n));
+  const refusedBatches = [0, 33, 64].map((n) => batchOf(n));
+  const worked = workedOut(t, [...goodBatches, ...refusedBatches]);
+  for (const [i, [n, p, data]] of lengths119.entries()) {
+    const c = worked[i];
+    const bytes = fromHex(c.bytes!);
+    assert.ok(c.bytes === hex(eventData119(c.label, c.input)), `${c.id}: bytes`);
+    assert.equal(bytes.length, data, `${c.id}: length`);
+    // The length field holds 162 for each line, and p zero bytes end the data.
+    assert.ok(BigInt(hex(bytes.subarray(320, 352))) === BigInt(162 * n), `${c.id}: the length of the lines`);
+    assert.ok(isZero(bytes.subarray(352 + 162 * n)) && bytes.length - 352 - 162 * n === p, `${c.id}: ${p} zero bytes behind the lines`);
+    assert.ok(c.topic === hex(keccak256(ascii(texts119.QuickLanded))), `${c.id}: topic`);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+  }
+  for (const [i, n] of [0, 33, 64].entries()) {
+    const c = worked[lengths119.length + i];
+    const bytes = fromHex(c.bytes!);
+    assert.ok(c.bytes === hex(eventData119(c.label, c.input)), `${c.id}: bytes`);
+    assert.equal(bytes.length, quickData(n), `${c.id}: length`);
+    assert.ok(BigInt(hex(bytes.subarray(320, 352))) === BigInt(162 * n), `${c.id}: the length of the lines`);
+    assert.equal(c.refused, "line-count", c.id);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
+    assert.equal(readerSays(c, bytes), "line-count", c.id);
+  }
+});
+
+// ---- The reader of the seven events alone, on bytes.
+
+test("the reader takes the good event data of the seven events and refuses them as length with one byte less, with one more, with a word more or less and with none", () => {
+  const cases = [...good119(), ...lengths119.map(([n]) => batchOf(n))];
+  for (const name of sevenNames) assert.ok(cases.some((c) => c.label === name), name);
+  for (const c of cases) {
+    const bytes = eventData119(c.label, c.input);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+    assert.equal(table119(c.label, bytes), undefined, `${c.id}: the table takes the good bytes`);
+    assert.equal(readerSays(c, bytes.subarray(0, bytes.length - 1)), "length", `${c.id}: one byte less`);
+    for (const more of [0x00, 0xff]) assert.equal(readerSays(c, joined(bytes, Uint8Array.of(more))), "length", `${c.id}: one byte more`);
+    assert.equal(readerSays(c, joined(bytes, new Uint8Array(32))), "length", `${c.id}: 32 zero bytes more`);
+    assert.equal(readerSays(c, bytes.subarray(0, bytes.length - 32)), "length", `${c.id}: 32 bytes less`);
+    assert.equal(readerSays(c, new Uint8Array(0)), "length", `${c.id}: no bytes`);
+  }
+  // A batch that ends in its length field, and one that ends right behind it.
+  const batch = plain("quick-landed-1");
+  const bytes = eventData119(batch.label, batch.input);
+  for (const length of [320, 351, 352, 514]) assert.equal(readerSays(batch, bytes.subarray(0, length)), "length", `${length} bytes`);
+});
+
+test("the reader refuses the first and the last byte of each row of ADR-119's table with the reason of the row, and takes the bytes beside a row", () => {
+  for (const c of oneOfEach119()) {
+    const bytes = eventData119(c.label, c.input);
+    for (const { from, to, reason, wrong } of rowsOf119(c)) {
+      const [first, last] = reason === "set-hash" ? [bytes[from] ^ 0x01, bytes[to] ^ 0x01] : wrong;
+      assert.ok(bytes[from] !== first && bytes[to] !== last, `${c.id}: the row from ${from} to ${to} is tried with other values than it holds`);
+      assert.equal(readerSays(c, withByte(bytes, from, first)), reason, `${c.id}: byte ${from}, the first of its row`);
+      assert.equal(readerSays(c, withByte(bytes, to, last)), reason, `${c.id}: byte ${to}, the last of its row`);
+      for (const at of [from - 1, to + 1]) {
+        if (at < 0 || at >= bytes.length || rowAt119(c, at) !== undefined || inKeys(c, at)) continue;
+        assert.equal(readerSays(c, withByte(bytes, at, bytes[at] ^ 0xff)), undefined, `${c.id}: byte ${at}, beside the row from ${from} to ${to}`);
+      }
+    }
+    // The set hash covers bytes 128 to 1,567: the first and the last byte of the keys.
+    if (c.label !== "ValidatorChangeScheduled") continue;
+    for (const at of [128, 1567]) assert.equal(readerSays(c, withByte(bytes, at, bytes[at] ^ 0x01)), "set-hash", `${c.id}: byte ${at} of the keys`);
+  }
+  // The zero bytes behind the lines of a batch of 31: the two bytes at its end.
+  const batch = plain("quick-landed-31");
+  const bytes = eventData119(batch.label, batch.input);
+  assert.equal(bytes.length, 5376);
+  for (const at of [5374, 5375]) assert.equal(readerSays(batch, withByte(bytes, at, 0x01)), "padding", `quick-landed-31: byte ${at}`);
+  assert.equal(readerSays(batch, withByte(bytes, 5373, bytes[5373] ^ 0xff)), undefined, "quick-landed-31: the last byte of the last line");
+});
+
+test("the reader refuses each byte that ADR-119's table fixes with the reason of its row, and takes any value in every other byte: every byte of a good case of each event and of a batch of 32 lines", () => {
+  // By hand, the bytes outside every row: three numbers, a hash, a time, an address, a part and
+  // a number around the lines, which have 162 each. Two hashes, five amounts and an address. The
+  // record without its kind. Two numbers. The start time, twice.
+  const byHand: Record<string, number> = { Paid: 32 + 32 + 5 * 12 + 20, ForcedRevealed: 224, ExitRevealed: 224, RequestReopened: 16, ValidatorChangeScheduled: 8, ClosingStarted: 8 };
+  for (const c of [...oneOfEach119(), plain("quick-landed-32")]) {
+    const bytes = eventData119(c.label, c.input);
+    let free = 0;
+    for (const at of bytes.keys()) {
+      // A byte of the keys costs a hash of 1,442 bytes, so it is tried with one value: alone,
+      // which makes the set hash wrong, and together with the set hash of the new keys.
+      if (inKeys(c, at)) {
+        const value = bytes[at] ^ 0xff;
+        assert.equal(readerSays(c, withByte(bytes, at, value)), "set-hash", `${c.id}: byte ${at} of the keys changed`);
+        assert.equal(readerSays(c, withKeyByte(bytes, at, value)), undefined, `${c.id}: byte ${at} of the keys changed with the set hash`);
+        continue;
+      }
+      const row = rowAt119(c, at);
+      if (row === undefined) free += 1;
+      // The batch of 32 lines is tried with one value for each byte.
+      for (const value of bytes.length > 5000 ? [bytes[at] ^ 0xff] : [0x01, 0x80, 0xff]) {
+        if (bytes[at] === value) continue;
+        const faulty = withByte(bytes, at, value);
+        const expected = row === undefined ? undefined : row.holds === undefined ? "padding" : table119(c.label, faulty);
+        assert.equal(readerSays(c, faulty), expected, `${c.id}: byte ${at} changed to ${value}`);
+      }
+    }
+    const expected = c.label === "QuickLanded" ? 3 * 8 + 32 + 8 + 20 + 2 + 8 + 162 * c.input.lines.length : byHand[c.label];
+    assert.equal(free, expected, `${c.id}: the bytes outside every row`);
+  }
+});
+
+test("the reader reads each number and code of ADR-119's table as the ADR has it: values chosen by hand for every such byte of a good case", () => {
+  const code = "unknown-code";
+  const byHand: [id: string, at: number, has: number, tries: [value: number, says: string | undefined][]][] = [
+    // Where the lines start is the number 320, which is 0x0140.
+    ["quick-landed-1", 158, 0x01, [[0x00, "padding"], [0x02, "padding"], [0xff, "padding"]]],
+    ["quick-landed-1", 159, 0x40, [[0x00, "padding"], [0x3f, "padding"], [0x41, "padding"], [0x60, "padding"], [0xff, "padding"]]],
+    // The length of one line is 162, which is 0xa2. 324 is the length of two lines, in as many bytes of data.
+    ["quick-landed-1", 351, 0xa2, [[0x01, "length"], [0xa0, "length"], [0xa1, "length"], [0xa3, "length"], [0xff, "length"]]],
+    // The route: 1 to 6, and nothing else.
+    ["paid-quick", 95, 0x01, [[0x00, code], [0x02, undefined], [0x03, undefined], [0x04, undefined], [0x05, undefined], [0x06, undefined], [0x07, code], [0x08, code], [0x80, code], [0xff, code]]],
+    // Where the record starts is the number 32, and its length is 225, which is 0xe1.
+    ["forced-revealed", 31, 0x20, [[0x00, "padding"], [0x1f, "padding"], [0x21, "padding"], [0x40, "padding"], [0xff, "padding"]]],
+    ["forced-revealed", 63, 0xe1, [[0x00, "length"], [0xcb, "length"], [0xe0, "length"], [0xe2, "length"], [0xff, "length"]]],
+    ["exit-revealed", 31, 0x20, [[0x00, "padding"], [0x21, "padding"]]],
+    ["exit-revealed", 63, 0xe1, [[0x00, "length"], [0xe0, "length"], [0xe2, "length"]]],
+    // The kind of the record: a request is 1 and a claim is 2, and each event takes its own alone.
+    ["forced-revealed", 68, 0x01, [[0x00, code], [0x02, code], [0x03, code], [0xff, code]]],
+    ["exit-revealed", 68, 0x02, [[0x00, code], [0x01, code], [0x03, code], [0xff, code]]],
+    // Where the keys start is the number 96, and their length is 1,440, which is 0x05a0.
+    ["validator-change-scheduled", 63, 0x60, [[0x00, "padding"], [0x5f, "padding"], [0x61, "padding"], [0x80, "padding"]]],
+    ["validator-change-scheduled", 126, 0x05, [[0x00, "length"], [0x04, "length"], [0x06, "length"], [0xff, "length"]]],
+    ["validator-change-scheduled", 127, 0xa0, [[0x00, "length"], [0x9f, "length"], [0xa1, "length"], [0xa2, "length"], [0xff, "length"]]],
+  ];
+  for (const [id, at, has, tries] of byHand) {
+    const c = plain(id);
+    const bytes = eventData119(c.label, c.input);
+    assert.ok(bytes[at] === has, `${id}: what byte ${at} of the good bytes holds`);
+    for (const [value, says] of tries) assert.equal(readerSays(c, withByte(bytes, at, value)), says, `${id}: byte ${at} changed to ${value}`);
+  }
+  // Every value of the route and of the two kinds.
+  const [paid, forced, exit] = ["paid-quick", "forced-revealed", "exit-revealed"].map(plain);
+  const [ofPaid, ofForced, ofExit] = [paid, forced, exit].map((c) => eventData119(c.label, c.input));
+  for (let value = 0; value < 256; value++) {
+    assert.equal(readerSays(paid, withByte(ofPaid, 95, value)), value >= 1 && value <= 6 ? undefined : code, `Paid with the route ${value}`);
+    assert.equal(readerSays(forced, withByte(ofForced, 68, value)), value === 1 ? undefined : code, `ForcedRevealed with the kind ${value}`);
+    assert.equal(readerSays(exit, withByte(ofExit, 68, value)), value === 2 ? undefined : code, `ExitRevealed with the kind ${value}`);
+  }
+  // The same record under the other name is refused: the two layouts differ in the kind alone.
+  assert.equal(readerSays({ ...forced, label: "ExitRevealed" }, ofForced), code, "a request as ExitRevealed");
+  assert.equal(readerSays({ ...exit, label: "ForcedRevealed" }, ofExit), code, "a claim as ForcedRevealed");
+});
+
+test("the reader takes each bit of the map of QuickLanded for a line that the batch has, also all of them, and refuses each bit n and above as line-count", () => {
+  for (const [n] of lengths119) {
+    const c = batchOf(n);
+    const bytes = eventData119(c.label, c.input);
+    const withMap = (map: number): Uint8Array => {
+      const other = Uint8Array.from(bytes);
+      other.set(fromHex(mapOf(map)), 316);
+      return other;
+    };
+    // The lowest bit is the first line and stands in byte 319.
+    assert.ok(hex(withMap(2)) === hex(withByte(bytes, 319, 0x02)), "bit 1");
+    for (let bit = 0; bit < 32; bit++) assert.equal(readerSays(c, withMap(2 ** bit)), bit < n ? undefined : "line-count", `${n} lines: bit ${bit}`);
+    const all = 2 ** n - 1;
+    assert.equal(readerSays(c, withMap(all)), undefined, `${n} lines: all ${n} bits`);
+    for (let bit = n; bit < 32; bit++) assert.equal(readerSays(c, withMap(all + 2 ** bit)), "line-count", `${n} lines: bit ${bit} beside all ${n}`);
+    assert.equal(readerSays(c, withMap(0xffffffff)), n === 32 ? undefined : "line-count", `${n} lines: every bit`);
+  }
+  // By hand, for 1 and for 31 lines: all n bits, and bit n.
+  const [one, thirtyOne] = [batchOf(1), batchOf(31)];
+  const withWord = (c: Case, map: string): Uint8Array => {
+    const other = eventData119(c.label, c.input);
+    other.set(fromHex(map), 316);
+    return other;
+  };
+  assert.equal(readerSays(one, withWord(one, "0x00000001")), undefined);
+  assert.equal(readerSays(one, withWord(one, "0x00000002")), "line-count");
+  assert.equal(readerSays(thirtyOne, withWord(thirtyOne, "0x7fffffff")), undefined);
+  assert.equal(readerSays(thirtyOne, withWord(thirtyOne, "0x80000000")), "line-count");
+});
+
+test("the reader finds the number of lines of QuickLanded in the bytes: a length that 162 does not divide is a wrong length, no line and 33 lines are line-count, and the lines of another batch in the same data are refused", () => {
+  const whole = (n: number): Uint8Array => {
+    const c = batchOf(n);
+    return eventData119(c.label, c.input);
+  };
+  const c = batchOf(1);
+  const withLength = (bytes: Uint8Array, length: number): Uint8Array => {
+    const other = Uint8Array.from(bytes);
+    other.set(word(length), 320);
+    return other;
+  };
+  for (let n = 0; n <= 40; n++) {
+    const bytes = whole(n);
+    assert.equal(bytes.length, 352 + 162 * n + ((32 - ((162 * n) % 32)) % 32), `${n} lines: the whole data`);
+    assert.equal(readerSays(c, bytes), n >= 1 && n <= 32 ? undefined : "line-count", `${n} lines`);
+    // One byte of lines less or more than 162 for each line, in the same data.
+    for (const length of [162 * n + 1, 162 * n - 1, 160 * n, 161 * n + 1].filter((length) => length >= 0 && length % 162 !== 0)) {
+      assert.equal(readerSays(c, withLength(bytes, length)), "length", `${n} lines with ${length} as the length of the lines`);
+    }
+    // The length of another batch in the same data: ADR-119 leaves open which of the two reasons it has.
+    for (const other of [0, 1, 2, 16, 31, 32, 33, 40].filter((other) => other !== n)) {
+      const says = readerSays(c, withLength(bytes, 162 * other));
+      assert.ok(says === "length" || says === "line-count", `${n} lines with the length of ${other} lines`);
+      if (other < 1 || other > 32) continue;
+      // Data cut or filled to the size of that batch leaves lines that end in another place.
+      const resized = new Uint8Array(quickData(other));
+      resized.set(bytes.subarray(0, Math.min(bytes.length, resized.length)));
+      resized.set(word(162 * other), 320);
+      resized.fill(0, 352 + 162 * other);
+      assert.equal(readerSays(c, resized), undefined, `${n} lines cut or filled to ${other} lines`);
+    }
+  }
+  // 33 lines whose last line was left out of the length: the data is too long for 32 lines.
+  assert.equal(readerSays(c, withLength(whole(33), 162 * 32)), "length");
+  // A length with a high byte, which 162 does not divide.
+  assert.equal(readerSays(c, withByte(whole(1), 320, 0x01)), "length");
+});
+
+test("what is inside the lines, the record and the keys never refuses an event: another label, a share of 0, a position of 2^34 and a seat with one zero key, given to the reader as bytes", () => {
+  const [batch, forced, exit, change] = ["quick-landed-1", "forced-revealed", "exit-revealed", "validator-change-scheduled"].map(plain);
+  const ofBatch = eventData119(batch.label, batch.input);
+  // Section 5: the label of a line is its first two bytes, and its share stands at offset 66, in 12 bytes.
+  assert.ok(hex(ofBatch.subarray(352, 354)) === "0x0302", "the label of the line");
+  const tag = Uint8Array.from(ofBatch);
+  tag.set(fromHex("0x0301"), 352);
+  assert.equal(readerSays(batch, tag), undefined, "a line with the label of a tag");
+  assert.equal(readerSays(batch, withByte(ofBatch, 352, 0xff)), undefined, "a line with a label that nothing has");
+  const noShare = Uint8Array.from(ofBatch);
+  noShare.fill(0, 352 + 66, 352 + 78);
+  assert.ok(!isZero(ofBatch.subarray(352 + 66, 352 + 78)) && hex(noShare) !== hex(ofBatch), "the good line has a share");
+  assert.equal(readerSays(batch, noShare), undefined, "a line with the share 0");
+  const noLine = Uint8Array.from(ofBatch);
+  noLine.fill(0, 352, 514);
+  assert.equal(readerSays(batch, noLine), undefined, "a line of zero bytes");
+  for (const c of [forced, exit]) {
+    const bytes = eventData119(c.label, c.input);
+    // Section 7: the label of the record, and its position at offset 85, in 8 bytes.
+    assert.ok(hex(bytes.subarray(64, 66)) === "0x0602", `${c.id}: the label of the record`);
+    const deposit = Uint8Array.from(bytes);
+    deposit.set(fromHex("0x0601"), 64);
+    assert.equal(readerSays(c, deposit), undefined, `${c.id}: a record with the label of a deposit record`);
+    const far = Uint8Array.from(bytes);
+    far.set(fromHex("0x0000000400000000"), 64 + 85);
+    assert.ok(hex(bytes.subarray(64 + 85, 64 + 93)) === hex(word(c.input.position).subarray(24)), `${c.id}: where the position stands`);
+    assert.equal(readerSays(c, far), undefined, `${c.id}: a position of 2^34`);
+    far.fill(0xff, 64 + 85, 64 + 93);
+    assert.equal(readerSays(c, far), undefined, `${c.id}: the highest position`);
+  }
+  // Section 9: seat 0 has its leanSPHINCS key in the first 40 bytes of the keys and its SLH-DSA key in the next 32.
+  const ofChange = eventData119(change.label, change.input);
+  for (const [from, to, what] of [[128, 168, "leanSPHINCS"], [168, 200, "SLH-DSA"], [1496, 1536, "leanSPHINCS"], [1536, 1568, "SLH-DSA"]] as [number, number, string][]) {
+    const oneZero = Uint8Array.from(ofChange);
+    oneZero.fill(0, from, to);
+    assert.ok(hex(oneZero) !== hex(ofChange), `the good set has a ${what} key from ${from}`);
+    assert.equal(readerSays(change, oneZero), "set-hash", `a zero ${what} key from ${from} under the old set hash`);
+    oneZero.set(keccak256(joined(fromHex("0x0503"), oneZero.subarray(128, 1568))), 0);
+    assert.equal(readerSays(change, oneZero), undefined, `a seat with a zero ${what} key from ${from} and a fitting set hash`);
+  }
+  const noKeys = Uint8Array.from(ofChange);
+  noKeys.fill(0, 128);
+  noKeys.set(keccak256(joined(fromHex("0x0503"), new Uint8Array(1440))), 0);
+  assert.equal(readerSays(change, noKeys), undefined, "a set of 20 empty seats with a fitting set hash");
+  // The set hash has its label in front: the hash of the keys alone is refused.
+  const unlabelled = Uint8Array.from(ofChange);
+  unlabelled.set(keccak256(ofChange.subarray(128, 1568)), 0);
+  assert.equal(readerSays(change, unlabelled), "set-hash", "the hash of the keys without the label");
+});
+
+// ---- The program on the seven events: values, faults and stops, one case at a time.
+
+test("the values that ADR-119 lists as merely not fitting together are worked out and taken by the reader", () => {
+  const most8 = String(2n ** 64n - 1n);
+  const most12 = String(2n ** 96n - 1n);
+  const tries: [id: string, what: string, change: (input: Fields) => void][] = [
+    // A quick fee or a lander's part on another route than 1, a lander's part above the quick fee, and an amount owed on route 1.
+    ["paid-slow-first", "a quick fee on route 2", (input) => (input.quickFee = "4000000")],
+    ["paid-slow-first", "a lander's part on route 2", (input) => (input.landerPart = "3000000")],
+    ["paid-deposit-refund", "a quick fee and a lander's part on route 6", (input) => Object.assign(input, { quickFee: "7", landerPart: "5" })],
+    ["paid-quick", "a lander's part above the quick fee", (input) => (input.landerPart = "4000001")],
+    ["paid-quick", "an amount owed on route 1", (input) => (input.amountOwed = "1")],
+    // Amounts, line ID, marker or sender of 0.
+    ["paid-quick", "every amount 0", (input) => Object.assign(input, { amountSent: "0", quickFee: "0", tip: "0", landerPart: "0", amountOwed: "0" })],
+    ["paid-quick", "an amount sent of 0", (input) => (input.amountSent = "0")],
+    ["paid-quick", "a line ID of 0", (input) => (input.lineId = bytes32("00"))],
+    ["paid-quick", "a marker of 0", (input) => (input.marker = bytes32("00"))],
+    ["paid-quick", "a sender of 0", (input) => (input.sender = address20(0))],
+    ["paid-quick", "everything 0 but the route", (input) => Object.assign(input, { lineId: bytes32("00"), marker: bytes32("00"), sender: address20(0), amountSent: "0", quickFee: "0", tip: "0", landerPart: "0", amountOwed: "0" })],
+    ["paid-quick", "the highest amounts", (input) => Object.assign(input, { amountSent: most12, quickFee: most12, tip: most12, landerPart: most12, amountOwed: most12 })],
+    // A landing part above 10,000, any landing time, and a map that does not fit the lines' own values.
+    ["quick-landed-1", "a landing part of 10,001", (input) => (input.landingPart = "10001")],
+    ["quick-landed-1", "the highest landing part", (input) => (input.landingPart = "65535")],
+    ["quick-landed-1", "a landing time of 0", (input) => (input.landingTime = "0")],
+    ["quick-landed-1", "the highest landing time", (input) => (input.landingTime = most8)],
+    ["quick-landed-1", "its one line left out", (input) => (input.leftOut = "0x00000001")],
+    ["quick-landed-31", "the line with the share 0 not left out", (input) => (input.leftOut = "0x00000000")],
+    ["quick-landed-31", "all 31 lines left out", (input) => (input.leftOut = "0x7fffffff")],
+    ["quick-landed-32", "all 32 lines left out", (input) => (input.leftOut = "0xffffffff")],
+    ["quick-landed-1", "a lander of 0", (input) => (input.lander = address20(0))],
+    // A restart number, batch number, Quick number, request number or place of 0.
+    ["quick-landed-1", "a restart number of 0", (input) => (input.restartNumber = "0")],
+    ["quick-landed-1", "a batch number of 0", (input) => (input.batchNumber = "0")],
+    ["quick-landed-1", "a Quick number of 0", (input) => (input.quickNumber = "0")],
+    ["quick-landed-1", "a tagging block of 0", (input) => Object.assign(input, { taggingBlockNumber: "0", taggingBlockHash: bytes32("00") })],
+    ["quick-landed-1", "the highest numbers", (input) => Object.assign(input, { restartNumber: most8, batchNumber: most8, quickNumber: most8, taggingBlockNumber: most8 })],
+    ["request-reopened", "a request number of 0", (input) => (input.requestNumber = "0")],
+    ["request-reopened", "a place of 0", (input) => (input.place = "0")],
+    ["request-reopened", "the highest number and place", (input) => Object.assign(input, { requestNumber: most8, place: most8 })],
+    // A start time that is not what the block's time gives.
+    ["validator-change-scheduled", "a start time of 0", (input) => (input.startTime = "0")],
+    ["validator-change-scheduled", "the highest start time", (input) => (input.startTime = most8)],
+    ["closing-started", "a start time of 0", (input) => (input.startTime = "0")],
+    ["closing-started", "the highest start time", (input) => (input.startTime = most8)],
+  ];
+  for (const [id, what, change] of tries) goodOf(changed(id, what, (c) => change(c.input)));
+  // A line with the share 0 is built like any other, left out or not, in any place of the batch.
+  const share = (c: Case, line: number): void => Object.assign(c.input.lines[line], { share: "0", quickFee: "0", payoutTip: "0" });
+  goodOf(changed("quick-landed-1", "the share 0", (c) => share(c, 0)));
+  goodOf(changed("quick-landed-32", "the share 0 in the first and the last line", (c) => [0, 31].forEach((line) => share(c, line))));
+  goodOf(changed("quick-landed-32", "the share 0 in every line", (c) => c.input.lines.forEach((_: Fields, line: number) => share(c, line))));
+  // The bytes of such a line hold 12 zero bytes where the share stands.
+  const zeroShare = changed("quick-landed-1", "the share 0", (c) => share(c, 0));
+  assert.ok(isZero(fromHex((workOut(zeroShare.label, zeroShare.input) as Fields).bytes).subarray(352 + 66, 352 + 78)), "the share of the line in the event data");
+});
+
+test("a share of 0 is lifted in QuickLanded alone: a line, a tag, all lines, a batch message and payExit go on refusing it, and every other rule for a line still stops a QuickLanded", () => {
+  const line = { ...plain("quick-landed-1").input.lines[0], share: "0", quickFee: "0", payoutTip: "0" };
+  assert.deepEqual(workOut("0x0302", line), { refused: "share-zero" });
+  assert.deepEqual(workOut("0x0303", { lines: [line] }), { refused: "share-zero" });
+  const { withdrawalTag, ...tag } = line;
+  assert.deepEqual(workOut("0x0301", { ...tag, oneTimeKey: withdrawalTag }), { refused: "share-zero" });
+  const batch = firstGood("0x0502", false);
+  assert.deepEqual(workOut("0x0502", { ...batch.input, lines: [line] }), { refused: "share-zero" });
+  const exit = changed("pay-exit-slow-debt", "the share 0", (c) => Object.assign(c.input, { share: "0", quickFee: "0", payoutTip: "0" }));
+  assert.equal(stopOf(exit), noGoodBytes("share-zero"));
+  // In QuickLanded: fees above the share, also above a share of 0, and more than two significant digits.
+  const inLine = (what: string, values: Fields, line = 0): Case => changed("quick-landed-32", what, (c) => Object.assign(c.input.lines[line], values));
+  assert.equal(stopOf(inLine("a tip above the share 0", { share: "0", quickFee: "0", payoutTip: "1" })), noGoodBytes("fee-above-share"));
+  assert.equal(stopOf(inLine("a quick fee above the share 0", { share: "0", quickFee: "1", payoutTip: "0" }, 31)), noGoodBytes("fee-above-share"));
+  assert.equal(stopOf(inLine("fees above the share", { share: "100", quickFee: "60", payoutTip: "41" })), noGoodBytes("fee-above-share"));
+  assert.equal(stopOf(inLine("fees equal to the share", { share: "100", quickFee: "60", payoutTip: "40" })), undefined);
+  assert.equal(stopOf(inLine("a quick fee of three digits", { quickFee: "1230" }, 17)), noGoodBytes("digits"));
+  assert.equal(stopOf(inLine("a tip of three digits", { payoutTip: "101" }, 31)), noGoodBytes("digits"));
+  assert.equal(stopOf(inLine("a share above 12 bytes", { share: String(2n ** 96n) })), noGoodBytes("amount"));
+  assert.equal(stopOf(inLine("a marker of 31 bytes", { marker: "0x" + "11".repeat(31) })), noGoodBytes("length"));
+  assert.equal(stopOf(inLine("an unknown field", { colour: "1" })), "unknown field colour in lines");
+  assert.equal(stopOf(changed("quick-landed-32", "a line without its share", (c) => delete c.input.lines[5].share)), "field share is missing in lines");
+});
+
+test("a changed byte of one of the seven events is a fault where ADR-119 fixes the byte and does not take its new value: every offset of every good case, and ten bytes of the keys", () => {
+  // Seat 0, the two keys of seat 1, a seat in the middle and the last seat.
+  const keyBytes = [128, 167, 168, 199, 200, 240, 847, 1496, 1536, 1567];
+  const cases = good119();
+  for (const name of sevenNames) assert.ok(cases.some((c) => c.label === name), name);
+  for (const base of cases) {
+    const goodBytes = eventData119(base.label, base.input);
+    for (let at = 0; at < goodBytes.length; at++) {
+      if (inKeys(base, at) && !keyBytes.includes(at)) continue;
+      const c = changed(base.id, `byte ${at} changed`, changedByte(at));
+      const faulty = withByte(goodBytes, at, 0x01);
+      const reason = table119(base.label, faulty);
+      if (rowAt119(base, at) === undefined && !inKeys(base, at)) assert.equal(stopOf(c), noPaddingByte, c.id);
+      else if (goodBytes[at] === 0x01) assert.equal(stopOf(c), sameValue, c.id);
+      else if (reason === undefined) assert.equal(stopOf(c), noRefusalNamed, c.id);
+      else {
+        const worked = workOut(c.label, c.input) as Fields;
+        assert.equal(worked.refused, reason, c.id);
+        assert.ok(worked.bytes === hex(faulty), `${c.id}: the bytes with the fault`);
+        assert.deepEqual(Object.keys(worked), ["bytes", "refused"], c.id);
+      }
+    }
+  }
+  // Each stop and each reason of the table is met on the way, by hand.
+  const met = (id: string, at: number, value = "0x01"): string | undefined => {
+    const c = changed(id, `byte ${at} changed to ${value}`, changedByte(at, value));
+    return stopOf(c) ?? `refused: ${(workOut(c.label, c.input) as Fields).refused}`;
+  };
+  // A restart number, a line ID, the label of a record, a request number and two start times.
+  assert.deepEqual(
+    [met("quick-landed-1", 24), met("quick-landed-1", 352), met("paid-quick", 0), met("forced-revealed", 64), met("request-reopened", 24), met("validator-change-scheduled", 88), met("closing-started", 24)],
+    Array.from({ length: 7 }, () => noPaddingByte),
+  );
+  // Route 1 again, another route, a bit of the map for the one line, and its own kind.
+  assert.deepEqual([met("paid-quick", 95), met("paid-quick", 95, "0x02"), met("quick-landed-1", 319), met("forced-revealed", 68)], [sameValue, noRefusalNamed, noRefusalNamed, sameValue]);
+  assert.deepEqual(
+    [met("quick-landed-1", 0), met("quick-landed-1", 159), met("quick-landed-1", 316), met("quick-landed-1", 319, "0x02"), met("quick-landed-31", 316, "0x80"), met("quick-landed-1", 320), met("quick-landed-1", 351), met("quick-landed-1", 514)],
+    ["refused: padding", "refused: padding", "refused: line-count", "refused: line-count", "refused: line-count", "refused: length", "refused: length", "refused: padding"],
+  );
+  assert.deepEqual(
+    [met("paid-quick", 94), met("paid-quick", 95, "0x00"), met("paid-quick", 95, "0x07"), met("forced-revealed", 31), met("forced-revealed", 63), met("forced-revealed", 68, "0x02"), met("exit-revealed", 68), met("exit-revealed", 319), met("request-reopened", 55), met("closing-started", 23)],
+    ["refused: padding", "refused: unknown-code", "refused: unknown-code", "refused: padding", "refused: length", "refused: unknown-code", "refused: unknown-code", "refused: padding", "refused: padding", "refused: padding"],
+  );
+  // The set hash and the keys under it: one bit of a byte, whatever it holds.
+  const change = plain("validator-change-scheduled");
+  const ofChange = eventData119(change.label, change.input);
+  const otherBit = (at: number): string => "0x" + (ofChange[at] ^ 0x01).toString(16).padStart(2, "0");
+  assert.deepEqual(
+    [0, 31, 128, 1567].map((at) => met(change.id, at, otherBit(at))),
+    Array.from({ length: 4 }, () => "refused: set-hash"),
+  );
+  assert.deepEqual([met(change.id, 63), met(change.id, 87), met(change.id, 126), met(change.id, 127)], ["refused: padding", "refused: padding", "refused: length", "refused: length"]);
+  // The length of the lines as another multiple of 162: no line, 129 lines, and 33 in a batch of 32.
+  assert.deepEqual([met("quick-landed-1", 351, "0x00"), met("quick-landed-1", 350, "0x51"), met("quick-landed-32", 351, "0xe2"), met("quick-landed-32", 350, "0x00")], [anotherMultiple, anotherMultiple, anotherMultiple, "refused: length"]);
+});
+
+test("missing and added bytes of one of the seven events are always a wrong length, with the bytes that are left", () => {
+  for (const base of [...good119(), batchOf(2), batchOf(16)]) {
+    const goodBytes = eventData119(base.label, base.input);
+    const faults: Fields[] = [
+      { extraBytes: "0x00" },
+      { extraBytes: "0x0000" },
+      { extraBytes: bytes32("00") },
+      { extraBytes: bytes32("ee") },
+      // For QuickLanded 162 bytes more or less are a line.
+      { extraBytes: "0x" + "00".repeat(162) },
+      { missingBytes: "1" },
+      { missingBytes: "2" },
+      { missingBytes: "32" },
+      ...(goodBytes.length > 192 ? [{ missingBytes: "162" }, { missingBytes: "192" }] : []),
+      { missingBytes: String(goodBytes.length) },
+    ];
+    for (const fault of faults) {
+      const c = { id: `${base.id}, ${JSON.stringify(fault)}`, label: base.label, input: { ...base.input, ...fault } };
+      const worked = workOut(c.label, c.input) as Fields;
+      assert.equal(worked.refused, "length", c.id);
+      assert.ok(worked.bytes === hex(withFault(goodBytes, c.input)), `${c.id}: the bytes with the fault`);
+      assert.deepEqual(Object.keys(worked), ["bytes", "refused"], c.id);
+    }
+  }
+});
+
+test("an input of QuickLanded with a map bit for a line that the batch does not have stops the program, and every line that it has is worked out", () => {
+  for (const [n] of lengths119) {
+    for (let bit = 0; bit < 32; bit++) {
+      const c = batchOf(n, mapOf(2 ** bit));
+      if (bit < n) goodOf(c);
+      else assert.equal(stopOf(c), ruledOut("leftOut"), c.id);
+    }
+    goodOf(batchOf(n, mapOf(2 ** n - 1)));
+    if (n < 32) assert.equal(stopOf(batchOf(n, mapOf(2 ** n - 1 + 2 ** n))), ruledOut("leftOut"), `${n} lines: bit ${n} beside all ${n}`);
+  }
+  assert.equal(stopOf(batchOf(1, "0x00000002")), ruledOut("leftOut"));
+  assert.equal(stopOf(batchOf(31, "0x80000000")), ruledOut("leftOut"));
+  assert.equal(stopOf(batchOf(31, "0xffffffff")), ruledOut("leftOut"));
+  // No line has no bit, and of 33 lines each bit is one of the first 32.
+  assert.equal(stopOf(batchOf(0, "0x00000001")), ruledOut("leftOut"));
+  assert.equal((workOut("QuickLanded", batchOf(33, "0xffffffff").input) as Fields).refused, "line-count");
+  assert.equal(stopOf(batchOf(1, "0x000001")), noGoodBytes("length"));
+  assert.equal(stopOf(changed("quick-landed-1", "a map in decimal", (c) => (c.input.leftOut = "1"))), "leftOut in input is not lower-case hex");
+});
+
+test("a case of one of the seven events stops without any one of its fields, with an unknown field, with a value that has not the bytes of its field, and with a record or a set that gives no good bytes", () => {
+  for (const base of [...oneOfEach119(), plain("validator-change-scheduled-empty-seat"), plain("quick-landed-31")]) {
+    assert.equal(stopOf(base), undefined, base.id);
+    for (const name of Object.keys(base.input)) {
+      assert.equal(stopOf(changed(base.id, `without ${name}`, (c) => delete c.input[name])), `field ${name} is missing in input`, `${base.id} without ${name}`);
+    }
+    assert.equal(stopOf(changed(base.id, "unknown field", (c) => colour(c.input))), "unknown field colour in input", base.id);
+    assert.equal(stopOf(changed(base.id, "the topic given", (c) => (c.input.topic = bytes32("01")))), "unknown field topic in input", base.id);
+    assert.equal(stopOf(changed(base.id, "a length of the record", (c) => (c.input.recordLength = "202"))), `recordLength stands in a case of ${base.label}`, base.id);
+    assert.equal(stopOf(changed(base.id, "two faults", (c) => Object.assign(c.input, { extraBytes: "0xff", missingBytes: "1" }))), twoFaults, base.id);
+    assert.equal(stopOf(changed(base.id, "the byte behind the last", changedByte(eventData119(base.label, base.input).length))), "offset in changedByte is outside the data", base.id);
+  }
+  const stopsWith = (id: string, what: string, change: (input: Fields) => void, message: string): void =>
+    assert.equal(stopOf(changed(id, what, (c) => change(c.input))), message, `${id}, ${what}`);
+  const above8 = String(2n ** 64n);
+  const above12 = String(2n ** 96n);
+  // QuickLanded: its numbers, its hash, its address, and a list of lines that is none.
+  for (const name of ["restartNumber", "batchNumber", "taggingBlockNumber", "landingTime", "quickNumber"]) stopsWith("quick-landed-1", `${name} 2^64`, (input) => (input[name] = above8), `${name} in input does not fit 8 bytes`);
+  stopsWith("quick-landed-1", "a landing part of 2^16", (input) => (input.landingPart = "65536"), "landingPart in input does not fit 2 bytes");
+  stopsWith("quick-landed-1", "a hash of 31 bytes", (input) => (input.taggingBlockHash = input.taggingBlockHash.slice(0, -2)), noGoodBytes("length"));
+  stopsWith("quick-landed-1", "a lander of 21 bytes", (input) => (input.lander += "00"), noGoodBytes("length"));
+  stopsWith("quick-landed-1", "lines as hex", (input) => (input.lines = "0x"), "lines is not a list");
+  stopsWith("quick-landed-1", "lines as an object", (input) => (input.lines = { 0: input.lines[0] }), "lines is not a list");
+  stopsWith("quick-landed-1", "a line that is a list", (input) => (input.lines = [[]]), "lines is not an object");
+  stopsWith("quick-landed-1", "the number of lines given", (input) => (input.numberOfLines = "1"), "unknown field numberOfLines in input");
+  // A batch without a line or of more than 32 has no fault field: its list is the change.
+  for (const [n, fault] of [[0, { missingBytes: "1" }], [0, { extraBytes: "0x00" }], [33, { changedByte: { offset: "0", value: "0x01" } }], [40, { missingBytes: "1" }]] as [number, Fields][]) {
+    const c = batchOf(n);
+    Object.assign(c.input, fault);
+    assert.equal(stopOf(c), `${Object.keys(fault)[0]} stands in a case of QuickLanded without 1 to 32 lines`, `${n} lines with ${Object.keys(fault)[0]}`);
+  }
+  // Paid: a route that does not exist, and an amount above its 12 bytes.
+  for (const route of ["0", "7", "255"]) stopsWith("paid-quick", `route ${route}`, (input) => (input.route = route), ruledOut("route"));
+  stopsWith("paid-quick", "route 256", (input) => (input.route = "256"), "route in input does not fit 1 bytes");
+  for (const name of ["amountSent", "quickFee", "tip", "landerPart", "amountOwed"]) stopsWith("paid-quick", `${name} 2^96`, (input) => (input[name] = above12), `${name} in input does not fit 12 bytes`);
+  stopsWith("paid-quick", "a line ID of 33 bytes", (input) => (input.lineId += "00"), noGoodBytes("length"));
+  stopsWith("paid-quick", "a sender of 19 bytes", (input) => (input.sender = input.sender.slice(0, -2)), noGoodBytes("length"));
+  stopsWith("paid-quick", "the receiver of PayoutRefused", (input) => (input.receiver = address20(1)), "unknown field receiver in input");
+  // A record that its decoder refuses gives no good bytes, and so does the kind of the other event.
+  for (const id of ["forced-revealed", "exit-revealed"]) {
+    stopsWith(id, "a position of 2^34", (input) => (input.position = String(2n ** 34n)), noGoodBytes("position"));
+    for (const kind of ["0", "3"]) stopsWith(id, `kind ${kind}`, (input) => (input.kind = kind), noGoodBytes("unknown-code"));
+    stopsWith(id, "an amount above 12 bytes", (input) => (input.amount = above12), noGoodBytes("amount"));
+    stopsWith(id, "a marker of 31 bytes", (input) => (input.marker = input.marker.slice(0, -2)), noGoodBytes("length"));
+    goodOf(changed(id, "the highest position", (c) => (c.input.position = String(2n ** 34n - 1n))));
+  }
+  stopsWith("forced-revealed", "the kind of a claim", (input) => (input.kind = "2"), "kind in input is not 1 for ForcedRevealed");
+  stopsWith("exit-revealed", "the kind of a request", (input) => (input.kind = "1"), "kind in input is not 2 for ExitRevealed");
+  // The same record under the other name stops as well.
+  assert.equal(stopOf({ ...plain("forced-revealed"), label: "ExitRevealed" }), "kind in input is not 2 for ExitRevealed");
+  assert.equal(stopOf({ ...plain("exit-revealed"), label: "ForcedRevealed" }), "kind in input is not 1 for ForcedRevealed");
+  // RequestReopened and ClosingStarted: numbers above their 8 bytes.
+  for (const name of ["requestNumber", "place"]) stopsWith("request-reopened", `${name} 2^64`, (input) => (input[name] = above8), `${name} in input does not fit 8 bytes`);
+  stopsWith("closing-started", "a start time of 2^64", (input) => (input.startTime = above8), "startTime in input does not fit 8 bytes");
+  stopsWith("closing-started", "a start time in hex", (input) => (input.startTime = "0x6b2c"), "startTime in input is not a whole number in decimal text");
+  // ValidatorChangeScheduled gives no set hash, has 20 seats, and a seat with one zero key gives no good bytes.
+  const change = "validator-change-scheduled";
+  stopsWith(change, "the set hash given", (input) => (input.setHash = bytes32("01")), "unknown field setHash in input");
+  stopsWith(change, "the keys given", (input) => (input.keys = "0x"), "unknown field keys in input");
+  stopsWith(change, "19 seats", (input) => input.seats.pop(), "seats does not have 20 entries");
+  stopsWith(change, "21 seats", (input) => input.seats.push(input.seats[0]), "seats does not have 20 entries");
+  stopsWith(change, "a start time of 2^64", (input) => (input.startTime = above8), "startTime in input does not fit 8 bytes");
+  for (const seat of [0, 7, 19]) {
+    stopsWith(change, `seat ${seat} with a zero SLH-DSA key`, (input) => (input.seats[seat].slhDsaKey = bytes32("00")), noGoodBytes("seat-keys"));
+    stopsWith(change, `seat ${seat} with a zero leanSPHINCS key`, (input) => (input.seats[seat].leanSphincsKey = "0x" + "00".repeat(40)), noGoodBytes("seat-keys"));
+    goodOf(changed(change, `seat ${seat} empty`, (c) => Object.assign(c.input.seats[seat], { leanSphincsKey: "0x" + "00".repeat(40), slhDsaKey: bytes32("00") })));
+  }
+  stopsWith(change, "a key of 39 bytes", (input) => (input.seats[4].leanSphincsKey = input.seats[4].leanSphincsKey.slice(0, -2)), noGoodBytes("length"));
+  stopsWith(change, "an unknown field in a seat", (input) => colour(input.seats[4]), "unknown field colour in seats");
+  // Fewer than 14 filled seats and one key in two seats are the contract's business alone.
+  goodOf(changed(change, "20 empty seats", (c) => c.input.seats.forEach((seat: Fields) => Object.assign(seat, { leanSphincsKey: "0x" + "00".repeat(40), slhDsaKey: bytes32("00") }))));
+  goodOf(changed(change, "the keys of seat 0 in seat 1 too", (c) => (c.input.seats[1] = structuredClone(c.input.seats[0]))));
+});
+
+test("the set hash of ValidatorChangeScheduled covers its label and every key: another key in any seat gives another set hash, and the start time changes its own 8 bytes alone", () => {
+  const base = plain("validator-change-scheduled");
+  const bytes = fromHex((workOut(base.label, base.input) as Fields).bytes);
+  assert.ok(hex(bytes.subarray(0, 32)) === hex(keccak256(joined(fromHex("0x0503"), bytes.subarray(128, 1568)))), "the set hash is Keccak-256 of the label and bytes 128 to 1,567");
+  const differing = (c: Case): number[] => {
+    const other = fromHex((workOut(c.label, c.input) as Fields).bytes);
+    assert.ok(hex(other) === hex(eventData119(c.label, c.input)), `${c.id}: bytes`);
+    return [...bytes.keys()].filter((at) => bytes[at] !== other[at]);
+  };
+  for (const seat of [0, 1, 19]) {
+    // Section 9: a seat has 72 bytes, the leanSPHINCS key of 40 first.
+    const lean = differing(changed(base.id, `another leanSPHINCS key in seat ${seat}`, (c) => (c.input.seats[seat].leanSphincsKey = otherLastDigit(c.input.seats[seat].leanSphincsKey))));
+    assert.ok(lean.some((at) => at < 32) && lean.includes(128 + 72 * seat + 39) && lean.every((at) => at < 32 || at === 128 + 72 * seat + 39), `seat ${seat}: the set hash and the last byte of the leanSPHINCS key differ`);
+    const slh = differing(changed(base.id, `another SLH-DSA key in seat ${seat}`, (c) => (c.input.seats[seat].slhDsaKey = otherLastDigit(c.input.seats[seat].slhDsaKey))));
+    assert.ok(slh.some((at) => at < 32) && slh.includes(128 + 72 * seat + 71) && slh.every((at) => at < 32 || at === 128 + 72 * seat + 71), `seat ${seat}: the set hash and the last byte of the SLH-DSA key differ`);
+  }
+  const later = differing(changed(base.id, "start time one more", (c) => (c.input.startTime = oneMore(c.input.startTime))));
+  assert.ok(later.length > 0 && later.every((at) => at >= 88 && at < 96), "the start time stands in bytes 88 to 95");
+});
+
+test("ForcedRevealed and ExitRevealed have one layout and two topics, and each value of Paid stands in its own word", (t) => {
+  const [forced, exit] = [plain("forced-revealed"), plain("exit-revealed")];
+  const asClaim = { id: "the record of forced-revealed as a claim", label: "ExitRevealed", input: { ...forced.input, kind: "2" } };
+  const worked = workedOut(t, [forced, asClaim, exit]);
+  const [first, second] = worked.map((c) => fromHex(c.bytes!));
+  assert.deepEqual([...first.keys()].filter((at) => first[at] !== second[at]), [68], "the two differ in the kind at byte 68 alone");
+  assert.ok(worked[0].topic !== worked[1].topic && worked[1].topic === worked[2].topic, "ExitRevealed has its own topic");
+  // Paid: a value that is changed moves the bytes of its own word, and of no other.
+  const base = plain("paid-quick");
+  const bytes = fromHex((workOut(base.label, base.input) as Fields).bytes);
+  const order = ["lineId", "marker", "route", "amountSent", "quickFee", "tip", "sender", "landerPart", "amountOwed"];
+  assert.deepEqual(Object.keys(base.input).sort(), [...order].sort());
+  for (const [i, name] of order.entries()) {
+    const c = changed(base.id, `another ${name}`, (other) => (other.input[name] = name === "route" ? "2" : base.input[name].startsWith("0x") ? otherLastDigit(base.input[name]) : oneMore(base.input[name])));
+    const other = fromHex((workOut(c.label, c.input) as Fields).bytes);
+    const differing = [...bytes.keys()].filter((at) => bytes[at] !== other[at]);
+    assert.ok(differing.length > 0 && differing.every((at) => at >= 32 * i && at < 32 * i + 32), `${name} stands in word ${i}`);
   }
 });

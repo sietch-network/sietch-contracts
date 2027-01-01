@@ -31,6 +31,7 @@ Quality and correctness come first, before speed and before cost. Late is accept
 
 - Code is what runs. Report a disagreement with an ADR; do not change code to match a document unasked.
 - Do not change a circuit, hash, curve, commitment, nullifier or verifier without an accepted ADR. They are in `adr/` of `docs-internal`; when one is missing, stop and say which decision is needed.
+- Until SIE-713 moves the compiler, contract code avoids five things. `via_ir` stays off, in `foundry.toml` and as a flag: if "stack too deep" seems to need it, stop and report. No `delete` on one byte of a `bytes` in memory: write `b[i] = 0`. No copy of a struct that contains an array of its own type. No `delete` on a transient variable: write the zero of its type. No assembly block that writes to memory or storage and uses no Solidity variable.
 - Do not push or deploy: main is pushed once a change has landed on it. Do not broadcast a transaction, or read a key, `.env` or legal file.
 - Leave nothing uncommitted for somebody to read. Submit the change, or say what stopped you.
 - Work only on issues that carry this lane's label in Linear.

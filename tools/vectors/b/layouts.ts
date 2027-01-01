@@ -90,6 +90,28 @@ const amountOf = (name: string): Field => number(name, 12, { min: 0n, max: 2n **
 const amount = amountOf("amount");
 const notePosition = number("position", 8, { min: 0n, max: 2n ** 34n - 1n, reason: "position" });
 export const depositNumber = number("depositNumber", 8, { min: 1n, max: 2n ** 32n - 1n, reason: "deposit-number" });
+// Point 6 of ADR-113: the number in 0x0108 is that of a deposit, of a released SIETCH entry,
+// 2^32 + n with n from 1 to 2^32 - 1, or of a payment from a reserve, 2^48 + 2^32 x reserve +
+// sequence number, with a reserve below 2^15 and a sequence number from 1 to 2^32 - 1. SIE-702:
+// any other number is refused whatever the asset is, also one of the range kept free for pay,
+// and the number is judged before the asset. A deposit has the asset of its vault, never 0, and
+// every other number has asset 0. Everything else keeps depositNumber and its limit.
+const noteNumber: Made = {
+  of: ["asset", "depositNumber"],
+  read: (fields, where) => {
+    const given = numberOf(fields.depositNumber, "depositNumber", where);
+    const asset = numberOf(fields.asset, "asset", where);
+    return () => {
+      const ofDeposit = given >= depositNumber.range!.min && given <= depositNumber.range!.max;
+      const ofEntry = given > 2n ** 32n && given < 2n ** 33n;
+      // The sequence number is the low 32 bits, and no reserve has the number 0.
+      const ofPayment = given >= 2n ** 48n && given < 2n ** 48n + 2n ** 47n && given % 2n ** 32n !== 0n;
+      if (!ofDeposit && !ofEntry && !ofPayment) throw new Refused("deposit-number");
+      if (ofDeposit === (asset === 0n)) throw new Refused("asset");
+      return bigEndian(given, 8);
+    };
+  },
+};
 const node = [hex("child0"), hex("child1"), hex("child2"), hex("child3")];
 const noteVersion = code("version", 1, 1n, 1n, "version");
 
@@ -357,12 +379,56 @@ const extraBytes: Field = {
   },
 };
 
-// Typed from sections 2 to 9 and 12 of the interface ADR, from point 3 of ADR-113 for 0x050f
+// Section 11: the proof part is the length of the Plonky3 proof in 4 bytes, that proof, the
+// length of the Longfellow proof in 4 bytes and that proof. The README: the program works both
+// lengths out, and a refused case names one fault. plonky3Length or longfellowLength is a number
+// that stands in place of a length, and extraBytes are bytes behind the Longfellow proof.
+// SIE-702: a length that is the real one, no extra bytes and more than one of the three name no
+// one fault and stop the program, and so does a length that does not fit its 4 bytes.
+const proof = (name: string): Made => ({
+  of: [name],
+  read: (fields, where) => {
+    const bytes = hexOf(fields[name], name, where);
+    return () => bytes;
+  },
+});
+const proofLength = (of: string, fault: string): Made => ({
+  of: [of],
+  optional: [fault],
+  read: (fields, where) => {
+    const real = BigInt(hexOf(fields[of], of, where).length);
+    if (!Object.hasOwn(fields, fault)) return () => bigEndian(real, 4);
+    const given = numberOf(fields[fault], fault, where);
+    if (given >= 2n ** 32n) throw new Stop(`${fault} in ${where} does not fit 4 bytes`);
+    if (given === real) throw new Stop(`${fault} in ${where} is the length of ${of}`);
+    return () => {
+      throw new Refused("length");
+    };
+  },
+});
+const leftover: Made = {
+  of: [],
+  optional: ["extraBytes"],
+  read: (fields, where) => {
+    if (["plonky3Length", "longfellowLength", "extraBytes"].filter((name) => Object.hasOwn(fields, name)).length > 1) {
+      throw new Stop(`more than one of plonky3Length, longfellowLength and extraBytes in ${where}`);
+    }
+    if (!Object.hasOwn(fields, "extraBytes")) return () => new Uint8Array(0);
+    if (hexOf(fields.extraBytes, "extraBytes", where).length === 0) throw new Stop(`extraBytes in ${where} is empty`);
+    return () => {
+      throw new Refused("leftover");
+    };
+  },
+};
+
+// Typed from sections 2 to 9, 11 and 12 of the interface ADR, from point 3 of ADR-113 for 0x050f
 // to 0x0511 and from SIE-311 rule 16 for 0xff01: the fields after the label, in the order they
 // are packed, each with its bytes. Numbers are big-endian. The markers of 0x0107 are put in
 // order in reader. The bytes of the lines in 0x0303 are those of one line, the bytes of a list
-// of addresses those of one address, the bytes of the new keys those of one key, and the bytes
-// of the network name those of its shortest. 0x0508 has the fields that all actions share.
+// of addresses those of one address, the bytes of the new keys those of one key, the bytes of
+// the network name those of its shortest, and a proof has none. 0x0508 has the fields that all
+// actions share, and 0x0801 those that every type of transaction starts with: transactions.ts
+// has the fields of each type.
 export const layouts: Record<string, Field[]> = {
   "0x0101": [
     hex("keyRoot"),
@@ -380,7 +446,7 @@ export const layouts: Record<string, Field[]> = {
   "0x0105": [hex("oneTimeKey"), hex("number")],
   "0x0106": [hex("marker"), number("outputIndex", 2)],
   "0x0107": [hex("firstMarker"), hex("secondMarker")],
-  "0x0108": [number("generation", 2), number("asset", 8), depositNumber],
+  "0x0108": [number("generation", 2), number("asset", 8), { name: "depositNumber", bytes: 8, made: noteNumber }],
   "0x0201": [number("generation", 2), hex("oneTimeKey")],
   "0x0202": node,
   "0x0301": lineOrTag("oneTimeKey"),
@@ -542,6 +608,14 @@ export const layouts: Record<string, Field[]> = {
     hex("rootHash"),
   ],
   "0x0702": [hex("previousValue"), versionedHash],
+  "0x0801": [interfaceVersion, hex("typeCode", 2), generation, hex("noteTreeRoot")],
+  "0x0802": [
+    { name: "plonky3Length", bytes: 4, made: proofLength("plonky3Proof", "plonky3Length") },
+    { name: "plonky3Proof", bytes: 0, made: proof("plonky3Proof") },
+    { name: "longfellowLength", bytes: 4, made: proofLength("longfellowProof", "longfellowLength") },
+    { name: "longfellowProof", bytes: 0, made: proof("longfellowProof") },
+    { name: "extraBytes", bytes: 0, made: leftover },
+  ],
   "0x0901": [hex("seed"), number("generation", 2), number("addressNumber", 8), number("keyIndex", 2)],
   "0x0902": [hex("seed"), number("generation", 2), number("addressNumber", 8)],
   "0x0903": [hex("payerSecret")],

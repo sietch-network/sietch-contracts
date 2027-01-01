@@ -2,10 +2,11 @@ import { keccak256, shake256 } from "./hashes.ts";
 import { labels } from "./labels.ts";
 import { chainReader, concat, labelBytes, layouts, reader, Refused, reserveLabels, Stop, toHex, toNumber } from "./layouts.ts";
 import { names, workOutName, type WorkedName } from "./names.ts";
+import { transactionReader } from "./transactions.ts";
 import { isZero, treeReader, trees, zero } from "./trees.ts";
 
 export type Worked =
-  | { bytes?: string; result: string; keyIndex?: string; signed?: string; path?: string }
+  | { bytes?: string; result: string; keyIndex?: string; signed?: string; statement?: string; path?: string }
   | { refused: string; failure?: string }
   | WorkedName;
 
@@ -32,6 +33,13 @@ export function workOut(label: unknown, input: unknown): Worked {
   let work: () => Worked;
   if (trees[number] !== undefined && typeof input === "object" && input !== null && Object.hasOwn(input, "leaves")) {
     work = treeReader(number, input);
+  } else if (number === "0x0801") {
+    // The README: a good transaction also has its statement, directly after the result.
+    const read = transactionReader(input, "input");
+    work = () => {
+      const { bytes, statement } = read();
+      return { bytes: toHex(bytes), result: toHex(keccak256(bytes)), statement: toHex(statement) };
+    };
   } else {
     // The README: a case of 0x0702 is one step, or a chain, which has blobs.
     const isChain = number === "0x0702" && typeof input === "object" && input !== null && Object.hasOwn(input, "blobs");

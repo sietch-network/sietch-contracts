@@ -7,7 +7,6 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
-| `inputs-blob-chain.json` | Inputs of the cases of the blob chain step `0x0702`, which wait until both programs know it |
 | `inputs-payment-events.json` | Inputs of the cases of the seven events of ADR-119, which wait until both programs know them |
 | `inputs-last-events.json` | Inputs of the cases of the eleven events of ADR-122, which wait until both programs know them |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |

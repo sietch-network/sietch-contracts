@@ -2,7 +2,7 @@
 """Checks test/untested-labels.json, the list of labels that no contract test covers.
 vectors/README.md has the rules.
 
-The fourteen names of check.py are labels here too: a case holds one of them where it would hold
+The twenty-one names of check.py are labels here too: a case holds one of them where it would hold
 a number.
 
 A label has a test when a Solidity file under test/ calls vectorCases with it as a literal.

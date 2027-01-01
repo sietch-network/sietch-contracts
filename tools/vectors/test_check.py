@@ -94,6 +94,13 @@ NAMES = [
     "RootConfirmed",
     "VotePassed",
     "BackupSwitched",
+    "QuickLanded",
+    "Paid",
+    "ForcedRevealed",
+    "ExitRevealed",
+    "RequestReopened",
+    "ValidatorChangeScheduled",
+    "ClosingStarted",
 ]
 # SIE-610, comment of 26 December 2026: the seven fields that every action has and the six
 # own fields of `VotePassed`, here with made-up values of which no two are equal.
@@ -118,9 +125,10 @@ ENTRY_KINDS = ["2", "3", "4", "5", "6"]
 
 
 def made_up_named_cases() -> list:
-    """What the check asks of the fourteen names: of each a good case, the same with one byte
-    missing and with one byte more, a good case of each route, and the three of each kind
-    of payExit, kind 5 with a claim record (`kind` 2) and a request record (`kind` 1)."""
+    """What the check asks of the twenty-one names: of each a good case, the same with one
+    byte missing and with one byte more, a good case of each route, a line in QuickLanded,
+    and the three of each kind of payExit, kind 5 with a claim record (`kind` 2) and a
+    request record (`kind` 1)."""
     cases = []
 
     def add(identifier: str, name: str, lengths: bool = True, **fields: str):
@@ -139,7 +147,7 @@ def made_up_named_cases() -> list:
             )
 
     for name in NAMES:
-        if name == "PayoutRefused":
+        if name in ("PayoutRefused", "Paid"):
             for route in ROUTES:
                 add(f"{name}-{route}", name, lengths=route == "1", route=route)
         elif name == "payExit":
@@ -149,6 +157,8 @@ def made_up_named_cases() -> list:
             add(f"{name}-5-request", name, lengths=False, entryKind="5", kind="1")
         elif name == "VotePassed":
             add(name, name, **VOTE_PASSED_FIELDS)
+        elif name == "QuickLanded":
+            add(name, name, lines=[{"share": "1"}])
         else:
             add(name, name)
     return cases
@@ -1414,6 +1424,26 @@ class BlobChainFile(RoundFile):
         return self.blob_chain
 
 
+class PaymentEventsFile(RoundFile):
+    """inputs-payment-events.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-payment-events.json"
+
+    def setUp(self):
+        super().setUp()
+        # None: there is no such file.
+        self.payment = None
+
+    def new_cases(self, *cases) -> dict:
+        self.payment = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.payment
+
+    def write(self):
+        super().write()
+        if self.payment is not None:
+            (self.folder / self.NAME).write_text(json.dumps(self.payment))
+
+
 class KeyPathFields(Made):
     """The fields that change the path of a tree by key."""
 
@@ -1815,7 +1845,7 @@ class Named(Made):
 
 
 class Names(Named):
-    """A label is a number of labels.json or one of the fourteen names."""
+    """A label is a number of labels.json or one of the twenty-one names."""
 
     def add(self, name: str):
         fields = {"marker": "0x23"}
@@ -1823,10 +1853,12 @@ class Names(Named):
             fields["entryKind"] = "2"
         elif name == "VotePassed":
             fields.update(VOTE_PASSED_FIELDS)
+        elif name == "QuickLanded":
+            fields["lines"] = [{"share": "1"}]
         self.inputs["cases"].append({"id": "z", "label": name, "input": fields})
 
     def test_the_names_of_the_check_are_those_of_the_issue(self):
-        self.assertEqual(len(NAMES), 14)
+        self.assertEqual(len(NAMES), 21)
         self.assertEqual(sorted(check.NAMES), sorted(NAMES))
 
     def test_a_case_of_each_name_passes_in_inputs_json(self):
@@ -1837,7 +1869,7 @@ class Names(Named):
                 self.assertEqual(self.found(), [])
 
     def test_a_misspelled_name(self):
-        for name in ("Deposit", "RootReject", "isSanctionned", "payExits", "Deposited ", "Paid"):
+        for name in ("Deposit", "RootReject", "isSanctionned", "payExits", "Deposited ", "Payed"):
             with self.subTest(name):
                 self.setUp()
                 self.add(name)
@@ -1866,8 +1898,9 @@ class CoverageOfNames(Named):
 
     # What the check calls each layout, and the id of its good case with the two length cases.
     LAYOUTS = {
-        **{name: name for name in NAMES if name not in ("PayoutRefused", "payExit")},
+        **{name: name for name in NAMES if name not in ("PayoutRefused", "Paid", "payExit")},
         "PayoutRefused": "PayoutRefused-1",
+        "Paid": "Paid-1",
         "payExit with entry kind 2": "payExit-2",
         "payExit with entry kind 3": "payExit-3",
         "payExit with entry kind 4": "payExit-4",
@@ -1875,8 +1908,8 @@ class CoverageOfNames(Named):
         "payExit with entry kind 6": "payExit-6",
     }
 
-    def test_there_are_eighteen_layouts(self):
-        self.assertEqual(len(self.LAYOUTS), 13 + len(ENTRY_KINDS))
+    def test_there_are_twenty_five_layouts(self):
+        self.assertEqual(len(self.LAYOUTS), 20 + len(ENTRY_KINDS))
 
     def test_a_name_without_a_case(self):
         for name in NAMES:
@@ -2169,7 +2202,7 @@ class FaultFields(Named):
 
     def test_record_length_in_another_name(self):
         for name in NAMES:
-            if name in ("Deposited", "PayoutRefused", "payExit"):
+            if name in ("Deposited", "PayoutRefused", "Paid", "payExit"):
                 continue
             with self.subTest(name):
                 self.setUp()
@@ -2366,7 +2399,26 @@ ROOT_VOTE_BYTE_REASONS = {
     "VotePassed": ("padding", "length", "seats", "unknown-code", "version"),
     "BackupSwitched": ("padding",),
 }
-ALL_BYTE_REASONS = ("padding", "length", "seats", "unknown-code", "version", "root-hash")
+ALL_BYTE_REASONS = (
+    "padding",
+    "length",
+    "seats",
+    "unknown-code",
+    "version",
+    "root-hash",
+    "line-count",
+    "set-hash",
+)
+# SIE-637, "Check": the reasons that `changedByte` goes with, for the seven events of ADR-119.
+PAYMENT_BYTE_REASONS = {
+    "QuickLanded": ("padding", "length", "line-count"),
+    "Paid": ("padding", "unknown-code"),
+    "ForcedRevealed": ("padding", "length", "unknown-code"),
+    "ExitRevealed": ("padding", "length", "unknown-code"),
+    "RequestReopened": ("padding",),
+    "ValidatorChangeScheduled": ("padding", "length", "set-hash"),
+    "ClosingStarted": ("padding",),
+}
 
 
 class RootAndVoteChangedByteReasons(Named):
@@ -2382,17 +2434,20 @@ class RootAndVoteChangedByteReasons(Named):
                     self.assertEqual(self.found(), [])
 
     def test_every_other_pair(self):
-        table = {**BYTE_REASONS, **ROOT_VOTE_BYTE_REASONS}
+        table = {**BYTE_REASONS, **ROOT_VOTE_BYTE_REASONS, **PAYMENT_BYTE_REASONS}
+        only_for = {"root-hash": "RootLanded", "set-hash": "ValidatorChangeScheduled"}
         for name, reasons in table.items():
             for reason in ALL_BYTE_REASONS:
                 if reason in reasons:
                     continue
                 with self.subTest(name, reason=reason):
                     self.setUp()
-                    self.change("PayoutRefused-1" if name == "PayoutRefused" else name, reason)
+                    self.change(
+                        f"{name}-1" if name in ("PayoutRefused", "Paid") else name, reason
+                    )
                     message = (
-                        "case z: the reason root-hash is only for a case of RootLanded"
-                        if reason == "root-hash"
+                        f"case z: the reason {reason} is only for a case of {only_for[reason]}"
+                        if reason in only_for
                         else "case z: field changedByte goes with the reason "
                         f"{' or '.join(reasons)}, not {reason!r}"
                     )
@@ -2424,6 +2479,400 @@ class RootAndVoteChangedByteReasons(Named):
         self.refuse("RootLanded", "root-hash", missingBytes="1")
         self.assert_only(
             "case z: field missingBytes goes with the reason length, not 'root-hash'"
+        )
+
+
+class PaymentEventChangedByteReasons(Named):
+    def change(self, name: str, reason: str, value: str = "0x01"):
+        origin = "Paid-1" if name == "Paid" else name
+        self.refuse(origin, reason, changedByte={"offset": "31", "value": value})
+
+    def test_each_allowed_pair(self):
+        for name, reasons in PAYMENT_BYTE_REASONS.items():
+            for reason in reasons:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(name, reason)
+                    self.assertEqual(self.found(), [])
+
+    def test_the_value_0x00_with_the_reason_padding(self):
+        for name in PAYMENT_BYTE_REASONS:
+            with self.subTest(name):
+                self.setUp()
+                self.change(name, "padding", "0x00")
+                self.assert_only(
+                    "case z: field value of changedByte is 0x00, "
+                    "which a padding byte has already"
+                )
+
+    def test_the_value_0x00_with_the_other_reasons(self):
+        for name, reasons in PAYMENT_BYTE_REASONS.items():
+            for reason in set(reasons) - {"padding"}:
+                with self.subTest(name, reason=reason):
+                    self.setUp()
+                    self.change(name, reason, "0x00")
+                    self.assertEqual(self.found(), [])
+
+    def test_set_hash_in_a_case_of_a_label_number(self):
+        self.case("b")["refused"] = "set-hash"
+        self.assert_only(
+            "case b: the reason set-hash is only for a case of ValidatorChangeScheduled"
+        )
+
+    def test_set_hash_with_another_fault(self):
+        self.refuse("ValidatorChangeScheduled", "set-hash", missingBytes="1")
+        self.assert_only(
+            "case z: field missingBytes goes with the reason length, not 'set-hash'"
+        )
+
+
+class PaidRoutes(Named):
+    def test_a_route_without_a_good_case(self):
+        for route in ROUTES:
+            with self.subTest(route):
+                self.setUp()
+                if route == "1":
+                    # Its two length cases stay made from it, so only the route is missing.
+                    self.put("Paid-1", route="2")
+                else:
+                    self.remove(f"Paid-{route}")
+                self.assert_only(f"Paid has no good case of route {route}")
+
+    def test_a_refused_case_of_a_route_does_not_count(self):
+        self.remove("Paid-3")
+        self.refuse("Paid-1", "length", route="3", missingBytes="1")
+        self.assert_only("Paid has no good case of route 3")
+
+
+# A made-up line of a batch. The check counts the lines and reads nothing else in them.
+MADE_UP_LINE = {"share": "2"}
+
+
+class LinesOfAGoodQuickLanded(Named):
+    MESSAGE = "case QuickLanded: a good case of QuickLanded has 1 to 32 lines"
+
+    def test_1_and_32_pass(self):
+        for number in (1, 32):
+            with self.subTest(number):
+                self.setUp()
+                self.put("QuickLanded", lines=[MADE_UP_LINE] * number)
+                self.assertEqual(self.found(), [])
+
+    def test_0_and_33_fail(self):
+        for number in (0, 33):
+            with self.subTest(number):
+                self.setUp()
+                self.put("QuickLanded", lines=[MADE_UP_LINE] * number)
+                self.assert_only(self.MESSAGE)
+
+    def test_an_object_in_place_of_the_list(self):
+        self.put("QuickLanded", lines=MADE_UP_LINE)
+        self.assert_only(self.MESSAGE)
+
+    def test_without_lines(self):
+        for case in self.events["cases"]:
+            if case["label"] == "QuickLanded":
+                del case["input"]["lines"]
+        self.assert_only(self.MESSAGE)
+
+
+class WrongNumberOfLines(Named):
+    """The one refused case of a name without a fault field: `lines` itself is the change."""
+
+    def without_fault(self, lines, reason: str = "line-count", origin: str = "QuickLanded"):
+        self.refuse(origin, reason, lines=lines)
+
+    def test_0_and_33_lines_pass(self):
+        for number in (0, 33):
+            with self.subTest(number):
+                self.setUp()
+                self.without_fault([MADE_UP_LINE] * number)
+                self.assertEqual(self.found(), [])
+
+    def test_1_and_32_lines_fail(self):
+        for number in (1, 32):
+            with self.subTest(number):
+                self.setUp()
+                self.without_fault([MADE_UP_LINE] * number)
+                self.assert_only(FaultFields.ONE)
+
+    def test_33_lines_with_a_fault_field(self):
+        self.refuse(
+            "QuickLanded",
+            "line-count",
+            lines=[MADE_UP_LINE] * 33,
+            changedByte={"offset": "319", "value": "0x02"},
+        )
+        self.assert_only("case z: the input is not that of 'QuickLanded' with one change")
+
+    def test_33_lines_do_not_free_a_fault_field_from_its_reason(self):
+        self.refuse("QuickLanded", "line-count", lines=[MADE_UP_LINE] * 33, missingBytes="1")
+        self.assert_only(
+            "case z: field missingBytes goes with the reason length, not 'line-count'"
+        )
+
+    def test_an_object_in_place_of_the_list(self):
+        self.without_fault({})
+        self.assert_only(FaultFields.ONE)
+
+    def test_without_lines(self):
+        self.events["cases"].append(
+            {
+                "id": "z",
+                "label": "QuickLanded",
+                "input": {"marker": "0x22"},
+                "refused": "line-count",
+                "madeFrom": "QuickLanded",
+            }
+        )
+        self.assert_only(FaultFields.ONE)
+
+    def test_every_other_name(self):
+        origins = {"PayoutRefused": "PayoutRefused-1", "Paid": "Paid-1", "payExit": "payExit-2"}
+        for name in NAMES:
+            if name == "QuickLanded":
+                continue
+            with self.subTest(name):
+                self.setUp()
+                self.without_fault([], origin=origins.get(name, name))
+                self.assert_only(FaultFields.ONE)
+
+    def test_every_other_reason(self):
+        for reason in ("length", "padding", "unknown-code", "order"):
+            with self.subTest(reason):
+                self.setUp()
+                self.without_fault([], reason)
+                self.assert_only(FaultFields.ONE)
+
+
+# SIE-637, "Good cases". `QuickLanded` takes these fields of a published batch, unchanged
+# except where the table says otherwise.
+BATCH_FIELDS = (
+    "restartNumber",
+    "batchNumber",
+    "taggingBlockNumber",
+    "taggingBlockHash",
+    "lines",
+)
+
+
+def pattern(start: int, length: int) -> str:
+    """`length` bytes that count up from `start`, as hex."""
+    return "0x" + bytes(range(start, start + length)).hex()
+
+
+# The id, the published case, the landing time, the landing part, the Quick number and the
+# map of the lines left out. Each has the same lander.
+QUICK_LANDED_CASES = [
+    ("quick-landed-1", "quick-batch-1", "1798003200", "0", "3", "0x00000000"),
+    ("quick-landed-32", "quick-batch-32", "1798010400", "2500", "4", "0x80000001"),
+    ("quick-landed-31", "quick-batch-32", "1798014000", "7500", "6", "0x00008000"),
+]
+# The id, route, amount sent, quick fee, tip, lander's part and amount still owed.
+PAID_CASES = [
+    ("paid-quick", "1", "995000000", "4000000", "1000000", "3000000", "0"),
+    ("paid-slow-first", "2", "14994000000", "0", "6000000", "0", "10000000000"),
+    ("paid-slow-second", "2", "9996000000", "0", "4000000", "0", "0"),
+    ("paid-late-quick", "3", "999000000", "0", "1000000", "0", "0"),
+    ("paid-forced", "4", "2500000000", "0", "0", "0", "7500000000"),
+    ("paid-exit-claim", "5", "5000000", "0", "0", "0", "0"),
+    ("paid-deposit-refund", "6", "25000000000000000000", "0", "0", "0", "0"),
+]
+# SIE-637, "Refused cases": the changed bytes of each case that others are made from, each
+# as offset, value and reason. The first row of a name also has its two length cases.
+RECORD_EVENT_BYTES = [
+    *((offset, "0x01", "padding") for offset in (0, 32, 62, 289, 319)),
+    (31, "0x21", "padding"),
+    (63, "0xe0", "length"),
+]
+PAYMENT_CHANGED_BYTES = {
+    ("QuickLanded", "quick-landed-1"): [
+        *(
+            (offset, "0x01", "padding")
+            for offset in (
+                (0, 23, 32, 55, 64, 87, 128, 160, 183, 192, 203, 224, 253, 256, 279)
+                + (288, 315, 514, 543)
+            )
+        ),
+        (159, "0x41", "padding"),
+        (320, "0x01", "length"),
+        (351, "0xa3", "length"),
+        (316, "0x80", "line-count"),
+        (319, "0x02", "line-count"),
+    ],
+    ("QuickLanded", "quick-landed-31"): [(316, "0x80", "line-count")],
+    ("Paid", "paid-quick"): [
+        *(
+            (offset, "0x01", "padding")
+            for offset in (64, 94, 96, 115, 128, 147, 160, 179, 192, 203, 224, 243, 256, 275)
+        ),
+        (95, "0x00", "unknown-code"),
+        (95, "0x07", "unknown-code"),
+    ],
+    ("ForcedRevealed", "forced-revealed"): [
+        *RECORD_EVENT_BYTES,
+        (68, "0x02", "unknown-code"),
+        (68, "0x00", "unknown-code"),
+    ],
+    ("ExitRevealed", "exit-revealed"): [
+        *RECORD_EVENT_BYTES,
+        (68, "0x01", "unknown-code"),
+        (68, "0x00", "unknown-code"),
+    ],
+    ("RequestReopened", "request-reopened"): [
+        (offset, "0x01", "padding") for offset in (0, 23, 32, 55)
+    ],
+    ("ValidatorChangeScheduled", "validator-change-scheduled"): [
+        *((offset, "0x01", "set-hash") for offset in (0, 31, 1567)),
+        *((offset, "0x01", "padding") for offset in (32, 64, 87, 96, 125)),
+        (63, "0x61", "padding"),
+        (126, "0x04", "length"),
+        (127, "0xa1", "length"),
+    ],
+    ("ClosingStarted", "closing-started"): [
+        (offset, "0x01", "padding") for offset in (0, 23)
+    ],
+}
+# The case that the two length cases of each name are made from.
+PAYMENT_LENGTH_ORIGINS = {
+    "QuickLanded": "quick-landed-1",
+    "Paid": "paid-quick",
+    "ForcedRevealed": "forced-revealed",
+    "ExitRevealed": "exit-revealed",
+    "RequestReopened": "request-reopened",
+    "ValidatorChangeScheduled": "validator-change-scheduled",
+    "ClosingStarted": "closing-started",
+}
+
+
+class TheCommittedPaymentEventCases(unittest.TestCase):
+    """The cases of the seven events of ADR-119, while they wait and once they stand in
+    inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-payment-events.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.by_id = {case["id"]: case for case in cases}
+        self.cases = [case for case in cases if case["label"] in PAYMENT_LENGTH_ORIGINS]
+
+    def published(self, identifier: str) -> dict:
+        return copy.deepcopy(self.by_id[identifier]["input"])
+
+    def good_cases(self) -> dict:
+        """Each good case of the issue by its id, as its name and its input."""
+        found = {}
+        for identifier, batch, time, part, number, left_out in QUICK_LANDED_CASES:
+            fields = self.published(batch)
+            fields = {name: fields[name] for name in BATCH_FIELDS}
+            if identifier == "quick-landed-31":
+                fields["batchNumber"] = "43"
+                fields["lines"] = fields["lines"][:31]
+                fields["lines"][15].update(share="0", quickFee="0", payoutTip="0")
+            fields.update(
+                landingTime=time,
+                lander=pattern(0xE0, 20),
+                landingPart=part,
+                quickNumber=number,
+                leftOut=left_out,
+            )
+            found[identifier] = ("QuickLanded", fields)
+        for identifier, route, sent, fee, tip, lander_part, owed in PAID_CASES:
+            fields = {
+                "lineId": pattern(0x00, 32),
+                "marker": pattern(0x20, 32),
+                "route": route,
+                "amountSent": sent,
+                "quickFee": fee,
+                "tip": tip,
+                "sender": pattern(0x40, 20),
+                "landerPart": lander_part,
+                "amountOwed": owed,
+            }
+            found[identifier] = ("Paid", fields)
+        found["forced-revealed"] = ("ForcedRevealed", self.published("record-request"))
+        found["exit-revealed"] = ("ExitRevealed", self.published("record-claim"))
+        found["request-reopened"] = (
+            "RequestReopened",
+            {"requestNumber": "72623859790382856", "place": "258"},
+        )
+        for identifier, validator_set, time in (
+            ("validator-change-scheduled", "validator-set-full", "1800160000"),
+            ("validator-change-scheduled-empty-seat", "validator-set-empty-seat", "1800250000"),
+        ):
+            fields = {"seats": self.published(validator_set)["seats"], "startTime": time}
+            found[identifier] = ("ValidatorChangeScheduled", fields)
+        found["closing-started"] = ("ClosingStarted", {"startTime": "1798003600"})
+        return found
+
+    def refused(self, name: str, origin: str) -> list[tuple[dict, str]]:
+        """The refused cases made from one good case, each as what it changes and its
+        reason."""
+        good = self.by_id[origin]["input"]
+        found = []
+        for case in self.cases:
+            if case["label"] == name and case.get("madeFrom") == origin:
+                self.assertLessEqual(good.keys(), case["input"].keys(), case["id"])
+                changed = {
+                    key: value
+                    for key, value in case["input"].items()
+                    if key not in good or good[key] != value
+                }
+                found.append((changed, case.get("refused")))
+        return found
+
+    def test_the_good_cases(self):
+        wanted = self.good_cases()
+        self.assertEqual(
+            sorted(case["id"] for case in self.cases if "refused" not in case),
+            sorted(wanted),
+        )
+        for identifier, (name, fields) in wanted.items():
+            with self.subTest(identifier):
+                case = self.by_id[identifier]
+                self.assertEqual((case["label"], case["input"]), (name, fields))
+
+    def test_each_changed_byte(self):
+        for (name, origin), rows in PAYMENT_CHANGED_BYTES.items():
+            found = self.refused(name, origin)
+            for offset, value, reason in rows:
+                with self.subTest(origin, offset=offset, value=value):
+                    wanted = {"changedByte": {"offset": str(offset), "value": value}}
+                    self.assertEqual(
+                        [why for changed, why in found if changed == wanted], [reason]
+                    )
+
+    def test_one_byte_short_and_one_long(self):
+        for name, origin in PAYMENT_LENGTH_ORIGINS.items():
+            with self.subTest(name):
+                found = self.refused(name, origin)
+                self.assertEqual(
+                    [why for changed, why in found if changed == {"missingBytes": "1"}],
+                    ["length"],
+                )
+                [(extra, why)] = [entry for entry in found if "extraBytes" in entry[0]]
+                self.assertEqual((list(extra), why), (["extraBytes"], "length"))
+                self.assertRegex(extra["extraBytes"], "^0x[0-9a-f]{2}$")
+
+    def test_the_wrong_numbers_of_lines(self):
+        longer = self.published("lines-33")["lines"]
+        self.assertEqual(len(longer), 33)
+        for origin, lines in (("quick-landed-1", []), ("quick-landed-32", longer)):
+            with self.subTest(origin):
+                found = self.refused("QuickLanded", origin)
+                self.assertEqual(
+                    [why for changed, why in found if changed == {"lines": lines}],
+                    ["line-count"],
+                )
+
+    def test_no_other_refused_case_of_the_seven_names(self):
+        # Each name has its two length cases, and there are two wrong numbers of lines.
+        rows = sum(len(rows) for rows in PAYMENT_CHANGED_BYTES.values())
+        self.assertEqual(rows, 76)
+        self.assertEqual(
+            sum("refused" in case for case in self.cases),
+            2 * len(PAYMENT_LENGTH_ORIGINS) + rows + 2,
         )
 
 

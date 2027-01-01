@@ -8,6 +8,7 @@ Shared test vectors for the interface version `0x0100`.
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
 | `inputs-blob-chain.json` | Inputs of the cases of the blob chain step `0x0702`, which wait until both programs know it |
+| `inputs-payment-events.json` | Inputs of the cases of the seven events of ADR-119, which wait until both programs know them |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
@@ -16,7 +17,7 @@ Shared test vectors for the interface version `0x0100`.
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json` and `inputs-blob-chain.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json`, `inputs-blob-chain.json` and `inputs-payment-events.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -46,7 +47,7 @@ An object with `interfaceVersion` and `cases`.
 | Field of a case | Content |
 | --- | --- |
 | `id` | Text, used once |
-| `label` | A `number` from `labels.json`, or one of the fourteen names under "Events, the sanctions question and calls" |
+| `label` | A `number` from `labels.json`, or one of the twenty-one names under "Events, the sanctions question and calls" |
 | `input` | An object, see below |
 | `refused` | Only in a case that must be refused: the expected reason |
 | `failure` | In every refused case of `0x050f`, `0x0510` and `0x0511` and in no other case: `undecodable` or `invalid`, see "Messages of a SIETCH reserve" |
@@ -59,7 +60,7 @@ A refused input differs from the input of its `madeFrom` case in a single field,
 
 ### Refusal reasons
 
-`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`, `padding`, `previous-hash`, `seat-keys`, `root-hash`
+`length`, `leftover`, `unknown-code`, `version`, `position`, `deposit-number`, `share-zero`, `amount`, `fee-above-share`, `digits`, `order`, `message-not-zero`, `signature`, `path`, `line-count`, `seats`, `padding`, `previous-hash`, `seat-keys`, `root-hash`, `set-hash`
 
 ### Fields of an input
 
@@ -296,7 +297,7 @@ Two chains hold the same three blobs in two orders. With one chain alone, a prog
 
 ### Events, the sanctions question and calls
 
-Fourteen things of ADR-101 section 10 have cases and no label number: the events `Deposited`, `RootRejected`, `RootVoided`, `RootDelayed`, `PayoutRefused`, `ExitEntry`, `RootLanded`, `RootConfirmed`, `VotePassed` and `BackupSwitched`, the question `isSanctioned`, and the inputs of the calls `refundDeposit`, `payExit` and `collectDepositFee`. A case holds the name in `label` in place of a number, spelled as here. `check.py` holds the fourteen names. `labels.json` holds none of them, because it equals the label table of the ADR.
+Twenty-one things of ADR-101 section 10 have cases and no label number: the events `Deposited`, `RootRejected`, `RootVoided`, `RootDelayed`, `PayoutRefused`, `ExitEntry`, `RootLanded`, `RootConfirmed`, `VotePassed`, `BackupSwitched`, `QuickLanded`, `Paid`, `ForcedRevealed`, `ExitRevealed`, `RequestReopened`, `ValidatorChangeScheduled` and `ClosingStarted`, the question `isSanctioned`, and the inputs of the calls `refundDeposit`, `payExit` and `collectDepositFee`. A case holds the name in `label` in place of a number, spelled as here. `check.py` holds the twenty-one names. `labels.json` holds none of them, because it equals the label table of the ADR.
 
 * The fields of a deposit record, of a record `0x0602` and of a line stand at the top of the input, with the names that they have in `0x0601`, `0x0602` and `0x0302`. A case gives no note hash of a deposit record, as in `0x0601`.
 * `Deposited` has the fields of the deposit record and `caller`. `collectDepositFee` has the fields of the deposit record alone. `refundDeposit` has them with `oneTimeKey`, `salt`, `keyPath` and `receiver`. Its key path is a pattern and leads to no root: the case shows the order of the input and no call that a vault accepts.
@@ -304,17 +305,18 @@ Fourteen things of ADR-101 section 10 have cases and no label number: the events
 * `marker` in `payExit` is given once. With a line or a record `0x0602` it is the marker in front and also the one in the line or the record.
 * `kind` keeps its meaning: the kind of a record `0x0602`. The kind of an exit entry is `entryKind`, in `ExitEntry` and in `payExit`.
 * A case of `ExitEntry` gives every value of the event, also one that the ADR makes zero or equal to another. The programs fill in none. `oldSpend1` is hex in every case, also for kind 4, where it holds the request number: the input gives the whole value with its zero bytes. `payHash` is given, as a pattern.
-* For the three calls, the bytes are the inputs in the ADR's order without padding, and not Ethereum's call data (SIE-232 rule 10). Every wrong length of the fourteen names has the reason `length`, never `leftover`.
+* For the three calls, the bytes are the inputs in the ADR's order without padding, and not Ethereum's call data (SIE-232 rule 10). Every wrong length of the twenty-one names has the reason `length`, never `leftover`.
 * `RootLanded`, `RootConfirmed`, `VotePassed` and `BackupSwitched` have the layouts of ADR-118. `RootLanded` has the fields of `0x0501` at the top and `time`. It gives no root hash: the programs work it out.
 * `VotePassed` has the fields of the action `0x0508` at the top, its own values included, and the six other values of the event. A good case has a code of the list of 27. A good case in which all numbers differ and all hex values differ is asked of it over the fields that every action has and these six, not over an action's own values, which are asked for each code under `0x0508`.
+* `QuickLanded`, `Paid`, `ForcedRevealed`, `ExitRevealed`, `RequestReopened`, `ValidatorChangeScheduled` and `ClosingStarted` have the layouts of ADR-119. `ForcedRevealed` and `ExitRevealed` have the fields of a record `0x0602` at the top. `QuickLanded` has all lines of the batch in `lines`, as in `0x0303`, those that are left out too. `ValidatorChangeScheduled` has `seats`, as in `0x0503`. It gives no set hash: the programs work it out. `Paid` gives `lineId` as a pattern.
 
-The words are those of ADR-101 section 10. It alone says how each value is laid out, except in the four events of ADR-118, whose layouts that ADR gives. A name that a table above has keeps its meaning and its form.
+The words are those of ADR-101 section 10, and of ADR-119 for the values of its events. ADR-101 alone says how each value is laid out, except in the four events of ADR-118 and the seven of ADR-119, whose layouts those ADRs give. A name that a table above has keeps its meaning and its form.
 
 | Name | In | Words of the ADR |
 | --- | --- | --- |
 | `caller` | `Deposited` | Caller: the address that called `deposit` |
 | `rootHash` | `RootRejected`, `RootVoided`, `RootDelayed`, `RootConfirmed` | Root hash |
-| `restartNumber` | `RootRejected`, `RootVoided`, `BackupSwitched` | New restart number |
+| `restartNumber` | `RootRejected`, `RootVoided`, `BackupSwitched`, `QuickLanded` | New restart number. In `QuickLanded` the restart number |
 | `ownerSeats` | `RootDelayed`, `VotePassed` | Owner seats: the map, as its byte |
 | `watcherSeats` | `RootDelayed`, `RootConfirmed`, `VotePassed` | Watcher seats: the map, as its byte |
 | `validatorSeats` | `VotePassed` | Validator seats: the map, as 4 bytes. The lowest bit is seat 0 |
@@ -322,9 +324,9 @@ The words are those of ADR-101 section 10. It alone says how each value is laid 
 | `lapsesAt` | `VotePassed` | Lapses at |
 | `endsAt` | `VotePassed` | Ends at |
 | `time` | `RootLanded` | Time: of the block in which the root landed |
-| `route` | `PayoutRefused` | Route: the code |
-| `marker` | `PayoutRefused`, `ExitEntry`, `payExit` | Marker, marker of the entry |
-| `lineId` | `PayoutRefused` | Line ID, or zero for routes 5 and 6 |
+| `route` | `PayoutRefused`, `Paid` | Route: the code |
+| `marker` | `PayoutRefused`, `ExitEntry`, `payExit`, `Paid` | Marker, marker of the entry |
+| `lineId` | `PayoutRefused`, `Paid` | Line ID. In `PayoutRefused` zero for routes 5 and 6 |
 | `receiver` | `PayoutRefused`, `ExitEntry`, `refundDeposit` | Receiver, receiver in the entry |
 | `entryKind` | `ExitEntry`, `payExit` | Kind: 2 to 6, or in `ExitEntry` 0 after the claim was cancelled |
 | `payHash` | `ExitEntry` | Hash of what `payExit` is given |
@@ -342,26 +344,44 @@ The words are those of ADR-101 section 10. It alone says how each value is laid 
 | `oneTimeKey` | `refundDeposit` | One-time key |
 | `salt` | `refundDeposit` | Salt |
 | `keyPath` | `refundDeposit` | Key path |
+| `batchNumber` | `QuickLanded` | Batch number |
+| `lines` | `QuickLanded` | All lines of the call in their order |
+| `landingTime` | `QuickLanded` | Landing time |
+| `lander` | `QuickLanded` | Lander |
+| `quickNumber` | `QuickLanded` | Quick number |
+| `leftOut` | `QuickLanded` | Lines left out: the map, as 4 bytes. The lowest bit is the first line |
+| `amountSent` | `Paid` | Amount sent |
+| `quickFee` | `Paid` | Quick fee |
+| `tip` | `Paid` | Tip |
+| `sender` | `Paid` | Sender |
+| `landerPart` | `Paid` | Part recorded for the lander |
+| `amountOwed` | `Paid` | Amount still owed |
+| `requestNumber` | `RequestReopened` | Request number |
+| `place` | `RequestReopened` | Place in the reopened queue |
+| `seats` | `ValidatorChangeScheduled` | The 20 pairs of keys, seat 0 first |
+| `startTime` | `ValidatorChangeScheduled`, `ClosingStarted` | Start time |
 
-A refused case of a name has the fields of its `madeFrom` case and exactly one more, which names the fault. The programs build the faulty bytes from it.
+A refused case of a name has the fields of its `madeFrom` case and exactly one more, which names the fault. The programs build the faulty bytes from it. The one exception is a case of `QuickLanded` with the reason `line-count` whose `lines` has no entry or more than 32. It has none of the four fields below, because `lines` itself is the change.
 
 | Field | Content | Reason |
 | --- | --- | --- |
 | `extraBytes` | These bytes follow at the end. At least one byte | `length` |
 | `missingBytes` | So many bytes are missing at the end, as decimal text. At least 1 | `length` |
 | `recordLength` | `Deposited` only: the number in the length field of the record, as decimal text. The event data keeps its length | `length` |
-| `changedByte` | An object with `offset` and `value` and nothing else: this byte of the event data or of the question has another value. `offset` is decimal text and counts from 0. `value` is one byte as hex | `padding`, `length`, `seats`, `unknown-code`, `version` or `root-hash`, see below |
+| `changedByte` | An object with `offset` and `value` and nothing else: this byte of the event data or of the question has another value. `offset` is decimal text and counts from 0. `value` is one byte as hex | `padding`, `length`, `seats`, `unknown-code`, `version`, `root-hash`, `line-count` or `set-hash`, see below |
 
-* A good case has none of the four. A refused case of a name has the reason that the table gives for its field.
-* `changedByte` goes with `padding` in the ten events and `isSanctioned`, with `length` in `RootLanded` and `VotePassed`, with `seats` in `VotePassed`, with `unknown-code` in `Deposited`, `PayoutRefused`, `ExitEntry`, `isSanctioned` and `VotePassed`, with `version` in `Deposited` and `VotePassed`, and with `root-hash` in `RootLanded`. It stands in no case of the three calls: their input has no fixed byte of its own.
+* A good case has none of the four. Apart from the exception above, a refused case of a name has the reason that the table gives for its field. A good `QuickLanded` has 1 to 32 lines.
+* `changedByte` goes with `padding` in the seventeen events and `isSanctioned`, with `length` in `RootLanded`, `VotePassed`, `QuickLanded`, `ForcedRevealed`, `ExitRevealed` and `ValidatorChangeScheduled`, with `seats` in `VotePassed`, with `unknown-code` in `Deposited`, `PayoutRefused`, `ExitEntry`, `isSanctioned`, `VotePassed`, `Paid`, `ForcedRevealed` and `ExitRevealed`, with `version` in `Deposited` and `VotePassed`, with `root-hash` in `RootLanded`, with `line-count` in `QuickLanded`, and with `set-hash` in `ValidatorChangeScheduled`. It stands in no case of the three calls: their input has no fixed byte of its own.
 * With the reason `padding` the `value` is never `0x00`, which a padding byte has already. With the others it may be, as in route 0 or note version 0.
 * `root-hash` is only for `RootLanded`: the root hash in the event data is not that of the message.
+* `set-hash` is only for `ValidatorChangeScheduled`: the set hash in the event data is not that of the keys in it.
+* In the events of ADR-119 a changed byte refused as `line-count` is in the map of lines left out and sets a bit for a line that the batch does not have. As `length` it is in the length field of a `bytes` value. As `unknown-code` it is the route of `Paid` or a kind of record that does not fit the name of the event.
 * `missingBytes`, `recordLength`, `changedByte` and the reason `padding` stand in no case of a label number. `extraBytes` stands there as before.
 * `changedByte` is the only place in a file of inputs where an offset stands, because there the offset is the fault itself.
 
-`check.py` asks of each name what it asks of a label with a fixed length: a good case, a refused case with `missingBytes` of 1 and one with exactly one byte in `extraBytes`. `payExit` is one layout for each kind of exit entry. `check.py` holds the kinds 2 to 6 of "What `payExit` takes", asks the three cases of each kind, and takes a good case of `payExit` only with a kind of that list. Kind 5 needs a good case with a claim record and one with a request record. `PayoutRefused` needs a good case of each of the routes 1 to 6. A good case in which all numbers differ and all hex values differ is asked of each name, and of each kind of `payExit`.
+`check.py` asks of each name what it asks of a label with a fixed length: a good case, a refused case with `missingBytes` of 1 and one with exactly one byte in `extraBytes`. `payExit` is one layout for each kind of exit entry. `check.py` holds the kinds 2 to 6 of "What `payExit` takes", asks the three cases of each kind, and takes a good case of `payExit` only with a kind of that list. Kind 5 needs a good case with a claim record and one with a request record. `PayoutRefused` and `Paid` each need a good case of each of the routes 1 to 6. A good case in which all numbers differ and all hex values differ is asked of each name, and of each kind of `payExit`.
 
-ADR-117 says which bytes of the six events and the question are fixed, and that a reader refuses another value in one of them. ADR-118 says it for `RootLanded`, `RootConfirmed`, `VotePassed` and `BackupSwitched`. In `RootRejected`, `RootVoided`, `RootDelayed` and `ExitEntry`, for each padded value one published case changes the padding byte directly in front of it, and one case of each event changes the first byte of a padded word. The cases for the padding of `Deposited`, `PayoutRefused` and the question, for the label and the note version of the record in `Deposited`, for an unknown route or kind, for the first 4 bytes of the question and for the zero bytes in front of a request number in `oldSpend1` wait in `inputs-strict-events.json`. Neither program knows these faults yet. No case with `changedByte` changes byte 95 of `Deposited`, the length of the record, which the cases with `recordLength` change, or the deposit number in the record, which has published cases of `0x0601`. The bits of the two maps of `RootDelayed` that name no seat are not fixed, so no case refuses them.
+ADR-117 says which bytes of the six events and the question are fixed, and that a reader refuses another value in one of them. ADR-118 says it for `RootLanded`, `RootConfirmed`, `VotePassed` and `BackupSwitched`. ADR-119 says it for its seven events, whose cases wait in `inputs-payment-events.json`. In `RootRejected`, `RootVoided`, `RootDelayed` and `ExitEntry`, for each padded value one published case changes the padding byte directly in front of it, and one case of each event changes the first byte of a padded word. The cases for the padding of `Deposited`, `PayoutRefused` and the question, for the label and the note version of the record in `Deposited`, for an unknown route or kind, for the first 4 bytes of the question and for the zero bytes in front of a request number in `oldSpend1` wait in `inputs-strict-events.json`. Neither program knows these faults yet. No case with `changedByte` changes byte 95 of `Deposited`, the length of the record, which the cases with `recordLength` change, or the deposit number in the record, which has published cases of `0x0601`. The bits of the two maps of `RootDelayed` that name no seat are not fixed, so no case refuses them.
 
 ### Trees
 
@@ -465,7 +485,7 @@ One object with `reserves`, `keys`, `messages`, `signatures` and `entries`, in t
 
 ## Labels without a contract test
 
-`test/untested-labels.json` lists every label of `labels.json` that no contract test covers (SIE-232 rule 22), each under one of two headings. A new label goes on the list in the change that adds it. The fourteen names of "Events, the sanctions question and calls" are treated like labels, and what follows says "label" for them too. Each name is an event, the question or a call of a contract, so no name may stand under `never`.
+`test/untested-labels.json` lists every label of `labels.json` that no contract test covers (SIE-232 rule 22), each under one of two headings. A new label goes on the list in the change that adds it. The twenty-one names of "Events, the sanctions question and calls" are treated like labels, and what follows says "label" for them too. Each name is an event, the question or a call of a contract, so no name may stand under `never`.
 
 | Heading | An entry | Meaning |
 | --- | --- | --- |
@@ -479,7 +499,7 @@ A test of a label reads its cases with `vectorCases("0x0108")` from `test/utils/
 `python3 -B tools/vectors/label_tests.py` checks the list. It reads text only and starts no program. It fails if:
 
 * a label of `labels.json` or a name has neither such a call in a Solidity file under `test/` nor a place on the list, or has both
-* the list names a label that is neither in `labels.json` nor one of the fourteen names, or names a label twice
+* the list names a label that is neither in `labels.json` nor one of the twenty-one names, or names a label twice
 * a name stands under `never`
 * a label under `never` stands in the code of a Solidity file under `src/` as a number, such as `0x050f`, `0x050F` or `0x05_0f`, or as a `hex` string of its two bytes, such as `hex"050f"`, `hex'050F'` or `hex"05_0f"`. A longer number or `hex` string that holds the label is not found
 * an entry under `not yet` has no issue of the form `SIE-<number>`, or an entry under `never` has no reason

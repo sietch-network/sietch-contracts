@@ -29,7 +29,14 @@
     "RootLanded": "SIE-256",
     "RootConfirmed": "SIE-264",
     "VotePassed": "SIE-264",
-    "BackupSwitched": "SIE-265"
+    "BackupSwitched": "SIE-265",
+    "QuickLanded": "SIE-262",
+    "Paid": "SIE-259",
+    "ForcedRevealed": "SIE-260",
+    "ExitRevealed": "SIE-263",
+    "RequestReopened": "SIE-260",
+    "ValidatorChangeScheduled": "SIE-265",
+    "ClosingStarted": "SIE-265"
   },
   "never": {
     "0x0102": "A contract is given only the hash of a spend secret, inside a note: no call of ADR-101 section 10 takes the secret.",

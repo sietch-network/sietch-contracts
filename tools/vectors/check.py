@@ -25,6 +25,7 @@ WAITING_INPUTS = (
     "inputs-reserves.json",
     "inputs-root-vote-events.json",
     "inputs-blob-chain.json",
+    "inputs-payment-events.json",
 )
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
@@ -65,7 +66,8 @@ VARYING_HEX_FIELDS = frozenset({"networkName"})
 
 # The events, the question and the calls of ADR-101 section 10 that have cases and no
 # label number. A case names one of them in `label`. labels.json holds none of them,
-# because it equals the label table of the ADR.
+# because it equals the label table of the ADR. The last seven are the events whose
+# layouts ADR-119 gives.
 NAMES = (
     "Deposited",
     "RootRejected",
@@ -81,12 +83,23 @@ NAMES = (
     "RootConfirmed",
     "VotePassed",
     "BackupSwitched",
+    "QuickLanded",
+    "Paid",
+    "ForcedRevealed",
+    "ExitRevealed",
+    "RequestReopened",
+    "ValidatorChangeScheduled",
+    "ClosingStarted",
 )
 DEPOSITED = "Deposited"
-# One layout for all routes, and each route has a good case. The codes are typed from the
-# table of routes in ADR-101 section 10.
-PAYOUT_REFUSED = "PayoutRefused"
+# Each is one layout for all routes, and each route has a good case. The codes are typed
+# from the table of routes in ADR-101 section 10.
+ROUTED = ("PayoutRefused", "Paid")
 ROUTES = ("1", "2", "3", "4", "5", "6")
+# ADR-119 point 1: a batch has 1 to 32 lines. Another number cannot be made by changing
+# a byte, so a refused case gives it in `lines` itself and names no fault field.
+QUICK_LANDED = "QuickLanded"
+LINES_OF_A_BATCH = range(1, 33)
 # One layout for each kind of exit entry, as for the action codes. The kinds are typed
 # from "What payExit takes" in ADR-101 section 10.
 PAY_EXIT = "payExit"
@@ -145,7 +158,7 @@ REASONS = frozenset(
     """
     length leftover unknown-code version position deposit-number share-zero amount
     fee-above-share digits order message-not-zero signature path line-count seats padding
-    previous-hash seat-keys root-hash
+    previous-hash seat-keys root-hash set-hash
     """.split()
 )
 # The reasons that only some labels have, each with those labels and their words in a message.
@@ -153,13 +166,14 @@ REASON_LABELS = {
     "previous-hash": (RESERVE_FIELDS.keys(), RESERVE_LABELS),
     "seat-keys": ({"0x0503"}, "label 0x0503"),
     "root-hash": ({"RootLanded"}, "RootLanded"),
+    "set-hash": ({"ValidatorChangeScheduled"}, "ValidatorChangeScheduled"),
 }
 # The fields that name the fault of a refused case of a name. Such a case has exactly one
 # of them. changedByte has its reasons in CHANGED_BYTE_REASONS, and each other field has
 # the reason length.
 FAULT_FIELDS = ("extraBytes", "missingBytes", "recordLength", "changedByte")
-# ADR-117 point 2 and ADR-118 point 3: what a changed byte can be refused as, for each
-# event and the question.
+# ADR-117 point 2, ADR-118 point 3 and ADR-119 point 3: what a changed byte can be refused
+# as, for each event and the question.
 # The three calls are not here, because their input has no fixed byte of its own.
 CHANGED_BYTE_REASONS = {
     "Deposited": ("padding", "unknown-code", "version"),
@@ -173,6 +187,13 @@ CHANGED_BYTE_REASONS = {
     "RootConfirmed": ("padding",),
     "VotePassed": ("padding", "length", "seats", "unknown-code", "version"),
     "BackupSwitched": ("padding",),
+    "QuickLanded": ("padding", "length", "line-count"),
+    "Paid": ("padding", "unknown-code"),
+    "ForcedRevealed": ("padding", "length", "unknown-code"),
+    "ExitRevealed": ("padding", "length", "unknown-code"),
+    "RequestReopened": ("padding",),
+    "ValidatorChangeScheduled": ("padding", "length", "set-hash"),
+    "ClosingStarted": ("padding",),
 }
 # extraBytes is older than the names and also stands in cases of the label 0x0508.
 ONLY_IN_A_NAME = frozenset(FAULT_FIELDS) - {"extraBytes"}
@@ -184,32 +205,32 @@ HEX_FIELDS = frozenset(
     cancelledActionCode changeNoteHash child0 child1 child2 child3 codeHash contract
     dataHash depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash
     extraBytes feePot firstMarker firstNewKey interfaceVersion key keyPath keyRoot
-    lastSietchBlockHash leaf leanSphincsKey lineId linkKey listContract marker
+    lander lastSietchBlockHash leaf leanSphincsKey leftOut lineId linkKey listContract marker
     nameAndKeysHash networkHash networkName newAddress newOracleContract newRootContract
     newSetHash nextSetHash node noteHash noteLeaf noteTreeRoot number oldKey oldMarker1
     oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap parentRootHash
     payAddress payHash payerSecret previousMessageHash previousValue publicKey randomNumber
     randomness receiver requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
-    sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
+    sender sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
     spendSecretHash stateHashBefore taggingBlockHash token validatorSeats value versionedHash
     votingKeyMlDsa votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
     """.split()
 )
 NUMBER_FIELDS = frozenset(
     """
-    actionNumber addressNumber age alreadyTaken amount amountCredited amountReceived
-    answer archiveWeiADay asset batchNumber cancelledActionNumber chainId
+    actionNumber addressNumber age alreadyTaken amount amountCredited amountOwed
+    amountReceived amountSent answer archiveWeiADay asset batchNumber cancelledActionNumber chainId
     currentQuickNumber currentRestartNumber dataLength date dayMade deadline
     depositNumber endDate endsAt endTime entryKind ethereumBlockNumber ethereumBlockTime
     feeCharged feeCredits fileDate filedAt firstSeat gasDeposit generation highestDepositCovered
-    highestFeeAccepted holdActionNumber index keyIndex keyType kind landingPart
-    lapsesAt lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
+    highestFeeAccepted holdActionNumber index keyIndex keyType kind landerPart landingPart
+    landingTime lapsesAt lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
     lengthInSeconds level lineEWeiADay lineIndex messageNumber missingBytes newCap
     newFee newGeneration notesInTree numberOfKeys numberOfLines outputIndex payoutTip place
-    position queue quickFee recordLength recordNumber reference requestNumber reserve
+    position queue quickFee quickNumber recordLength recordNumber reference requestNumber reserve
     restartNumber revealBlock revealTime rootHeight route sealTime seat secondSeat
-    sequenceNumber share sibling sietchBlockNumber taggingBlockNumber takesEffectAt
-    time tokenAmount unitsPerCredit updateNumber validatorWeiADay vault version
+    sequenceNumber share sibling sietchBlockNumber startTime taggingBlockNumber takesEffectAt
+    time tip tokenAmount unitsPerCredit updateNumber validatorWeiADay vault version
     watcherWeiADay weiPerCredit withdrawalAge
     """.split()
 )
@@ -436,6 +457,12 @@ def check_key_path_fields(case: dict):
             )
 
 
+def number_of_lines(fields: dict) -> int | None:
+    """None where there is no list of lines."""
+    lines = fields.get("lines")
+    return len(lines) if isinstance(lines, list) else None
+
+
 def check_fault_fields(case: dict):
     fields, reason = case["input"], case.get("refused")
     faults = [name for name in FAULT_FIELDS if name in fields]
@@ -449,6 +476,14 @@ def check_fault_fields(case: dict):
     if "refused" not in case:
         if faults:
             raise Refused(f"field {faults[0]} is only for a refused case")
+        return
+    if (
+        not faults
+        and case["label"] == QUICK_LANDED
+        and reason == "line-count"
+        and (lines := number_of_lines(fields)) is not None
+        and lines not in LINES_OF_A_BATCH
+    ):
         return
     if len(faults) != 1:
         raise Refused(
@@ -536,6 +571,12 @@ def check_case(case: dict, lengths: dict, file: str):
         raise Refused(
             f"a good case of {PAY_EXIT} has an entry kind of the list, not {kind!r}"
         )
+    if (
+        label == QUICK_LANDED
+        and "refused" not in case
+        and number_of_lines(case["input"]) not in LINES_OF_A_BATCH
+    ):
+        raise Refused(f"a good case of {QUICK_LANDED} has 1 to 32 lines")
     check_fault_fields(case)
 
 
@@ -619,7 +660,7 @@ def named_coverage_problems(name: str, label: str, own: list) -> list[str]:
         for other in every
     ):
         found.append(f"{name} has no refused case with one byte more")
-    if label == PAYOUT_REFUSED:
+    if label in ROUTED:
         found += [
             f"{name} has no good case of route {route}"
             for route in ROUTES

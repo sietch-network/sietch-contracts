@@ -12,7 +12,7 @@ Shared test vectors for the interface version `0x0100`.
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `validator-approvals.json` | Our own whole approvals by one sample validator set, signed with leanSPHINCS: a root with 14 seats, a Quick batch with 17, and eleven that must be refused |
-| `reserve-entries.json` | Our own whole entries of two sample SIETCH reserves, signed with SLH-DSA-SHA2-128s: three payments and a list of new keys, and ten that must be refused |
+| `reserve-entries.json` | Our own whole entries of two sample SIETCH reserves, signed with SLH-DSA-SHA2-128s: three payments and a list of new keys, and eleven that must be refused |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 

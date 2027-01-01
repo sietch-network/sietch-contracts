@@ -742,6 +742,27 @@
       "refused": "length",
       "failure": "undecodable",
       "madeFrom": "new-keys-3-of-5"
+    },
+    {
+      "id": "new-keys-3-of-5-new-keys-swapped",
+      "reserve": "0",
+      "label": "0x0510",
+      "message": "new-keys-5",
+      "messageHash": "0x2fab8f77d1295921d130717694ab3d7b8fee01819b8f781329e75c3c5fd382fc",
+      "map": "0x15",
+      "signatures": [
+        "new-keys-5-place-0",
+        "new-keys-5-place-2",
+        "new-keys-5-place-4",
+        "new-keys-5-new-key-1",
+        "new-keys-5-new-key-0",
+        "new-keys-5-new-key-2",
+        "new-keys-5-new-key-3",
+        "new-keys-5-new-key-4"
+      ],
+      "refused": "signature",
+      "failure": "invalid",
+      "madeFrom": "new-keys-3-of-5"
     }
   ]
 }

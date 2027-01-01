@@ -162,7 +162,7 @@ contract ReserveEntryVectorsTest is Test {
             assertEq(refused.label, good.label, refused.id);
             assertOnlyTheFaultDiffers(file, fault, refused, good);
         }
-        assertEq(refusedOnes, 10);
+        assertEq(refusedOnes, 11);
     }
 
     /// Which rules of ADR-113 point 3 an entry breaks, from its own values, the M, N and

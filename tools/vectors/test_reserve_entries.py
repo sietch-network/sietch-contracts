@@ -76,8 +76,8 @@ KEYS = "new-keys-3-of-5"
 # The signature of place 0 of reserve 0 over the hash of the first payment under `0x0511`.
 OTHER_LABEL = f"{P}-place-0-label-0511"
 
-# The entries of SIE-558, the four good ones and then the ten refused ones in the order of
-# its table. Without `messageHash`, which the tests below compare with the messages.
+# The four good entries and then the eleven refused ones: those of SIE-558 in the order of its
+# table, and last that of SIE-668. Without `messageHash`, which the tests below compare with the messages.
 ENTRIES = [
     entry(FIRST, "0", PAYMENT, P, [0, 2, 4], places(P, 0, 2, 4)),
     entry("payment-3-of-5-other-signers", "0", PAYMENT, P, [1, 2, 3], places(P, 1, 2, 3)),
@@ -120,6 +120,12 @@ ENTRIES = [
         "new-keys-signature-missing", "0", NEW_KEYS, "new-keys-5", [0, 2, 4],
         places("new-keys-5", 0, 2, 4) + new_keys("new-keys-5", 4), LENGTH, KEYS,
     ),
+    entry(
+        "new-keys-3-of-5-new-keys-swapped", "0", NEW_KEYS, "new-keys-5", [0, 2, 4],
+        places("new-keys-5", 0, 2, 4)
+        + [f"new-keys-5-new-key-{number}" for number in (1, 0, 2, 3, 4)],
+        WRONG_SIGNATURE, KEYS,
+    ),
 ]
 
 # The bytes of a whole entry: ADR-113 point 3, "Size of one entry in a block", and for the
@@ -131,6 +137,7 @@ ENTRY_BYTES = {
     KEYS: 63098,
     "new-keys-4-keys": 55210,
     "new-keys-6-keys": 70986,
+    "new-keys-3-of-5-new-keys-swapped": 63098,
 }
 
 # Who signs what, in the order of the file: the message, its label, the reserve, the places
@@ -292,7 +299,7 @@ class TheFile(unittest.TestCase):
 
     def test_ids_keys_and_signatures_stand_once(self):
         names = [held["id"] for part in self.file.values() for held in part if "id" in held]
-        self.assertEqual(len(names), 14 + 3 + 32 + 14)
+        self.assertEqual(len(names), 14 + 3 + 32 + 15)
         self.assertEqual(len(set(names)), len(names))
         # An entry names a published case or a message of this file, so no id is both.
         self.assertEqual(set(names) & set(self.published), set())
@@ -440,7 +447,7 @@ class TheFile(unittest.TestCase):
         for held, wanted in zip(found, ENTRIES):
             self.assertEqual(held, wanted, wanted["id"])
         self.assertEqual(len([held for held in found if "refused" not in held]), 4)
-        self.assertEqual(len([held for held in found if "refused" in held]), 10)
+        self.assertEqual(len([held for held in found if "refused" in held]), 11)
 
     def test_each_whole_entry_has_the_bytes_that_the_adr_gives_its_size(self):
         entries = self.part("entries")
@@ -462,7 +469,7 @@ class TheFile(unittest.TestCase):
                     self.assertEqual(end_of_entry(data), len(data))
         self.assertEqual(
             {kind: kinds.count(kind) for kind in kinds},
-            {"good": 4, "invalid": 7, "undecodable": 3},
+            {"good": 4, "invalid": 8, "undecodable": 3},
         )
 
 

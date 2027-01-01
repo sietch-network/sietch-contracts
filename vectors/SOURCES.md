@@ -566,7 +566,7 @@ for (const seed of process.argv.slice(2)) {
 
 ## reserve-entries.json
 
-Whole entries of the SIETCH reserves we made ourselves, on 2027-01-01, for the tests of what reads a Sietch block: two sample reserves with their keys, SLH-DSA-SHA2-128s signatures over the 40 signed bytes of two published payments and of three lists of new keys, and entries, four good ones and ten that must be refused. An entry is what stands in a block for one message of a reserve: the message, a map of 1 byte and the signatures behind it (ADR-113 point 3).
+Whole entries of the SIETCH reserves we made ourselves, on 2027-01-01, for the tests of what reads a Sietch block: two sample reserves with their keys, SLH-DSA-SHA2-128s signatures over the 40 signed bytes of two published payments and of three lists of new keys, and entries, four good ones and eleven that must be refused. An entry is what stands in a block for one message of a reserve: the message, a map of 1 byte and the signatures behind it (ADR-113 point 3).
 
 ### The reserves and the keys
 
@@ -626,6 +626,7 @@ The map is given as its places and as its byte. The lowest bit is place 0.
 | `payment-3-of-5-signature-missing` | `reserve-chain-1-payment` | Unchanged | Without its last signature, that of place 4 | 15,911 | `length`, `undecodable` |
 | `payment-3-of-5-signature-extra` | The same | Unchanged | The signature of place 4 stands a second time at its end | 31,623 | `length`, `undecodable` |
 | `new-keys-signature-missing` | `new-keys-5` | Unchanged | Without its last signature, that of the fifth new key | 55,242 | `length`, `undecodable` |
+| `new-keys-3-of-5-new-keys-swapped` | The same | Unchanged | The signatures of the first and the second new key have changed places | 63,098 | `signature`, `invalid` |
 
 They stand in the file in this order.
 
@@ -660,7 +661,7 @@ python3 -I -B reserve-entries.py <repository> /opt/homebrew/opt/openssl@4/bin/op
 
 OpenSSL reads a key, the bytes to hash and the signed bytes from files, which the script writes to a temporary folder and removes with it. The seeds are arguments of its commands. On 2027-01-01 a run took 12 to 13 seconds.
 
-The same tools give the same bytes: the SHA-256 of the file is `894a136abdd800b3137a70a6398ba754209ebf143da593b744b9bbde245f5c7c`. On 2027-01-01 the file was made twice from nothing, each time in a new folder with the packages installed anew, and had these bytes both times.
+The same tools give the same bytes: the SHA-256 of the file is `3f588eb4af774f1aa0c1a1451d625737882f283a97f0682047ce367b662e5da5`. On 2027-01-01 the file was made twice from nothing, each time in a new folder with the packages installed anew, and had these bytes both times.
 
 `reserve-entries.py`:
 
@@ -733,6 +734,8 @@ ENTRIES = [
     ("payment-3-of-5-signature-missing", P, [0, 2, 4], block(P, [0, 2]), LENGTH, FIRST),
     ("payment-3-of-5-signature-extra", P, [0, 2, 4], block(P, [0, 2, 4, 4]), LENGTH, FIRST),
     ("new-keys-signature-missing", N5, [0, 2, 4], block(N5, [0, 2, 4], 4), LENGTH, KEYS),
+    ("new-keys-3-of-5-new-keys-swapped", N5, [0, 2, 4],
+     block(N5, [0, 2, 4]) + [f"{N5}-new-key-{number}" for number in (1, 0, 2, 3, 4)], SIGNATURE, KEYS),
 ]
 
 

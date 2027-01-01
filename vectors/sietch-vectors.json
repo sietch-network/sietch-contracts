@@ -27,7 +27,7 @@
     "0x040a": "13",
     "0x0501": "10",
     "0x0502": "8",
-    "0x0503": "4",
+    "0x0503": "6",
     "0x0504": "4",
     "0x0505": "4",
     "0x0506": "4",
@@ -38,6 +38,9 @@
     "0x050c": "4",
     "0x050d": "6",
     "0x050e": "8",
+    "0x050f": "5",
+    "0x0510": "9",
+    "0x0511": "5",
     "0x0601": "10",
     "0x0602": "11",
     "0x0901": "15",
@@ -11989,6 +11992,701 @@
       },
       "bytes": "0x06018000000000000000000c000000000000000208090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263646566670006000000000000000002625a0000000000000000000260854000000000000002ac010046001e0000000001407260000000006b2b7300580b5983f83e8b046cb812134f7de5be38e4e5fcbd878ec71a5fa501b2541715ff",
       "refused": "length"
+    },
+    {
+      "id": "reserve-payment",
+      "label": "0x050f",
+      "input": {
+        "amount": "1000000000000000000000",
+        "endTime": "1798761600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "keyIndex": "513",
+        "keyRoot": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "randomness": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+        "reserve": "258",
+        "sequenceNumber": "66051",
+        "spendSecretHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+      },
+      "bytes": "0x050f0100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f800001020000000000010203303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f000000006b36ec800000003635c9adc5dea00000505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf0201",
+      "result": "0xdbb0a76e9e04480bb9258575a47d8378dca970c21e8985ed607801fa28ce9ca7",
+      "signed": "0x534945544348050fdbb0a76e9e04480bb9258575a47d8378dca970c21e8985ed607801fa28ce9ca7"
+    },
+    {
+      "id": "reserve-payment-short",
+      "label": "0x050f",
+      "input": {
+        "amount": "1000000000000000000000",
+        "endTime": "1798761600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "keyIndex": "513",
+        "keyRoot": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "randomness": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+        "reserve": "258",
+        "sequenceNumber": "66051",
+        "spendSecretHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-payment-long",
+      "label": "0x050f",
+      "input": {
+        "amount": "1000000000000000000000",
+        "endTime": "1798761600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "keyIndex": "513",
+        "keyRoot": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "randomness": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafff",
+        "reserve": "258",
+        "sequenceNumber": "66051",
+        "spendSecretHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-new-keys",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          },
+          {
+            "key": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+          }
+        ],
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "bytes": "0x05100100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f800012340000000001020304303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f000000006d18200005505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+      "result": "0x57463439b02d1884eccdfc6be44443ee28f5b38e7df90e7587c74e537414c0ae",
+      "signed": "0x534945544348051057463439b02d1884eccdfc6be44443ee28f5b38e7df90e7587c74e537414c0ae"
+    },
+    {
+      "id": "reserve-new-keys-short",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadae"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          },
+          {
+            "key": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+          }
+        ],
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-new-keys-long",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          },
+          {
+            "key": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeefff"
+          }
+        ],
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-new-keys-4",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          }
+        ],
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "bytes": "0x05100100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f800012340000000001020304303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f000000006d18200004505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "result": "0x261c8c29ca561a897a7ebfda37ed7ca1505d8f24dcfa9bc5284625c29fe60450",
+      "signed": "0x5349455443480510261c8c29ca561a897a7ebfda37ed7ca1505d8f24dcfa9bc5284625c29fe60450"
+    },
+    {
+      "id": "reserve-new-keys-6",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          },
+          {
+            "key": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+          },
+          {
+            "key": "0xf0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f"
+          }
+        ],
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "bytes": "0x05100100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f800012340000000001020304303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f000000006d18200006505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f",
+      "result": "0xc9cfcce71fc92aeed3c654f575f216580261e01be5b0cf6c785a79790a83cbdf",
+      "signed": "0x5349455443480510c9cfcce71fc92aeed3c654f575f216580261e01be5b0cf6c785a79790a83cbdf"
+    },
+    {
+      "id": "reserve-new-keys-4-count-5",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          }
+        ],
+        "numberOfKeys": "5",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-new-keys-6-count-5",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          },
+          {
+            "key": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+          },
+          {
+            "key": "0xf0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f"
+          }
+        ],
+        "numberOfKeys": "5",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-new-keys-count-255",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1830297600",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          },
+          {
+            "key": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+          }
+        ],
+        "numberOfKeys": "255",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "4660",
+        "sequenceNumber": "16909060"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-fee-rate",
+      "label": "0x0511",
+      "input": {
+        "endTime": "1861920000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "0",
+        "sequenceNumber": "2",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "bytes": "0x05110100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f800000000000000000000002303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f000000006efaa50000000000112210f47de98115",
+      "result": "0xbac971cd97b5ed9ebde316909971def36214a9d914248ab9460cabd5b98560d8",
+      "signed": "0x5349455443480511bac971cd97b5ed9ebde316909971def36214a9d914248ab9460cabd5b98560d8"
+    },
+    {
+      "id": "reserve-fee-rate-short",
+      "label": "0x0511",
+      "input": {
+        "endTime": "1861920000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "0",
+        "sequenceNumber": "2",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-fee-rate-long",
+      "label": "0x0511",
+      "input": {
+        "endTime": "1861920000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2fff",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "reserve": "0",
+        "sequenceNumber": "2",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "length",
+      "failure": "undecodable"
+    },
+    {
+      "id": "reserve-fee-rate-zero-hash",
+      "label": "0x0511",
+      "input": {
+        "endTime": "1861920000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "previousMessageHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "reserve": "0",
+        "sequenceNumber": "2",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "previous-hash",
+      "failure": "invalid"
+    },
+    {
+      "id": "reserve-chain-1-payment",
+      "label": "0x050f",
+      "input": {
+        "amount": "250000000000000000000",
+        "endTime": "1798848000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "keyIndex": "770",
+        "keyRoot": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "previousMessageHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "randomness": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+        "reserve": "0",
+        "sequenceNumber": "1",
+        "spendSecretHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+      },
+      "bytes": "0x050f0100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f8000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000006b383e000000000d8d726b7177a80000505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf0302",
+      "result": "0xd4acd4de3e97d10c4682ad785d98e5916824b13cbe420785e9b2ccfda658656f",
+      "signed": "0x534945544348050fd4acd4de3e97d10c4682ad785d98e5916824b13cbe420785e9b2ccfda658656f"
+    },
+    {
+      "id": "reserve-chain-2-fee-rate",
+      "label": "0x0511",
+      "input": {
+        "endTime": "1798934400",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "messageBefore": {
+          "amount": "250000000000000000000",
+          "endTime": "1798848000",
+          "generation": "32768",
+          "interfaceVersion": "0x0100",
+          "keyIndex": "770",
+          "keyRoot": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+          "messageLabel": "0x050f",
+          "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+          "previousMessageHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "randomness": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+          "reserve": "0",
+          "sequenceNumber": "1",
+          "spendSecretHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+        },
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "reserve": "0",
+        "sequenceNumber": "2",
+        "unitsPerCredit": "2000000000000000000"
+      },
+      "bytes": "0x05110100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f800000000000000000000002d4acd4de3e97d10c4682ad785d98e5916824b13cbe420785e9b2ccfda658656f000000006b398f80000000001bc16d674ec80000",
+      "result": "0xadc89a0be030af4a1b885ff92c73d04f3560d70ceb4276c0dcce1f4a4d9c8fae",
+      "signed": "0x5349455443480511adc89a0be030af4a1b885ff92c73d04f3560d70ceb4276c0dcce1f4a4d9c8fae"
+    },
+    {
+      "id": "reserve-chain-3-new-keys",
+      "label": "0x0510",
+      "input": {
+        "endTime": "1799020800",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "messageBefore": {
+          "endTime": "1798934400",
+          "generation": "32768",
+          "interfaceVersion": "0x0100",
+          "messageBefore": {
+            "amount": "250000000000000000000",
+            "endTime": "1798848000",
+            "generation": "32768",
+            "interfaceVersion": "0x0100",
+            "keyIndex": "770",
+            "keyRoot": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+            "messageLabel": "0x050f",
+            "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "previousMessageHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "randomness": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "reserve": "0",
+            "sequenceNumber": "1",
+            "spendSecretHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          "messageLabel": "0x0511",
+          "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+          "reserve": "0",
+          "sequenceNumber": "2",
+          "unitsPerCredit": "2000000000000000000"
+        },
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "newKeys": [
+          {
+            "key": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "key": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "key": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "key": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+          },
+          {
+            "key": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+          }
+        ],
+        "reserve": "0",
+        "sequenceNumber": "3"
+      },
+      "bytes": "0x05100100101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f800000000000000000000003adc89a0be030af4a1b885ff92c73d04f3560d70ceb4276c0dcce1f4a4d9c8fae000000006b3ae10005505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+      "result": "0xe1dac801ec34c5026d842209d97fa3007a24cb74d044b9427bc22fb8b5c2221e",
+      "signed": "0x5349455443480510e1dac801ec34c5026d842209d97fa3007a24cb74d044b9427bc22fb8b5c2221e"
+    },
+    {
+      "id": "reserve-chain-1-hash-not-zero",
+      "label": "0x050f",
+      "input": {
+        "amount": "250000000000000000000",
+        "endTime": "1798848000",
+        "generation": "32768",
+        "interfaceVersion": "0x0100",
+        "keyIndex": "770",
+        "keyRoot": "0x505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+        "networkHash": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "previousMessageHash": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "randomness": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+        "reserve": "0",
+        "sequenceNumber": "1",
+        "spendSecretHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+      },
+      "refused": "previous-hash",
+      "failure": "invalid"
+    },
+    {
+      "id": "validator-set-lean-sphincs-key-zero",
+      "label": "0x0503",
+      "input": {
+        "seats": [
+          {
+            "leanSphincsKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+            "slhDsaKey": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+          },
+          {
+            "leanSphincsKey": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728",
+            "slhDsaKey": "0x8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0"
+          },
+          {
+            "leanSphincsKey": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526272829",
+            "slhDsaKey": "0x82838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1"
+          },
+          {
+            "leanSphincsKey": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a",
+            "slhDsaKey": "0x838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2"
+          },
+          {
+            "leanSphincsKey": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+            "slhDsaKey": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3"
+          },
+          {
+            "leanSphincsKey": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "slhDsaKey": "0x85868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4"
+          },
+          {
+            "leanSphincsKey": "0x060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d",
+            "slhDsaKey": "0x868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5"
+          },
+          {
+            "leanSphincsKey": "0x0708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e",
+            "slhDsaKey": "0x8788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6"
+          },
+          {
+            "leanSphincsKey": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "slhDsaKey": "0x88898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7"
+          },
+          {
+            "leanSphincsKey": "0x090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30",
+            "slhDsaKey": "0x898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8"
+          },
+          {
+            "leanSphincsKey": "0x0a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+            "slhDsaKey": "0x8a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9"
+          },
+          {
+            "leanSphincsKey": "0x0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132",
+            "slhDsaKey": "0x8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aa"
+          },
+          {
+            "leanSphincsKey": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233",
+            "slhDsaKey": "0x8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaab"
+          },
+          {
+            "leanSphincsKey": "0x0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334",
+            "slhDsaKey": "0x8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabac"
+          },
+          {
+            "leanSphincsKey": "0x0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435",
+            "slhDsaKey": "0x8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacad"
+          },
+          {
+            "leanSphincsKey": "0x0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536",
+            "slhDsaKey": "0x8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadae"
+          },
+          {
+            "leanSphincsKey": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+            "slhDsaKey": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "leanSphincsKey": "0x1112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738",
+            "slhDsaKey": "0x9192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0"
+          },
+          {
+            "leanSphincsKey": "0x12131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536373839",
+            "slhDsaKey": "0x92939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1"
+          },
+          {
+            "leanSphincsKey": "0x131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a",
+            "slhDsaKey": "0x939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2"
+          }
+        ]
+      },
+      "refused": "seat-keys"
+    },
+    {
+      "id": "validator-set-slh-dsa-key-zero",
+      "label": "0x0503",
+      "input": {
+        "seats": [
+          {
+            "leanSphincsKey": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627",
+            "slhDsaKey": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+          },
+          {
+            "leanSphincsKey": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728",
+            "slhDsaKey": "0x8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0"
+          },
+          {
+            "leanSphincsKey": "0x02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526272829",
+            "slhDsaKey": "0x82838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1"
+          },
+          {
+            "leanSphincsKey": "0x030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a",
+            "slhDsaKey": "0x838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2"
+          },
+          {
+            "leanSphincsKey": "0x0405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+            "slhDsaKey": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3"
+          },
+          {
+            "leanSphincsKey": "0x05060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c",
+            "slhDsaKey": "0x85868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4"
+          },
+          {
+            "leanSphincsKey": "0x060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d",
+            "slhDsaKey": "0x868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5"
+          },
+          {
+            "leanSphincsKey": "0x0708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e",
+            "slhDsaKey": "0x8788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6"
+          },
+          {
+            "leanSphincsKey": "0x08090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "slhDsaKey": "0x88898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7"
+          },
+          {
+            "leanSphincsKey": "0x090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30",
+            "slhDsaKey": "0x898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8"
+          },
+          {
+            "leanSphincsKey": "0x0a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031",
+            "slhDsaKey": "0x8a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9"
+          },
+          {
+            "leanSphincsKey": "0x0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132",
+            "slhDsaKey": "0x8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aa"
+          },
+          {
+            "leanSphincsKey": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233",
+            "slhDsaKey": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "leanSphincsKey": "0x0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334",
+            "slhDsaKey": "0x8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabac"
+          },
+          {
+            "leanSphincsKey": "0x0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435",
+            "slhDsaKey": "0x8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacad"
+          },
+          {
+            "leanSphincsKey": "0x0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536",
+            "slhDsaKey": "0x8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadae"
+          },
+          {
+            "leanSphincsKey": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+            "slhDsaKey": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "leanSphincsKey": "0x1112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738",
+            "slhDsaKey": "0x9192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0"
+          },
+          {
+            "leanSphincsKey": "0x12131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233343536373839",
+            "slhDsaKey": "0x92939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1"
+          },
+          {
+            "leanSphincsKey": "0x131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a",
+            "slhDsaKey": "0x939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2"
+          }
+        ]
+      },
+      "refused": "seat-keys"
     }
   ]
 }

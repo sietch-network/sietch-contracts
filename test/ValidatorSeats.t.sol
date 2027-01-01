@@ -365,6 +365,8 @@ contract ValidatorSeatsTest is Test, VectorCases {
         uint256 refused;
         for (uint256 i; i < cases.length; ++i) {
             if (bytes(cases[i].refused).length == 0) continue;
+            // A set with one zero key has a hash: the test below asks `check` for it.
+            if (keccak256(bytes(cases[i].refused)) == keccak256("seat-keys")) continue;
             ++refused;
             assertEq(cases[i].refused, "length", cases[i].id);
             bytes memory pairs = pairsOfInput(file, cases[i].at);
@@ -372,6 +374,24 @@ contract ValidatorSeatsTest is Test, VectorCases {
             assertHashRefused(pairs, pairs.length);
         }
         assertGt(refused, 0);
+    }
+
+    function test_the_vectors_validator_sets_with_one_zero_key_are_refused_with_the_seat() public {
+        (string memory file, VectorCase[] memory cases) = vectorCases("0x0503");
+
+        uint256 zeroLeanSphincsKeys;
+        uint256 zeroSlhDsaKeys;
+        for (uint256 i; i < cases.length; ++i) {
+            if (keccak256(bytes(cases[i].refused)) != keccak256("seat-keys")) continue;
+            (uint256 seat, bool leanSphincsIsZero) =
+                seatWithOneZeroKey(file, cases[i].at, cases[i].id);
+            if (leanSphincsIsZero) ++zeroLeanSphincsKeys;
+            else ++zeroSlhDsaKeys;
+
+            assertSeatRefused(pairsOfInput(file, cases[i].at), seat);
+        }
+        assertGt(zeroLeanSphincsKeys, 0);
+        assertGt(zeroSlhDsaKeys, 0);
     }
 
     // ADR-114 point 5 and ADR-115 point 5: comparing a hash needs no check.
@@ -397,6 +417,30 @@ contract ValidatorSeatsTest is Test, VectorCases {
                 vm.parseJsonBytes(file, string.concat(path, ".slhDsaKey"))
             );
         }
+    }
+
+    /// The only seat of a case with exactly one key of zeros, and which of its keys that is.
+    function seatWithOneZeroKey(string memory file, string memory at, string memory id)
+        private
+        view
+        returns (uint256 found, bool leanSphincsIsZero)
+    {
+        uint256 count;
+        for (uint256 seat = 0;; ++seat) {
+            string memory path = string.concat(at, ".input.seats[", vm.toString(seat), "]");
+            if (!vm.keyExistsJson(file, path)) break;
+            bool leanSphincs =
+                isZero(vm.parseJsonBytes(file, string.concat(path, ".leanSphincsKey")));
+            bool slhDsa = isZero(vm.parseJsonBytes(file, string.concat(path, ".slhDsaKey")));
+            if (leanSphincs == slhDsa) continue;
+            ++count;
+            (found, leanSphincsIsZero) = (seat, leanSphincs);
+        }
+        assertEq(count, 1, id);
+    }
+
+    function isZero(bytes memory key) private pure returns (bool) {
+        return keccak256(key) == keccak256(new bytes(key.length));
     }
 
     function assertHashRefused(bytes memory pairs, uint256 length) private {

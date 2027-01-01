@@ -11,6 +11,7 @@ Shared test vectors for the interface version `0x0100`.
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
 | `validator-approvals.json` | Our own whole approvals by one sample validator set, signed with leanSPHINCS: a root with 14 seats, a Quick batch with 17, and eleven that must be refused |
+| `reserve-entries.json` | Our own whole entries of two sample SIETCH reserves, signed with SLH-DSA-SHA2-128s: three payments and a list of new keys, and ten that must be refused |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
@@ -411,6 +412,35 @@ One object with `seats`, `signatures` and `approvals`, in this order, as JSON wi
 * A key stands in the file once, in `seats`, and a signature once, in `signatures`.
 
 `test/ValidatorApprovalVectors.t.sol` checks the file. `check.py` and `compare.py` do not read it.
+
+## reserve-entries.json
+
+One object with `reserves`, `keys`, `messages`, `signatures` and `entries`, in this order, as JSON with an indent of 2 spaces and a final newline. Its values have the forms above. `SOURCES.md` says what the file holds and how it is made. An entry is what stands in a Sietch block for one message of a SIETCH reserve: the message, a map of 1 byte and the signatures behind it (ADR-113 point 3).
+
+| Part | An entry |
+| --- | --- |
+| `reserves` | `reserve`, the reserve number as under "Messages of a SIETCH reserve". `m` and `n`, the M and the N of ADR-113 as decimal text: how many keys must sign, and how many keys the reserve has. `keys`, the `id`s of its N keys, place 0 first |
+| `keys` | `id` and `slhDsaKey` (32 bytes) |
+| `messages` | The messages of this file's own, each as a program writes a good case of `0x0510`: `id`, `label`, `input`, `bytes`, `result` and `signed` |
+| `signatures` | `id`, `key` (the `id` of the key that signed), `label`, `messageHash`, `message` (the 40 signed bytes) and `signature` (7,856 bytes) |
+| `entries` | `id`, `reserve`, `label`, one of `messageCase` and `message`, `messageHash`, `map` and `signatures`. A refused one also has `refused`, `failure` and `madeFrom`, the `id` of the good entry that it is made from |
+
+* An entry names its message in exactly one of two fields. `messageCase` is the `id` of a case in `sietch-vectors.json`, and `message` the `id` of one of the `messages` of this file. `label` and `messageHash` of the entry are the label and the `result` of that message. No `id` of this file is the `id` of a published case.
+* `map` is the map of 1 byte as hex. The lowest bit is place 0 of the reserve's keys, so `0x01` is place 0 and `0x10` is place 4.
+* `signatures` of an entry lists the `id`s of its signatures in the order of the block. The whole entry is the `bytes` of its message, the map and their `signature` bytes, one after the other. An `id` can stand twice in one list.
+* A key stands in `keys` once, and a signature in `signatures` once. A new key also stands in the `input` and the `bytes` of each message that names it.
+* `failure` says which of the two kinds of ADR-113 a refused entry is, for the entry alone. It is `undecodable` when the entry does not end at its last byte, by "Where an entry ends" of the ADR: the bytes run out, or bytes are left. It is `invalid` when the entry ends there and a rule refuses it.
+
+| `refused` | `failure` | Meaning |
+| --- | --- | --- |
+| `seats` | `invalid` | The map does not have exactly M bits, or it has a bit from N on |
+| `signature` | `invalid` | A signature is not valid over the 40 signed bytes of the message for the key of its place or, behind those of the places, for the new key of its turn |
+| `key-count` | `invalid` | A list of new keys names another number of keys than the N of its reserve |
+| `length` | `undecodable` | The signatures are not one for each bit of the map and, for a list of new keys, one more for each key that it names |
+
+`key-count` is a reason of this file alone. It is not among the refusal reasons above and `check.py` does not know it: a case of `inputs.json` is one message alone, and the N of a reserve is no part of it.
+
+`tools/vectors/test_reserve_entries.py` and `test/ReserveEntryVectors.t.sol` check the file. `check.py` and `compare.py` do not read it.
 
 ## Labels without a contract test
 

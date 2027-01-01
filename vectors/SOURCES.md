@@ -563,3 +563,322 @@ for (const seed of process.argv.slice(2)) {
   console.log(Buffer.from(publicKey).toString("hex"));
 }
 ```
+
+## reserve-entries.json
+
+Whole entries of the SIETCH reserves we made ourselves, on 2027-01-01, for the tests of what reads a Sietch block: two sample reserves with their keys, SLH-DSA-SHA2-128s signatures over the 40 signed bytes of two published payments and of three lists of new keys, and entries, four good ones and ten that must be refused. An entry is what stands in a block for one message of a reserve: the message, a map of 1 byte and the signatures behind it (ADR-113 point 3).
+
+### The reserves and the keys
+
+| Keys | `id` | M of N | Seed of a key, 48 bytes |
+| :--- | :--- | :--- | :--- |
+| Reserve 0, places 0 to 4 | `reserve-0-place-0` to `reserve-0-place-4` | 3 of 5 | The place as one byte, then the 47 bytes `31 32 33 ... 5f` |
+| Reserve 258, places 0 to 2 | `reserve-258-place-0` to `reserve-258-place-2` | 2 of 3 | The place as one byte, then the 47 bytes `61 62 63 ... 8f` |
+| The six new keys | `new-key-0` to `new-key-5` | | Its number as one byte, then the 47 bytes `91 92 93 ... bf` |
+
+A seed is SK.seed, SK.prf and PK.seed of FIPS 205, 16 bytes each. The seeds are obvious patterns and are never used on a network. The file holds no seed and no private key. The first half of a public key is its PK.seed, which FIPS 205 makes public.
+
+### The messages
+
+| Message | Label | Bytes |
+| :--- | :--- | :--- |
+| `reserve-chain-1-payment` | `0x050f` | Those of the published case with this `id`: payment number 1 of reserve 0 |
+| `reserve-payment` | `0x050f` | Those of the published case with this `id`: a payment of reserve 258 |
+| `new-keys-4`, `new-keys-5`, `new-keys-6` | `0x0510` | The first 88 bytes of the published case `reserve-chain-3-new-keys`, then the number of keys, then the first 4, 5 or 6 of the new keys |
+
+- The script reads the two payments in `sietch-vectors.json` by their `id`. It stops unless the Keccak-256 that OpenSSL gives their `bytes` is their `result`.
+- The three lists of new keys are messages of this file's own, and no published case. Why: the keys in the published lists are patterns such as `50 51 52 ...`, and nobody has a private key for them, so no new key could sign.
+- Every other value of the three is that of `reserve-chain-3-new-keys`. So each is number 3 of reserve 0 and names the published `reserve-chain-2-fee-rate` as the message before it, which names `reserve-chain-1-payment`.
+- Their hash is the Keccak-256 that OpenSSL gives their bytes. Their `input` is that of `reserve-chain-3-new-keys` in `inputs.json` with the new keys as `newKeys`. `tools/vectors/test_reserve_entries.py` has both vector programs work out the bytes, the hash and the signed bytes from that input.
+
+### The signatures
+
+Each one signs 40 bytes: ASCII `SIETCH`, a label and a message hash.
+
+| `id` | Key | Label | Message |
+| :--- | :--- | :--- | :--- |
+| `reserve-chain-1-payment-place-0` to `reserve-chain-1-payment-place-4` | Places 0 to 4 of reserve 0 | `0x050f` | `reserve-chain-1-payment` |
+| `reserve-chain-1-payment-place-0-label-0511` | Place 0 of reserve 0 | `0x0511` | The same hash |
+| `reserve-payment-place-0`, `reserve-payment-place-2` | Places 0 and 2 of reserve 258 | `0x050f` | `reserve-payment` |
+| `new-keys-4-place-0`, `new-keys-4-place-2`, `new-keys-4-place-4`, then `new-keys-4-new-key-0` to `new-keys-4-new-key-3` | Places 0, 2 and 4 of reserve 0, then the 4 new keys of the message | `0x0510` | `new-keys-4` |
+| The same with `new-keys-5`, to `new-keys-5-new-key-4` | The same places, then the 5 new keys | `0x0510` | `new-keys-5` |
+| The same with `new-keys-6`, to `new-keys-6-new-key-5` | The same places, then the 6 new keys | `0x0510` | `new-keys-6` |
+
+They stand in the file in this order, 5, 1, 2, 7, 8 and 9 of them, 32 in all. Each signature stands there once, and an entry names it by its `id`. Place 1 of reserve 258 signs nothing.
+
+### The entries
+
+The map is given as its places and as its byte. The lowest bit is place 0.
+
+| `id` | Message | Places of the map | Signature block | Bytes | `refused`, `failure` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `payment-3-of-5` | `reserve-chain-1-payment` | 0, 2, 4: `0x15` | Of these places, lowest place first | 23,767 | |
+| `payment-3-of-5-other-signers` | The same | 1, 2, 3: `0x0e` | Of these places, lowest place first | 23,767 | |
+| `payment-2-of-3` | `reserve-payment` | 0, 2: `0x05` | Of these places, lowest place first | 15,911 | |
+| `new-keys-3-of-5` | `new-keys-5` | 0, 2, 4: `0x15` | Of these places, then of the 5 new keys in the order of the message | 63,098 | |
+| `payment-3-of-5-one-fewer` | `reserve-chain-1-payment` | 0, 4: `0x11`. Place 2 is left out | Without the signature of place 2 | 15,911 | `seats`, `invalid` |
+| `payment-3-of-5-one-more` | The same | 0, 1, 2, 4: `0x17`. Place 1 is added | With the signature of place 1 at its place | 31,623 | `seats`, `invalid` |
+| `payment-3-of-5-bit-5` | The same | 0, 2, 5: `0x25`. Bit 5 in place of bit 4 | Unchanged | 23,767 | `seats`, `invalid` |
+| `payment-3-of-5-swapped` | The same | Unchanged | The signatures of places 0 and 2 have changed places | 23,767 | `signature`, `invalid` |
+| `payment-3-of-5-other-label` | The same | Unchanged | In place of the signature of place 0 stands `reserve-chain-1-payment-place-0-label-0511` | 23,767 | `signature`, `invalid` |
+| `new-keys-4-keys` | `new-keys-4` | Unchanged | Of places 0, 2 and 4, then of the 4 new keys, all over this message | 55,210 | `key-count`, `invalid` |
+| `new-keys-6-keys` | `new-keys-6` | Unchanged | Of places 0, 2 and 4, then of the 6 new keys, all over this message | 70,986 | `key-count`, `invalid` |
+| `payment-3-of-5-signature-missing` | `reserve-chain-1-payment` | Unchanged | Without its last signature, that of place 4 | 15,911 | `length`, `undecodable` |
+| `payment-3-of-5-signature-extra` | The same | Unchanged | The signature of place 4 stands a second time at its end | 31,623 | `length`, `undecodable` |
+| `new-keys-signature-missing` | `new-keys-5` | Unchanged | Without its last signature, that of the fifth new key | 55,242 | `length`, `undecodable` |
+
+They stand in the file in this order.
+
+- A refused entry has one fault. Its `madeFrom` names the good one that it is made from, `payment-3-of-5` or `new-keys-3-of-5`, and "unchanged" means as in that one.
+- Place 4 signs in `payment-3-of-5`, so that bit 5 can stand in place of the highest bit of its map. Every other signature then keeps its place in the block, and the map is the only fault. The last signature of that block belongs to no key: reserve 0 has no place 5.
+- The signature under `0x0511` is a good one: the same key signed the same hash under the label of a fee rate. It is shown for a payment, whose label is `0x050f`.
+- `new-keys-4` and `new-keys-6` are good messages, and every signature behind them is good. Each is refused only because reserve 0 has 5 keys, and the number of keys in a list must be the N of its reserve. That reason, `key-count`, is described in `README.md` under this file.
+- The three entries that cannot be decoded have a map of 3 bits with 2 or 4 signatures behind it, or 3 and 4 signatures where the list names 5 keys. An entry stands alone here, so bytes that are left are as wrong as bytes that run out.
+
+### Limits
+
+- `sietch-vectors.json` does not hold the three lists of new keys, and `compare.py` does not work them out. The test named above does that with both programs each time it runs.
+- `check.py` knows neither this file nor the reason `key-count`.
+- No code that reads a block has read these entries. No contract reads a message of a reserve, so the faults are found by `test/ReserveEntryVectors.t.sol` from the rules of ADR-113 point 3, and where an entry ends by a decoder in the test named above. The SLH-DSA verifier of the contracts checks every signature.
+- An entry is judged alone, by its map, its signatures and the number of its keys. The file names no state of a reserve: neither its last number nor the hash of its last message. `payment-3-of-5` is number 1 of reserve 0 and `new-keys-3-of-5` is number 3, so they fit different states of that reserve.
+- The file has none of the cases inside a block that ADR-113 gives to SIE-411, such as a reserve that does not exist, bit 7 of a map, and 0 or 255 keys.
+
+### Who signed
+
+OpenSSL, `@noble/post-quantum`, `@noble/hashes` and Python, in the versions of `own-signatures.json` above, and Node.js 26.15.1.
+
+- Each key and each signature is made twice, the signature without random bytes, by OpenSSL and by `@noble/post-quantum`. The script below stops unless both give the same 14 public keys and, for each of the 32 signatures, the same 7,856 bytes.
+- The 40 signed bytes are put together by the script. It takes them neither from the contracts nor from `signed` of the published cases, so a test can compare them.
+
+### How to make the file again
+
+In a new folder outside the repository, install the second library with the command of `own-signatures.json` above. Save the two files below in that folder and run, with `python3` and `node` on the `PATH`:
+
+```
+python3 -I -B reserve-entries.py <repository> /opt/homebrew/opt/openssl@4/bin/openssl reserve-entries.mjs > <repository>/vectors/reserve-entries.json
+```
+
+OpenSSL reads a key, the bytes to hash and the signed bytes from files, which the script writes to a temporary folder and removes with it. The seeds are arguments of its commands. On 2027-01-01 a run took 12 to 13 seconds.
+
+The same tools give the same bytes: the SHA-256 of the file is `894a136abdd800b3137a70a6398ba754209ebf143da593b744b9bbde245f5c7c`. On 2027-01-01 the file was made twice from nothing, each time in a new folder with the packages installed anew, and had these bytes both times.
+
+`reserve-entries.py`:
+
+```python
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+repository, openssl, noble = sys.argv[1:]
+
+SLH_DSA = "SLH-DSA-SHA2-128s"
+CONTEXT = b"SIETCH"
+PAYMENT = bytes.fromhex("050f")
+NEW_KEYS = bytes.fromhex("0510")
+FEE_RATE = bytes.fromhex("0511")
+# The bytes of the common head of a reserve message. A list of new keys has the number of
+# its keys behind the head, and then the keys.
+HEAD = 88
+
+# A reserve: its number, M, N, and the 47 bytes behind the place in the seed of a key.
+RESERVES = [("0", 3, 5, range(0x31, 0x60)), ("258", 2, 3, range(0x61, 0x90))]
+NEW_KEY_SEED = range(0x91, 0xC0)
+NEW_KEY_COUNT = 6
+
+P = "reserve-chain-1-payment"
+Q = "reserve-payment"
+N4, N5, N6 = "new-keys-4", "new-keys-5", "new-keys-6"
+PUBLISHED_NEW_KEYS = "reserve-chain-3-new-keys"
+# A message, its label, its reserve, the places that sign it and the number of new keys
+# that do. The payments are published cases, and the lists of new keys are made below.
+SIGNED = [
+    (P, PAYMENT, "0", range(5), 0),
+    (Q, PAYMENT, "258", [0, 2], 0),
+    (N4, NEW_KEYS, "0", [0, 2, 4], 4),
+    (N5, NEW_KEYS, "0", [0, 2, 4], 5),
+    (N6, NEW_KEYS, "0", [0, 2, 4], 6),
+]
+# Place 0 of reserve 0 also signs the hash of the first payment under the label of a fee rate.
+OTHER_LABEL = P + "-place-0-label-0511"
+
+
+def block(message, signers, count=0):
+    """The ids of the signatures of these places and of the first `count` new keys."""
+    of_places = [f"{message}-place-{place}" for place in signers]
+    return of_places + [f"{message}-new-key-{number}" for number in range(count)]
+
+
+FIRST = "payment-3-of-5"
+KEYS = "new-keys-3-of-5"
+SEATS = ("seats", "invalid")
+SIGNATURE = ("signature", "invalid")
+KEY_COUNT = ("key-count", "invalid")
+LENGTH = ("length", "undecodable")
+# The id, the message, the places of the map, the signatures of the block in their order
+# and, for a refused entry, its reason with its kind and the good entry it is made from.
+ENTRIES = [
+    (FIRST, P, [0, 2, 4], block(P, [0, 2, 4])),
+    ("payment-3-of-5-other-signers", P, [1, 2, 3], block(P, [1, 2, 3])),
+    ("payment-2-of-3", Q, [0, 2], block(Q, [0, 2])),
+    (KEYS, N5, [0, 2, 4], block(N5, [0, 2, 4], 5)),
+    ("payment-3-of-5-one-fewer", P, [0, 4], block(P, [0, 4]), SEATS, FIRST),
+    ("payment-3-of-5-one-more", P, [0, 1, 2, 4], block(P, [0, 1, 2, 4]), SEATS, FIRST),
+    ("payment-3-of-5-bit-5", P, [0, 2, 5], block(P, [0, 2, 4]), SEATS, FIRST),
+    ("payment-3-of-5-swapped", P, [0, 2, 4], block(P, [2, 0, 4]), SIGNATURE, FIRST),
+    ("payment-3-of-5-other-label", P, [0, 2, 4], [OTHER_LABEL] + block(P, [2, 4]), SIGNATURE, FIRST),
+    ("new-keys-4-keys", N4, [0, 2, 4], block(N4, [0, 2, 4], 4), KEY_COUNT, KEYS),
+    ("new-keys-6-keys", N6, [0, 2, 4], block(N6, [0, 2, 4], 6), KEY_COUNT, KEYS),
+    ("payment-3-of-5-signature-missing", P, [0, 2, 4], block(P, [0, 2]), LENGTH, FIRST),
+    ("payment-3-of-5-signature-extra", P, [0, 2, 4], block(P, [0, 2, 4, 4]), LENGTH, FIRST),
+    ("new-keys-signature-missing", N5, [0, 2, 4], block(N5, [0, 2, 4], 4), LENGTH, KEYS),
+]
+
+
+def text(value):
+    return "0x" + value.hex()
+
+
+def run(*command):
+    return subprocess.run(command, check=True, capture_output=True).stdout
+
+
+def cases(name):
+    return json.loads(pathlib.Path(repository, "vectors", name).read_text())["cases"]
+
+
+seeds = {}
+for number, _, count, rest in RESERVES:
+    for place in range(count):
+        seeds[f"reserve-{number}-place-{place}"] = bytes([place]) + bytes(rest)
+for place in range(NEW_KEY_COUNT):
+    seeds[f"new-key-{place}"] = bytes([place]) + bytes(NEW_KEY_SEED)
+
+published = {case["id"]: case for case in cases("sietch-vectors.json")}
+(given,) = [case["input"] for case in cases("inputs.json") if case["id"] == PUBLISHED_NEW_KEYS]
+
+with tempfile.TemporaryDirectory() as folder:
+    public = {}
+    for name, seed in seeds.items():
+        key = f"{folder}/{name}.pem"
+        run(openssl, "genpkey", "-algorithm", SLH_DSA, "-pkeyopt", "hexseed:" + seed.hex(), "-out", key)
+        public[name] = run(openssl, "pkey", "-in", key, "-pubout", "-outform", "DER")[-32:]
+    new = [public[f"new-key-{number}"] for number in range(NEW_KEY_COUNT)]
+
+    # The bytes and the hash of each message. A list of new keys is the published one with
+    # the first 4, 5 or 6 of the new keys in place of its pattern keys.
+    messages = {}
+    for name, label, reserve, _, count in SIGNED:
+        if label == PAYMENT:
+            whole = bytes.fromhex(published[name]["bytes"][2:])
+        else:
+            head = bytes.fromhex(published[PUBLISHED_NEW_KEYS]["bytes"][2:])[:HEAD]
+            whole = head + bytes([count]) + b"".join(new[:count])
+        if whole[:2] != label:
+            raise SystemExit(name + " has another label")
+        pathlib.Path(folder, "hashed").write_bytes(whole)
+        message_hash = run(openssl, "dgst", "-keccak-256", "-binary", folder + "/hashed")
+        if label == PAYMENT and text(message_hash) != published[name]["result"]:
+            raise SystemExit(name + " has another hash than OpenSSL gives its bytes")
+        messages[name] = {
+            "label": label, "reserve": reserve, "bytes": whole, "hash": message_hash, "keys": count,
+        }
+
+    # The id of each signature, its key, its label and its message.
+    wanted = []
+    for name, label, reserve, signers, count in SIGNED:
+        wanted += [
+            (f"{name}-place-{place}", f"reserve-{reserve}-place-{place}", label, name)
+            for place in signers
+        ]
+        wanted += [
+            (f"{name}-new-key-{number}", f"new-key-{number}", label, name) for number in range(count)
+        ]
+        if name == P:
+            wanted.append((OTHER_LABEL, "reserve-0-place-0", FEE_RATE, name))
+
+    signatures = []
+    for name, key, label, message in wanted:
+        message_hash = messages[message]["hash"]
+        # The 40 signed bytes are put together here, not taken from `signed` of a published case.
+        signed = b"SIETCH" + label + message_hash
+        pathlib.Path(folder, "signed").write_bytes(signed)
+        signature = run(
+            openssl, "pkeyutl", "-sign", "-inkey", f"{folder}/{key}.pem", "-rawin", "-in", folder + "/signed",
+            "-pkeyopt", "deterministic:1", "-pkeyopt", "hexcontext-string:" + CONTEXT.hex(),
+        )
+        signatures.append({
+            "id": name, "key": key, "label": label, "messageHash": message_hash,
+            "message": signed, "signature": signature,
+        })
+
+# The second signer makes every key and every signature again.
+asked = [seed.hex() for seed in seeds.values()]
+asked += [seeds[held["key"]].hex() + ":" + held["message"].hex() for held in signatures]
+second = [bytes.fromhex(line) for line in run("node", noble, *asked).decode().split()]
+first = list(public.values()) + [held["signature"] for held in signatures]
+if second != first or any(len(held["signature"]) != 7856 for held in signatures):
+    raise SystemExit("OpenSSL and @noble/post-quantum differ")
+
+reserves = [
+    {
+        "reserve": number, "m": str(needed), "n": str(count),
+        "keys": [f"reserve-{number}-place-{place}" for place in range(count)],
+    }
+    for number, needed, count, _ in RESERVES
+]
+keys = [{"id": name, "slhDsaKey": text(key)} for name, key in public.items()]
+
+# A message of its own stands in the file as a vector program writes a good case.
+own = [
+    {
+        "id": name, "label": text(NEW_KEYS),
+        "input": given | {"newKeys": [{"key": text(key)} for key in new[:held["keys"]]]},
+        "bytes": text(held["bytes"]), "result": text(held["hash"]),
+        "signed": text(b"SIETCH" + NEW_KEYS + held["hash"]),
+    }
+    for name, held in messages.items() if held["label"] == NEW_KEYS
+]
+
+entries = []
+for name, message, in_map, in_block, *fault in ENTRIES:
+    held = messages[message]
+    entry = {"id": name, "reserve": held["reserve"], "label": text(held["label"])}
+    entry["message" if held["label"] == NEW_KEYS else "messageCase"] = message
+    entry |= {
+        "messageHash": text(held["hash"]),
+        "map": text(bytes([sum(1 << place for place in in_map)])),
+        "signatures": in_block,
+    }
+    if fault:
+        (refused, failure), made_from = fault
+        entry |= {"refused": refused, "failure": failure, "madeFrom": made_from}
+    entries.append(entry)
+
+signatures = [
+    {field: value if field in ("id", "key") else text(value) for field, value in held.items()}
+    for held in signatures
+]
+document = {
+    "reserves": reserves, "keys": keys, "messages": own, "signatures": signatures, "entries": entries,
+}
+json.dump(document, sys.stdout, indent=2)
+print()
+```
+
+`reserve-entries.mjs`:
+
+```js
+import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
+
+// An argument is a seed, which gives its public key, or a seed, a colon and the bytes to
+// sign, which gives the signature.
+const options = { context: Buffer.from("SIETCH"), extraEntropy: false };
+for (const argument of process.argv.slice(2)) {
+  const [seed, message] = argument.split(":").map((hex) => Buffer.from(hex, "hex"));
+  const { publicKey, secretKey } = slh_dsa_sha2_128s.keygen(seed);
+  const made = message ? slh_dsa_sha2_128s.sign(message, secretKey, options) : publicKey;
+  console.log(Buffer.from(made).toString("hex"));
+}
+```

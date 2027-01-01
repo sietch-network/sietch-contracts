@@ -3102,21 +3102,78 @@ class TheCommittedEventsAndCalls(unittest.TestCase):
     def test_the_record_lengths_of_deposited(self):
         self.assertEqual(sorted(self.faults("Deposited", "recordLength")), ["202", "204"])
 
+    def check_changed_padding_bytes(self, name: str, cases: list[dict]) -> None:
+        """A case that is a row of STRICT_EVENT_CASES is left out: the test of those
+        rows covers it."""
+        changed = [
+            case["input"]["changedByte"]
+            for case in cases
+            if case["label"] == name
+            and "refused" in case
+            and "changedByte" in case["input"]
+            and (
+                name,
+                case.get("madeFrom"),
+                case["input"]["changedByte"]["offset"],
+                case["input"]["changedByte"]["value"],
+                case["refused"],
+            )
+            not in STRICT_EVENT_CASES
+        ]
+        self.assertTrue(all(held["value"] == "0x01" for held in changed))
+        offsets = sorted(int(held["offset"]) for held in changed)
+        if name not in PADDED:
+            self.assertEqual(offsets, [])
+            return
+        in_front = [start + zeros - 1 for start, zeros in PADDED[name]]
+        # One more: the first byte of a padded word.
+        self.assertEqual(len(offsets), len(in_front) + 1)
+        [first] = set(offsets) - set(in_front)
+        self.assertIn(first, [start for start, _ in PADDED[name]])
+        self.assertEqual(sorted(in_front + [first]), offsets)
+
     def test_the_changed_padding_bytes(self):
         for name in EVENTS_AND_CALLS_NAMES:
-            changed = self.faults(name, "changedByte")
             with self.subTest(name):
-                self.assertTrue(all(held["value"] == "0x01" for held in changed))
-                offsets = sorted(int(held["offset"]) for held in changed)
-                if name not in PADDED:
-                    self.assertEqual(offsets, [])
-                    continue
-                in_front = [start + zeros - 1 for start, zeros in PADDED[name]]
-                # One more: the first byte of a padded word.
-                self.assertEqual(len(offsets), len(in_front) + 1)
-                [first] = set(offsets) - set(in_front)
-                self.assertIn(first, [start for start, _ in PADDED[name]])
-                self.assertEqual(sorted(in_front + [first]), offsets)
+                self.check_changed_padding_bytes(name, self.cases)
+
+    def test_a_changed_byte_that_is_no_row_of_the_strict_event_cases(self):
+        def made(label, origin, offset, value, reason) -> dict:
+            changed = {"offset": offset, "value": value}
+            return {
+                "label": label,
+                "madeFrom": origin,
+                "input": {"changedByte": changed},
+                "refused": reason,
+            }
+
+        row = ("Deposited", "deposited", "0", "0x01", "padding")
+        self.assertIn(row, STRICT_EVENT_CASES)
+        self.check_changed_padding_bytes("Deposited", [made(*row)])
+        others = {
+            "label": ("PayoutRefused", "deposited", "0", "0x01", "padding"),
+            "madeFrom": ("Deposited", "deposit", "0", "0x01", "padding"),
+            "offset": ("Deposited", "deposited", "1", "0x01", "padding"),
+            "value": ("Deposited", "deposited", "0", "0x02", "padding"),
+            "reason": ("Deposited", "deposited", "0", "0x01", "version"),
+        }
+        for field, other in others.items():
+            with self.subTest(field), self.assertRaises(AssertionError):
+                self.check_changed_padding_bytes(other[0], [made(*other)])
+
+    def test_an_older_padding_case_of_exit_entry_that_is_missing(self):
+        # The case of byte 62, in front of the kind's word.
+        left = [
+            case
+            for case in self.cases
+            if not (
+                case["label"] == "ExitEntry"
+                and case["input"].get("changedByte", {}).get("offset") == "62"
+            )
+        ]
+        self.assertEqual(len(left), len(self.cases) - 1)
+        with self.assertRaises(AssertionError):
+            self.check_changed_padding_bytes("ExitEntry", left)
 
     def test_a_refused_case_has_one_fault_and_a_good_case_none(self):
         for case in self.cases:

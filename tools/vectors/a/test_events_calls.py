@@ -1,5 +1,5 @@
-"""Tests of the names: six events of ADR-101 section 10, four of ADR-118, the
-sanctions question and three calls.
+"""Tests of the names: six events of ADR-101 section 10, four of ADR-118, seven
+of ADR-119, the sanctions question and three calls.
 
 As in test_cases.py, expected bytes are typed from the ADRs, and no failure
 prints worked-out bytes. The fault fields are those of vectors/README.md.
@@ -11,6 +11,7 @@ import unittest
 import cases
 from keccak import keccak256
 from test_cases import SAMPLES as LABEL_SAMPLES
+from test_cases import LINES as TWO_LINES
 from test_cases import (
     ACTION_HEAD,
     ACTIONS,
@@ -19,9 +20,11 @@ from test_cases import (
     NAMES,
     ONE,
     OWN_VALUES,
+    SEATS,
     WIDE,
     action_body,
     b,
+    batch_body,
     deposit_body,
     flip,
     h,
@@ -34,6 +37,7 @@ from test_cases import (
     record_body,
     root_body,
     run_cases,
+    set_body,
 )
 
 
@@ -54,6 +58,20 @@ SIGNATURES = {
         "VotePassed(bytes,uint8,uint8,uint32,uint64,uint64,uint64)"
     ),
     "BackupSwitched": "BackupSwitched(uint64)",
+    "QuickLanded": (
+        "QuickLanded(uint64,uint64,uint64,bytes32,bytes,uint64,address,uint16,"
+        "uint64,uint32)"
+    ),
+    "Paid": (
+        "Paid(bytes32,bytes32,uint8,uint96,uint96,uint96,address,uint96,uint96)"
+    ),
+    "ForcedRevealed": "ForcedRevealed(bytes)",
+    "ExitRevealed": "ExitRevealed(bytes)",
+    "RequestReopened": "RequestReopened(uint64,uint64)",
+    "ValidatorChangeScheduled": (
+        "ValidatorChangeScheduled(bytes32,bytes,uint64)"
+    ),
+    "ClosingStarted": "ClosingStarted(uint64)",
 }
 LENGTHS = {
     "Deposited": 320,
@@ -68,6 +86,14 @@ LENGTHS = {
     "RootLanded": 704,
     "RootConfirmed": 64,
     "BackupSwitched": 32,
+    # ADR-119 point 1. QuickLanded, by its number of lines.
+    "QuickLanded": {1: 544, 2: 704, 16: 2944, 31: 5376, 32: 5536},
+    "Paid": 288,
+    "ForcedRevealed": 320,
+    "ExitRevealed": 320,
+    "RequestReopened": 64,
+    "ValidatorChangeScheduled": 1568,
+    "ClosingStarted": 32,
 }
 # ADR-118 point 1: the length of the event data of VotePassed, by that of its
 # action.
@@ -110,7 +136,27 @@ ZEROS = {
         (0, 30), (32, 62), (64, 94), (96, 123), (128, 151), (160, 183),
         (192, 215), (224, 254), (340, 351),
     ),
+    # ADR-119 point 3. QuickLanded with 2 lines, whose last 28 bytes are
+    # padding. Of the words that hold 320, 32 and 96, the zero bytes are here.
+    "QuickLanded": (
+        (0, 23), (32, 55), (64, 87), (128, 157), (160, 183), (192, 203),
+        (224, 253), (256, 279), (288, 315), (676, 703),
+    ),
+    "Paid": (
+        (64, 94), (96, 115), (128, 147), (160, 179), (192, 203), (224, 243),
+        (256, 275),
+    ),
+    "ForcedRevealed": ((0, 30), (32, 62), (289, 319)),
+    "ExitRevealed": ((0, 30), (32, 62), (289, 319)),
+    "RequestReopened": ((0, 23), (32, 55)),
+    "ValidatorChangeScheduled": ((32, 62), (64, 87), (96, 125)),
+    "ClosingStarted": ((0, 23),),
 }
+# Where the 20 pairs of keys stand in ValidatorChangeScheduled.
+KEYS_AT = range(128, 1568)
+# The key bytes that also go through the whole program: each run costs two
+# hashes of 1,442 bytes, and the reader alone tries all 1,440.
+KEYS_BY_PROGRAM = (128, 167, 168, 199, 200, 1495, 1496, 1535, 1536, 1567)
 # In an ExitEntry of kind 4 only, in front of the request number.
 ZEROS_OF_KIND_4 = (320, 343)
 NUMBER = "deposit-number"
@@ -224,7 +270,60 @@ def vote_passed(fields: dict) -> bytes:
     return vote_data(raw("0x0508") + action_body(fields), fields)
 
 
+def quick_landed(fields: dict) -> bytes:
+    lines = batch_body(fields)
+    return (
+        number(fields["restartNumber"], 32)
+        + number(fields["batchNumber"], 32)
+        + number(fields["taggingBlockNumber"], 32)
+        + raw(fields["taggingBlockHash"]) + number(320, 32)
+        + number(fields["landingTime"], 32) + word(raw(fields["lander"]))
+        + number(fields["landingPart"], 32)
+        + number(fields["quickNumber"], 32) + word(raw(fields["leftOut"]))
+        + number(len(lines), 32) + lines
+        + bytes((32 - len(lines) % 32) % 32)
+    )
+
+
+def paid(fields: dict) -> bytes:
+    return (
+        raw(fields["lineId"]) + raw(fields["marker"])
+        + number(fields["route"], 32) + number(fields["amountSent"], 32)
+        + number(fields["quickFee"], 32) + number(fields["tip"], 32)
+        + word(raw(fields["sender"])) + number(fields["landerPart"], 32)
+        + number(fields["amountOwed"], 32)
+    )
+
+
+def revealed(fields: dict) -> bytes:
+    record = raw("0x0602") + record_body(fields)
+    return number(32, 32) + number(225, 32) + record + bytes(31)
+
+
+def request_reopened(fields: dict) -> bytes:
+    return number(fields["requestNumber"], 32) + number(fields["place"], 32)
+
+
+def change_scheduled(fields: dict) -> bytes:
+    keys = set_body(fields)
+    return (
+        keccak256(raw("0x0503") + keys) + number(96, 32)
+        + number(fields["startTime"], 32) + number(1440, 32) + keys
+    )
+
+
+def closing_started(fields: dict) -> bytes:
+    return number(fields["startTime"], 32)
+
+
 EXPECTED = {
+    "QuickLanded": quick_landed,
+    "Paid": paid,
+    "ForcedRevealed": revealed,
+    "ExitRevealed": revealed,
+    "RequestReopened": request_reopened,
+    "ValidatorChangeScheduled": change_scheduled,
+    "ClosingStarted": closing_started,
     "RootLanded": root_landed,
     "RootConfirmed": root_confirmed,
     "VotePassed": vote_passed,
@@ -247,6 +346,8 @@ def length_of(name: str, fields: dict) -> int:
         return PAY_EXIT_LENGTHS[fields["entryKind"]]
     if name == "VotePassed":
         return VOTE_LENGTHS[ACTIONS[fields["actionCode"]][0]]
+    if name == "QuickLanded":
+        return LENGTHS[name][len(fields["lines"])]
     return LENGTHS[name]
 
 
@@ -314,6 +415,19 @@ def vote(code: str) -> dict:
     return {**ACTION_HEAD, "actionCode": code, **own, **VOTE_VALUES}
 
 
+QUICK = {
+    "restartNumber": "2", "batchNumber": "5", "taggingBlockNumber": "86401",
+    "taggingBlockHash": h(0x71), "lines": TWO_LINES,
+    "landingTime": "1798003300", "lander": b(0x72, 20), "landingPart": "7500",
+    "quickNumber": "3", "leftOut": "0x00000001",
+}
+PAID = {
+    "lineId": h(0x73), "marker": h(0x74), "route": "1",
+    "amountSent": "995000000", "quickFee": "4000000", "tip": "1000000",
+    "sender": b(0x75, 20), "landerPart": "3000000", "amountOwed": "0",
+}
+SCHEDULED = {"seats": SEATS, "startTime": "1800163200"}
+
 # A name of the probe and the fields of one good case.
 SAMPLES = {
     "Deposited": ("Deposited", {**DEPOSIT, "caller": b(0x11, 20)}),
@@ -353,6 +467,18 @@ SAMPLES = {
     # An action of 84 bytes.
     "VotePassed": ("VotePassed", vote("0x0003")),
     "BackupSwitched": ("BackupSwitched", {"restartNumber": WIDE}),
+    "QuickLanded": ("QuickLanded", QUICK),
+    **{
+        f"Paid {route}": ("Paid", {**PAID, "route": str(route)})
+        for route in range(1, 7)
+    },
+    "ForcedRevealed": ("ForcedRevealed", RECORD),
+    "ExitRevealed": ("ExitRevealed", CLAIM_RECORD),
+    "RequestReopened": (
+        "RequestReopened", {"requestNumber": WIDE, "place": "258"},
+    ),
+    "ValidatorChangeScheduled": ("ValidatorChangeScheduled", SCHEDULED),
+    "ClosingStarted": ("ClosingStarted", {"startTime": "1798003600"}),
 }
 
 
@@ -474,6 +600,30 @@ class EveryFieldIsInTheBytes(Probes):
                 probe, ("interfaceVersion", "actionCode")
             )
 
+    def test_in_each_event_of_adr_119(self):
+        for probe in ("Paid 1", "RequestReopened", "ClosingStarted"):
+            self.assert_each_field_counts(probe)
+        for probe in ("ForcedRevealed", "ExitRevealed"):
+            self.assert_each_field_counts(probe, ("kind",))
+        self.assert_each_field_counts("QuickLanded", ("lines",))
+        self.assert_each_field_counts("ValidatorChangeScheduled", ("seats",))
+
+    def test_a_value_inside_the_first_and_the_last_entry_of_a_list(self):
+        for probe, items, field in (
+            ("QuickLanded", "lines", "marker"),
+            ("ValidatorChangeScheduled", "seats", "slhDsaKey"),
+        ):
+            name, fields = sample(probe)
+            before = self.assert_good(name, fields)
+            for at in (0, -1):
+                with self.subTest(f"{probe} {at}"):
+                    changed = copy.deepcopy(fields)
+                    changed[items][at][field] = flip(changed[items][at][field])
+                    after = self.assert_good(name, changed)
+
+                    self.assertTrue(before != after, field)
+                    self.assertTrue(after == EXPECTED[name](changed), "bytes")
+
     def test_the_kind_of_an_exit_entry(self):
         name, fields = sample("ExitEntry claim", age="0")
         claim = self.assert_good(name, fields)
@@ -493,8 +643,9 @@ class Lengths(Probes):
     def test_bytes_missing_and_more_in_each_name(self):
         for probe, (name, fields) in SAMPLES.items():
             data = EXPECTED[name](fields)
-            # BackupSwitched has only 32 bytes.
-            most = 32 if name == "BackupSwitched" else 33
+            # These two have only 32 bytes.
+            short = ("BackupSwitched", "ClosingStarted")
+            most = 32 if name in short else 33
             for missing in (1, 2, most):
                 with self.subTest(f"{probe} without {missing}"):
                     faulty = {**fields, "missingBytes": str(missing)}
@@ -717,6 +868,13 @@ class EveryByte(Probes):
         ("RootConfirmed", {}),
         ("VotePassed", {}),
         ("BackupSwitched", {}),
+        ("QuickLanded", {}),
+        ("Paid 1", {}),
+        ("ForcedRevealed", {}),
+        ("ExitRevealed", {}),
+        ("RequestReopened", {}),
+        ("ValidatorChangeScheduled", {}),
+        ("ClosingStarted", {}),
     )
     # The bytes of a code or a number: values chosen by hand, and the reason.
     CHOSEN = {
@@ -772,6 +930,44 @@ class EveryByte(Probes):
                 0x02: "length", 0x08: "length",
             },
         },
+        "QuickLanded": {
+            158: dict.fromkeys((0x00, 0x03), "padding"),
+            159: dict.fromkeys((0x00, 0x41), "padding"),
+            # The map of a batch of 2, with bit 0 set.
+            **{
+                at: {0x01: "line-count", 0x80: "line-count"}
+                for at in range(316, 319)
+            },
+            319: {
+                0x00: None, 0x02: None, 0x03: None,
+                0x04: "line-count", 0x81: "line-count",
+            },
+            # The length field says 324. No value here is a multiple of 162.
+            **{
+                at: {0x01: "length", 0x80: "length"}
+                for at in range(320, 350)
+            },
+            350: {0x00: "length", 0x02: "length"},
+            351: {0x00: "length", 0x45: "length"},
+        },
+        "Paid 1": {
+            95: {0: CODE, 7: CODE, 0x81: CODE, 2: None, 6: None},
+        },
+        "ForcedRevealed": {
+            31: dict.fromkeys((0x00, 0x21, 0xA0), "padding"),
+            63: dict.fromkeys((0x00, 0xE0, 0xE2), "length"),
+            68: dict.fromkeys((0x00, 0x02, 0x03, 0x81), CODE),
+        },
+        "ExitRevealed": {
+            31: dict.fromkeys((0x00, 0x21, 0xA0), "padding"),
+            63: dict.fromkeys((0x00, 0xE0, 0xE2), "length"),
+            68: dict.fromkeys((0x00, 0x01, 0x03, 0x82), CODE),
+        },
+        "ValidatorChangeScheduled": {
+            63: dict.fromkeys((0x00, 0x61, 0xE0), "padding"),
+            126: dict.fromkeys((0x00, 0x04, 0x85), "length"),
+            127: dict.fromkeys((0x01, 0xA1), "length"),
+        },
     }
 
     def changes(self, probe: str, name: str, data: bytes):
@@ -791,6 +987,13 @@ class EveryByte(Probes):
             elif name == "RootLanded" and 128 <= at < 692:
                 # One value: each costs a hash of the 564 bytes.
                 values = {data[at] ^ 0x01: "root-hash"}
+            elif name == "ValidatorChangeScheduled" and at < 32:
+                values = {
+                    data[at] ^ 0x01: "set-hash", data[at] ^ 0x80: "set-hash",
+                }
+            elif name == "ValidatorChangeScheduled" and at in KEYS_AT:
+                # One value: each costs a hash of the 1,442 bytes.
+                values = {data[at] ^ 0x01: "set-hash"}
             elif at in zeros:
                 values = {0x01: "padding", 0x80: "padding"}
             else:
@@ -814,7 +1017,12 @@ class EveryByte(Probes):
         for probe, given in self.SAMPLES:
             name, fields = sample(probe, **given)
             data = EXPECTED[name](fields)
+            skipped = set()
+            if name == "ValidatorChangeScheduled":
+                skipped = set(KEYS_AT) - set(KEYS_BY_PROGRAM)
             for at, value, reason in self.changes(probe, name, data):
+                if at in skipped:
+                    continue
                 with self.subTest(f"{probe} {at} {value}"):
                     faulty = {**fields, "changedByte": changed_byte(at, value)}
                     if reason is None:
@@ -825,7 +1033,7 @@ class EveryByte(Probes):
             with self.subTest(f"{probe} past the end"):
                 past = {**fields, "changedByte": changed_byte(len(data))}
                 self.assert_stops(name, past)
-            for at in range(len(data)):
+            for at in sorted(set(range(len(data))) - skipped):
                 with self.subTest(f"{probe} {at} as it is"):
                     same = {**fields, "changedByte": changed_byte(at, data[at])}
                     self.assert_stops(name, same)
@@ -1114,6 +1322,249 @@ class RootAndVoteEvents(Probes):
                 self.assertIsNone(cases.fault_in(name, data))
 
 
+def with_lines(count: int, **changes) -> dict:
+    """The input of a QuickLanded with this many lines and none left out."""
+    lines = [copy.deepcopy(TWO_LINES[at % 2]) for at in range(count)]
+    return {**QUICK, "lines": lines, "leftOut": "0x00000000", **changes}
+
+
+def bit_map(bits: int) -> str:
+    return f"0x{bits:08x}"
+
+
+NO_FEES = {"share": "0", "quickFee": "0", "payoutTip": "0"}
+
+
+class PaymentEvents(Probes):
+    """ADR-119 points 1 to 3."""
+
+    def test_quick_landed_with_each_number_of_lines(self):
+        for count, length in (
+            (1, 544), (2, 704), (16, 2944), (31, 5376), (32, 5536),
+        ):
+            with self.subTest(count):
+                fields = with_lines(count)
+                data = self.assert_good("QuickLanded", fields)
+
+                self.assertEqual(len(data), length)
+                self.assertTrue(data == quick_landed(fields), "bytes")
+                self.assertIsNone(cases.fault_in("QuickLanded", data))
+
+    def test_quick_landed_with_a_number_of_lines_that_is_refused(self):
+        for count in (0, 33, 64):
+            with self.subTest(count):
+                fields = with_lines(count)
+                data = quick_landed(fields)
+
+                self.assert_refused("line-count", "QuickLanded", fields, data)
+                self.assertEqual(
+                    cases.fault_in("QuickLanded", data), "line-count"
+                )
+            for fault, value in (
+                ("missingBytes", "1"),
+                ("extraBytes", "0x00"),
+                ("changedByte", changed_byte(0)),
+            ):
+                with self.subTest(f"{count} lines and {fault}"):
+                    self.assert_stops(
+                        "QuickLanded", {**fields, fault: value}
+                    )
+
+    def test_the_map_of_lines_left_out(self):
+        for count in (1, 31):
+            full = 2**count - 1
+            fields = with_lines(count, leftOut=bit_map(full))
+            data = self.assert_good("QuickLanded", fields)
+            with self.subTest(f"all {count} bits"):
+                self.assertTrue(data == quick_landed(fields), "bytes")
+                self.assertIsNone(cases.fault_in("QuickLanded", data))
+            with self.subTest(f"bit {count}"):
+                beyond = bit_map(1 << count)
+                faulty = data[:316] + raw(beyond) + data[320:]
+
+                self.assertEqual(
+                    cases.fault_in("QuickLanded", faulty), "line-count"
+                )
+                self.assert_stops(
+                    "QuickLanded", {**fields, "leftOut": beyond}
+                )
+        data = quick_landed(with_lines(32))
+        for bits in (1, 1 << 31, 2**32 - 1):
+            with self.subTest(f"32 lines, map {bits}"):
+                self.assert_good(
+                    "QuickLanded", with_lines(32, leftOut=bit_map(bits))
+                )
+                faulty = data[:316] + raw(bit_map(bits)) + data[320:]
+
+                self.assertIsNone(cases.fault_in("QuickLanded", faulty))
+        with self.subTest("a bit in a batch of no lines"):
+            self.assert_stops(
+                "QuickLanded", with_lines(0, leftOut=bit_map(1))
+            )
+
+    def test_the_length_field_as_another_multiple_of_162(self):
+        fields = with_lines(1)
+        data = quick_landed(fields)
+        for at, value in ((351, 0x00), (320, 0x51)):
+            with self.subTest(f"{at} {value}"):
+                faulty = data[:at] + bytes([value]) + data[at + 1 :]
+                stated = int.from_bytes(faulty[320:352], "big")
+                self.assertEqual(stated % 162, 0)
+
+                self.assertIn(
+                    cases.fault_in("QuickLanded", faulty),
+                    ("length", "line-count"),
+                )
+                self.assert_stops(
+                    "QuickLanded",
+                    {**fields, "changedByte": changed_byte(at, value)},
+                )
+
+    def test_data_too_short_to_hold_a_field(self):
+        for probe, sizes in (
+            ("QuickLanded", (0, 319, 320, 351, 352, 703)),
+            ("ForcedRevealed", (0, 63, 68)),
+            ("ValidatorChangeScheduled", (0, 31, 127, 128, 1567)),
+        ):
+            name, fields = sample(probe)
+            data = EXPECTED[name](fields)
+            for size in sizes:
+                with self.subTest(f"{probe} {size}"):
+                    found = cases.fault_in(name, data[:size])
+
+                    self.assertEqual(found, "length")
+
+    def test_any_byte_of_the_keys_with_its_set_hash(self):
+        data = change_scheduled(SCHEDULED)
+        for at in KEYS_AT:
+            with self.subTest(at):
+                keys = bytearray(data[128:])
+                keys[at - 128] ^= 0x01
+                keys = bytes(keys)
+                changed = keccak256(raw("0x0503") + keys) + data[32:128] + keys
+
+                self.assertIsNone(
+                    cases.fault_in("ValidatorChangeScheduled", changed)
+                )
+
+    def test_what_is_inside_a_value_does_not_refuse_the_event(self):
+        quick = quick_landed(with_lines(1))
+        record = revealed(RECORD)
+        change = change_scheduled(SCHEDULED)
+        # The first key of seat 0.
+        keys = bytes(40) + change[168:]
+        for what, name, data in (
+            (
+                "a line with another label",
+                "QuickLanded",
+                quick[:352] + raw("0x0301") + quick[354:],
+            ),
+            (
+                "a record with another label",
+                "ForcedRevealed",
+                record[:64] + raw("0x0601") + record[66:],
+            ),
+            (
+                "a seat with one zero key",
+                "ValidatorChangeScheduled",
+                keccak256(raw("0x0503") + keys) + change[32:128] + keys,
+            ),
+        ):
+            with self.subTest(what):
+                self.assertIsNone(cases.fault_in(name, data))
+
+    def test_values_that_do_not_fit_together(self):
+        # ADR-119 point 3: accepted by the reader and built by the program.
+        for what, probe, changes in (
+            ("a quick fee on another route", "Paid 2", {"quickFee": "1"}),
+            ("a lander part on another route", "Paid 4", {"landerPart": "1"}),
+            (
+                "a lander part above the quick fee",
+                "Paid 1",
+                {"quickFee": "1", "landerPart": "2"},
+            ),
+            ("an amount owed on route 1", "Paid 1", {"amountOwed": "1"}),
+            (
+                "amounts of 0",
+                "Paid 1",
+                dict.fromkeys(
+                    ("amountSent", "quickFee", "tip", "landerPart"), "0"
+                ),
+            ),
+            (
+                "no line ID, marker or sender",
+                "Paid 2",
+                {"lineId": h(0), "marker": h(0), "sender": b(0, 20)},
+            ),
+            (
+                "a landing part above 10,000",
+                "QuickLanded",
+                {"landingPart": "10001"},
+            ),
+            (
+                "the largest landing part",
+                "QuickLanded",
+                {"landingPart": "65535"},
+            ),
+            ("a time that is no block's", "QuickLanded", {"landingTime": "0"}),
+            ("all lines left out", "QuickLanded", {"leftOut": "0x00000003"}),
+            (
+                "numbers of 0",
+                "QuickLanded",
+                dict.fromkeys(
+                    ("restartNumber", "batchNumber", "quickNumber"), "0"
+                ),
+            ),
+            (
+                "a request of number and place 0",
+                "RequestReopened",
+                {"requestNumber": "0", "place": "0"},
+            ),
+            (
+                "a start of 0",
+                "ValidatorChangeScheduled",
+                {"startTime": "0"},
+            ),
+            ("a closing at 0", "ClosingStarted", {"startTime": "0"}),
+        ):
+            with self.subTest(what):
+                name, fields = sample(probe, **changes)
+                data = self.assert_good(name, fields)
+
+                self.assertTrue(data == EXPECTED[name](fields), "bytes")
+                self.assertIsNone(cases.fault_in(name, data))
+
+    def test_every_refused_case_of_the_inputs(self):
+        by_id = {case["id"]: case for case in real_cases()}
+        found = {case["id"]: case for case in real_output()}
+        refused = [
+            case
+            for case in by_id.values()
+            if case["label"] in EVENT_NAMES[-7:] and "refused" in case
+        ]
+        self.assertEqual(
+            {case["label"] for case in refused}, set(EVENT_NAMES[-7:])
+        )
+        for case in refused:
+            with self.subTest(case["id"]):
+                name, fields = case["label"], case["input"]
+                good = EXPECTED[name](by_id[case["madeFrom"]]["input"])
+                if "changedByte" in fields:
+                    change = fields["changedByte"]
+                    data = bytearray(good)
+                    data[int(change["offset"])] = raw(change["value"])[0]
+                elif "missingBytes" in fields:
+                    data = good[: -int(fields["missingBytes"])]
+                elif "extraBytes" in fields:
+                    data = good + raw(fields["extraBytes"])
+                else:
+                    data = EXPECTED[name](fields)
+                output = found[case["id"]]
+
+                self.assertEqual(output.get("refused"), case["refused"])
+                self.assertTrue(raw(output["bytes"]) == data, "bytes")
+
+
 class Stops(Probes):
     """What has no refusal reason: the run stops and writes nothing."""
 
@@ -1137,6 +1588,78 @@ class Stops(Probes):
             ("ExitEntry change", "amount", ("0",), (str(2**96),)),
         ):
             self.assert_limit(probe, field, good, bad)
+
+    def assert_entry_limit(self, probe, items, changes_good, changes_bad):
+        """One entry of a list changed, the first and then the last."""
+        name, fields = sample(probe)
+        for at in (0, -1):
+            for changes in changes_good:
+                with self.subTest(f"{probe} {at} {changes} is good"):
+                    changed = copy.deepcopy(fields)
+                    changed[items][at].update(changes)
+                    self.assert_good(name, changed)
+            for changes in changes_bad:
+                with self.subTest(f"{probe} {at} {changes} stops"):
+                    changed = copy.deepcopy(fields)
+                    changed[items][at].update(changes)
+                    self.assert_stops(name, changed)
+
+    def test_a_line_of_quick_landed(self):
+        # The fees of the sample are 12000 and 3400, together 15400.
+        for good, bad in (
+            ({"quickFee": "12000"}, {"quickFee": "12300"}),
+            ({"payoutTip": "3400"}, {"payoutTip": "3410"}),
+            ({"share": "15400"}, {"share": "15399"}),
+            # A share of 0 is built, and no rule but that one is lifted.
+            (NO_FEES, {**NO_FEES, "quickFee": "1"}),
+            ({"marker": h(1)}, {"surprise": "1"}),
+        ):
+            self.assert_entry_limit("QuickLanded", "lines", (good,), (bad,))
+
+    def test_a_share_of_0_is_still_refused_by_the_labels(self):
+        line = {**TWO_LINES[0], **NO_FEES}
+        tag = {**line, "oneTimeKey": h(1)}
+        del tag["withdrawalTag"]
+        for label, fields in (
+            ("0x0301", tag), ("0x0302", line), ("0x0303", {"lines": [line]}),
+        ):
+            with self.subTest(label):
+                (case,) = work_out([make_case(label, fields)])
+
+                self.assertEqual(case.get("refused"), "share-zero")
+        with self.subTest("payExit"):
+            self.assert_good(*sample("payExit 2", **{**NO_FEES, "share": "1"}))
+            self.assert_stops(*sample("payExit 2", **NO_FEES))
+
+    def test_a_seat_with_one_zero_key(self):
+        empty = {"leanSphincsKey": b(0, 40), "slhDsaKey": b(0, 32)}
+        for zero in empty:
+            self.assert_entry_limit(
+                "ValidatorChangeScheduled",
+                "seats",
+                (empty,),
+                ({zero: empty[zero]},),
+            )
+
+    def test_the_record_of_a_revealed_event(self):
+        for probe in ("ForcedRevealed", "ExitRevealed"):
+            self.assert_limit(
+                probe, "position", (str(2**34 - 1),), (str(2**34),)
+            )
+        self.assert_limit("ForcedRevealed", "kind", ("1",), ("2", "3"))
+        self.assert_limit("ExitRevealed", "kind", ("2",), ("1", "3"))
+
+    def test_the_routes_of_paid(self):
+        self.assert_limit(
+            "Paid 1", "route", ("1", "2", "3", "4", "5", "6"), ("0", "7")
+        )
+
+    def test_a_set_hash_given(self):
+        name, fields = sample("ValidatorChangeScheduled")
+        data = self.assert_good(name, fields)
+        given = "0x" + data[:32].hex()
+
+        self.assert_stops(name, {**fields, "setHash": given})
 
     def test_a_value_of_the_wrong_width(self):
         for probe, field in (
@@ -1399,7 +1922,7 @@ class Stops(Probes):
     def test_a_name_it_does_not_know(self):
         fields = SAMPLES["RootRejected"][1]
         for name in (
-            "rootRejected", "ROOTREJECTED", "RootRejected ", "Paid", "payexit",
+            "rootRejected", "ROOTREJECTED", "RootRejected ", "Payed", "payexit",
         ):
             with self.subTest(name):
                 self.assert_stops(name, fields)

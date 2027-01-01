@@ -10,6 +10,7 @@ from keccak import keccak256, shake256
 from table import (
     AT_ONCE,
     BLOBS,
+    CHANGE_KEYS_AT,
     DEPOSIT_CALLS,
     DEPOSITED_RECORD_AT,
     EVENTS,
@@ -27,12 +28,16 @@ from table import (
     NO_SEAT,
     OWN_VALUES,
     PAY_EXIT,
+    QUICK_LINES_AT,
+    RECORD_KINDS,
     REQUEST_RECORD,
     RESERVE_LABELS,
+    REVEALED_RECORD_AT,
     ROOT_MESSAGE_AT,
     ROUTES_WITHOUT_LINE,
     SANCTIONS_QUESTION,
     SANCTIONS_QUESTION_LENGTH,
+    SEATS,
     SHAKE,
     SHAKE_OUTPUT,
     SIGNED,
@@ -249,12 +254,12 @@ def _field(field, fields: dict) -> bytes:
     return _value(field, fields[field.name])
 
 
-def _check_line(fields: dict) -> None:
+def _check_line(fields: dict, zero_share: bool = False) -> None:
     """The rules of a withdrawal (ADR-101 section 5), on values that fit."""
     share, quick_fee, tip = (
         int(fields[name]) for name in ("share", "quickFee", "payoutTip")
     )
-    if share == 0:
+    if share == 0 and not zero_share:
         raise Refused("share-zero")
     # Two significant digits of the decimal number: 79000 has them.
     if any(len(str(fee).rstrip("0")) > 2 for fee in (quick_fee, tip)):
@@ -321,13 +326,13 @@ def _optional_names(label: str, fields: dict) -> set:
     return names
 
 
-def _preimage(label: str, fields: dict) -> bytes:
+def _preimage(label: str, fields: dict, zero_share: bool = False) -> bytes:
     """The label and the fields: everything that is hashed."""
     values = [_field(field, fields) for field in _layout(label, fields)]
     if label == "0x0508":
         _check_action(fields)
     if label in LINE_LABELS:
-        _check_line(fields)
+        _check_line(fields, zero_share)
     if label == "0x0503":
         _check_seats(fields)
     if label == "0x0107":
@@ -476,6 +481,10 @@ def _name_layout(name: str, fields) -> tuple:
         return (*FIELDS["0x0501"], *EVENTS[name].words)
     if name == "VotePassed":
         return (*_layout("0x0508", fields), *EVENTS[name].words)
+    if name in RECORD_KINDS:
+        return FIELDS["0x0602"]
+    if name == "ValidatorChangeScheduled":
+        return (SEATS, *EVENTS[name].words)
     if name in EVENTS:
         return EVENTS[name].words
     if name == "isSanctioned":
@@ -539,6 +548,12 @@ def _name_bytes(name: str, fields: dict) -> bytes:
             + len(record).to_bytes(32, "big")
         )
         return head + record.ljust(EVENTS[name].length - len(head), b"\0")
+    if name == "QuickLanded":
+        return _quick_landed(fields)
+    if name in RECORD_KINDS:
+        return _revealed(name, fields)
+    if name == "ValidatorChangeScheduled":
+        return _change_scheduled(fields)
     if name in EVENTS:
         words = {f.name: _field(f, fields) for f in EVENTS[name].words}
         if name == "PayoutRefused":
@@ -563,6 +578,58 @@ def _name_bytes(name: str, fields: dict) -> bytes:
     if kind == FORCED_DEBT and fields["kind"] != REQUEST_RECORD:
         raise Stop("a forced debt takes a request record")
     return marker + inner
+
+
+def _quick_landed(fields: dict) -> bytes:
+    """One word for each value, that of the lines saying where their length
+    starts. Then the length and the lines, filled up to whole words.
+    """
+    # SIE-262 rule 6: a line with the share 0 is left out, and the batch lands.
+    lines = b"".join(
+        _preimage("0x0302", line, zero_share=True)
+        for line in _list(fields["lines"], "lines")
+    )
+    words = []
+    for field in EVENTS["QuickLanded"].words:
+        if isinstance(field, Items):
+            words.append(_word((QUICK_LINES_AT - 32).to_bytes(2, "big")))
+        else:
+            words.append(_word(_field(field, fields)))
+    count = len(fields["lines"])
+    left_out = int.from_bytes(_field(Bytes("leftOut", 4), fields), "big")
+    # A batch of 32 lines or more has a line for every bit.
+    if left_out >> count:
+        raise Stop("leftOut names a line that the batch does not have")
+    return (
+        b"".join(words)
+        + len(lines).to_bytes(32, "big")
+        + lines
+        + bytes(-len(lines) % 32)
+    )
+
+
+def _revealed(name: str, fields: dict) -> bytes:
+    """(bytes record), filled up."""
+    record = _preimage("0x0602", fields)
+    if int(fields["kind"]) != RECORD_KINDS[name]:
+        raise Stop(f"{name} does not hold a record of this kind")
+    head = (REVEALED_RECORD_AT - 32).to_bytes(32, "big")
+    head += len(record).to_bytes(32, "big")
+    return head + record.ljust(EVENTS[name].length - len(head), b"\0")
+
+
+def _change_scheduled(fields: dict) -> bytes:
+    """(bytes32 setHash, bytes keys, uint64 startTime)."""
+    labelled = _preimage("0x0503", fields)
+    (start,) = EVENTS["ValidatorChangeScheduled"].words
+    keys = labelled[2:]
+    return (
+        keccak256(labelled)
+        + (CHANGE_KEYS_AT - 32).to_bytes(32, "big")
+        + _word(_field(start, fields))
+        + len(keys).to_bytes(32, "big")
+        + keys
+    )
 
 
 def _root_landed(time: bytes, fields: dict) -> bytes:
@@ -621,9 +688,26 @@ def _vote_data_length(data: bytes) -> int | None:
     return _vote_length(_action_length(action))
 
 
+def _stated_lines(data: bytes) -> int:
+    """The length of the lines of QuickLanded, as the data states it."""
+    return int.from_bytes(data[QUICK_LINES_AT - 32 : QUICK_LINES_AT], "big")
+
+
+def _quick_data_length(data: bytes) -> int | None:
+    """None where there is no length field, or it is no number of lines."""
+    if len(data) < QUICK_LINES_AT:
+        return None
+    stated = _stated_lines(data)
+    if stated % LABELS["0x0302"][1]:
+        return None
+    return QUICK_LINES_AT + stated + -stated % 32
+
+
 def _name_length(name: str, data: bytes, entry_kind: str | None) -> int | None:
     if name == "VotePassed":
         return _vote_data_length(data)
+    if name == "QuickLanded":
+        return _quick_data_length(data)
     if name in EVENTS:
         return EVENTS[name].length
     if name == "isSanctioned":
@@ -639,6 +723,20 @@ def _worked_out_rows(name: str, data: bytes) -> tuple:
         end = ROOT_MESSAGE_AT + LABELS["0x0501"][1]
         root = keccak256(data[ROOT_MESSAGE_AT:end])
         return (Fixed(0, 31, (int.from_bytes(root, "big"),), "root-hash"),)
+    if name == "QuickLanded":
+        stated, line = _stated_lines(data), LABELS["0x0302"][1]
+        # One bit for each line, and no map has more than 32.
+        bits = min(stated // line, 32)
+        counts = range(line, 32 * line + 1, line)
+        return (
+            Fixed(316, 319, range(2**bits), "line-count"),
+            Fixed(320, 351, counts, "line-count"),
+            Fixed(QUICK_LINES_AT + stated, len(data) - 1),
+        )
+    if name == "ValidatorChangeScheduled":
+        keys = data[CHANGE_KEYS_AT:]
+        found = int.from_bytes(keccak256(b"\x05\x03" + keys), "big")
+        return (Fixed(0, 31, (found,), "set-hash"),)
     if name == "VotePassed" and _vote_code(data) in OWN_VALUES:
         length = _action_length(_vote_code(data))
         at = VOTE_ACTION_AT - 1
@@ -718,7 +816,13 @@ def _named(name: str, fields) -> dict:
         # Refused bytes of a name are good ones with a fault, so none is left.
         raise Stop(f"a value that would be refused as {refused}") from None
 
+    kind = fields.get("entryKind")
+    # Only a QuickLanded can be built as its fields say and still be refused,
+    # for its number of lines.
+    built = fault_in(name, data, kind) if name == "QuickLanded" else None
     if not faults:
+        if built:
+            return {"bytes": _hex(data), "refused": built}
         found = {"bytes": _hex(data)}
         if name in EVENTS:
             signature = EVENTS[name].signature.encode("ascii")
@@ -726,8 +830,15 @@ def _named(name: str, fields) -> dict:
         return found
 
     (fault,) = faults
-    data = _faulty(fault, data, fields[fault])
-    reason = fault_in(name, data, fields.get("entryKind"))
+    if built:
+        raise Stop(f"{fault} beside a case that is refused as {built}")
+    good, data = data, _faulty(fault, data, fields[fault])
+    if name == "QuickLanded" and fault == "changedByte":
+        stated = _stated_lines(data)
+        # ADR-119 leaves open whether this is length or line-count.
+        if stated != _stated_lines(good) and not stated % LABELS["0x0302"][1]:
+            raise Stop("changedByte makes the length of another number of lines")
+    reason = fault_in(name, data, kind)
     if reason is None:
         raise Stop(f"{fault} makes no fault that has a reason")
     return {"bytes": _hex(data), "refused": reason}

@@ -203,6 +203,9 @@ LINE = (
 # Their share, fee and tip are held to the rules of a withdrawal.
 LINE_LABELS = ("0x0301", "0x0302")
 LINES = Items("lines", range(1, 33), label="0x0302", reason="line-count")
+# The lines of QuickLanded. It is built with any number of them, and the reader
+# refuses the bytes (ADR-119).
+EVENT_LINES = Items("lines", None, label="0x0302")
 
 # The blobs of a chain of 0x0702: at least one. The ADR names no upper limit.
 BLOBS = Items("blobs", range(1, 2**64), fields=(Bytes("versionedHash"),))
@@ -620,19 +623,21 @@ def _only_seats(seats: range) -> Callable[[bytes], bool]:
     return lambda data: data[0] < 2 ** len(seats)
 
 
-# ADR-101 section 10 and ADR-118. These have cases and no label number, so
-# they are not in LABELS, which is compared with labels.json.
+# ADR-101 section 10, ADR-118 and ADR-119. These have cases and no label
+# number, so they are not in LABELS, which is compared with labels.json.
 
 
 @dataclass(frozen=True)
 class Event:
     # The text whose Keccak-256 is the first topic.
     signature: str
-    # The bytes of the event data. None where the action in it says how many.
+    # The bytes of the event data. None where the data itself says how many.
     length: int | None
     # The values, each in a word of 32 bytes with zeros in front. None for
-    # Deposited, whose data is laid out around a record. RootLanded and
-    # VotePassed have them beside a message or an action.
+    # Deposited, ForcedRevealed and ExitRevealed, whose data is laid out around
+    # a record. RootLanded and VotePassed have them beside a message or an
+    # action, ValidatorChangeScheduled beside the keys. QuickLanded has its
+    # list of lines among them.
     words: tuple = ()
 
 
@@ -704,7 +709,64 @@ EVENTS = {
     "BackupSwitched": Event(
         "BackupSwitched(uint64)", 32, (Number("restartNumber", 8),)
     ),
+    "QuickLanded": Event(
+        "QuickLanded(uint64,uint64,uint64,bytes32,bytes,uint64,address,uint16,"
+        "uint64,uint32)",
+        None,
+        (
+            Number("restartNumber", 8),
+            Number("batchNumber", 8),
+            Number("taggingBlockNumber", 8),
+            Bytes("taggingBlockHash"),
+            EVENT_LINES,
+            Number("landingTime", 8),
+            Bytes("lander", 20),
+            # Any 2 bytes: a part above 10,000 is accepted here.
+            Number("landingPart", 2),
+            Number("quickNumber", 8),
+            Bytes("leftOut", 4),
+        ),
+    ),
+    "Paid": Event(
+        "Paid(bytes32,bytes32,uint8,uint96,uint96,uint96,address,uint96,"
+        "uint96)",
+        288,
+        (
+            Bytes("lineId"),
+            Bytes("marker"),
+            Number("route", 1, range(1, 7)),
+            amount("amountSent"),
+            amount("quickFee"),
+            amount("tip"),
+            Bytes("sender", 20),
+            amount("landerPart"),
+            amount("amountOwed"),
+        ),
+    ),
+    "ForcedRevealed": Event("ForcedRevealed(bytes)", 320),
+    "ExitRevealed": Event("ExitRevealed(bytes)", 320),
+    "RequestReopened": Event(
+        "RequestReopened(uint64,uint64)",
+        64,
+        (Number("requestNumber", 8), Number("place", 8)),
+    ),
+    "ValidatorChangeScheduled": Event(
+        "ValidatorChangeScheduled(bytes32,bytes,uint64)",
+        1568,
+        (Number("startTime", 8),),
+    ),
+    "ClosingStarted": Event(
+        "ClosingStarted(uint64)", 32, (Number("startTime", 8),)
+    ),
 }
+# The kind of record 0x0602 that each of the two events holds.
+RECORD_KINDS = {"ForcedRevealed": 1, "ExitRevealed": 2}
+# Where the lines of QuickLanded, the record of the two revealed events and the
+# keys of ValidatorChangeScheduled start in the event data. The length of the
+# bytes value is in the 32 bytes before.
+QUICK_LINES_AT = 352
+REVEALED_RECORD_AT = 64
+CHANGE_KEYS_AT = 128
 # The routes of PayoutRefused that have no line ID: exit claim and refund.
 ROUTES_WITHOUT_LINE = ("5", "6")
 
@@ -807,6 +869,49 @@ FIXED = {
         ),
     ),
     "BackupSwitched": (Fixed(0, 23),),
+    # ADR-119 point 3.
+    "QuickLanded": (
+        Fixed(0, 23),
+        Fixed(32, 55),
+        Fixed(64, 87),
+        # Where the word of the lines says that their length starts.
+        Fixed(128, 159, (QUICK_LINES_AT - 32,)),
+        Fixed(160, 183),
+        Fixed(192, 203),
+        Fixed(224, 253),
+        Fixed(256, 279),
+        Fixed(288, 315),
+    ),
+    "Paid": (
+        Fixed(64, 94),
+        Fixed(95, 95, range(1, 7), "unknown-code"),
+        Fixed(96, 115),
+        Fixed(128, 147),
+        Fixed(160, 179),
+        Fixed(192, 203),
+        Fixed(224, 243),
+        Fixed(256, 275),
+    ),
+    **{
+        name: (
+            Fixed(0, 31, (REVEALED_RECORD_AT - 32,)),
+            Fixed(32, 62),
+            Fixed(63, 63, (LABELS["0x0602"][1],), "length"),
+            # After the label and the generation of the record.
+            Fixed(68, 68, (kind,), "unknown-code"),
+            Fixed(289, 319),
+        )
+        for name, kind in RECORD_KINDS.items()
+    },
+    "RequestReopened": (Fixed(0, 23), Fixed(32, 55)),
+    "ValidatorChangeScheduled": (
+        Fixed(32, 63, (CHANGE_KEYS_AT - 32,)),
+        Fixed(64, 87),
+        Fixed(96, 125),
+        # The keys are those of 0x0503, without its label.
+        Fixed(126, 127, (LABELS["0x0503"][1] - 2,), "length"),
+    ),
+    "ClosingStarted": (Fixed(0, 23),),
     "isSanctioned": (
         # The first 4 bytes of Keccak-256 of the text of the question.
         Fixed(0, 3, (0xDF592F7D,), "unknown-code"),

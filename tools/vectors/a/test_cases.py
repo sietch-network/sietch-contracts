@@ -60,10 +60,13 @@ LEVELS = {
 }
 
 
-# ADR-101 section 10 and ADR-118: what has cases and no label number.
+# ADR-101 section 10, ADR-118 and ADR-119: what has cases and no label
+# number.
 EVENT_NAMES = (
     "Deposited", "RootRejected", "RootVoided", "RootDelayed", "PayoutRefused",
     "ExitEntry", "RootLanded", "RootConfirmed", "VotePassed", "BackupSwitched",
+    "QuickLanded", "Paid", "ForcedRevealed", "ExitRevealed",
+    "RequestReopened", "ValidatorChangeScheduled", "ClosingStarted",
 )
 NAMES = EVENT_NAMES + (
     "isSanctioned", "refundDeposit", "payExit", "collectDepositFee",
@@ -101,6 +104,7 @@ def real_cases() -> list[dict]:
         "inputs-reserves.json",
         "inputs-blob-chain.json",
         "inputs-root-vote-events.json",
+        "inputs-payment-events.json",
     ):
         if (VECTORS / name).exists():
             cases += read(name)["cases"]

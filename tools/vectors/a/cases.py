@@ -29,6 +29,7 @@ from table import (
     PAY_EXIT,
     REQUEST_RECORD,
     RESERVE_LABELS,
+    ROOT_MESSAGE_AT,
     ROUTES_WITHOUT_LINE,
     SANCTIONS_QUESTION,
     SANCTIONS_QUESTION_LENGTH,
@@ -37,8 +38,11 @@ from table import (
     SIGNED,
     TREASURY,
     TREES,
+    VOTE_ACTION_AT,
+    VOTE_CODE_AT,
     Bytes,
     Count,
+    Fixed,
     HashOf,
     Items,
     Name,
@@ -468,6 +472,10 @@ def _name_layout(name: str, fields) -> tuple:
     """Every field that the input of a name holds, its fault field aside."""
     if name == "Deposited":
         return (*FIELDS["0x0601"], Bytes("caller", 20))
+    if name == "RootLanded":
+        return (*FIELDS["0x0501"], *EVENTS[name].words)
+    if name == "VotePassed":
+        return (*_layout("0x0508", fields), *EVENTS[name].words)
     if name in EVENTS:
         return EVENTS[name].words
     if name == "isSanctioned":
@@ -537,7 +545,12 @@ def _name_bytes(name: str, fields: dict) -> bytes:
             _check_payout(fields)
         if name == "ExitEntry":
             _check_exit_entry(words)
-        return b"".join(_word(value) for value in words.values())
+        values = b"".join(_word(value) for value in words.values())
+        if name == "RootLanded":
+            return _root_landed(values, fields)
+        if name == "VotePassed":
+            return _vote_passed(values, fields)
+        return values
     if name == "isSanctioned":
         selector = keccak256(SANCTIONS_QUESTION.encode("ascii"))[:4]
         return selector + _word(_field(Bytes("address", 20), fields))
@@ -552,7 +565,65 @@ def _name_bytes(name: str, fields: dict) -> bytes:
     return marker + inner
 
 
-def _name_length(name: str, entry_kind: str | None) -> int:
+def _root_landed(time: bytes, fields: dict) -> bytes:
+    """(bytes32 rootHash, bytes message, uint64 time), filled up."""
+    message = _preimage("0x0501", fields)
+    head = (
+        keccak256(message)
+        # Where the message starts: after three words.
+        + (96).to_bytes(32, "big")
+        + time
+        + len(message).to_bytes(32, "big")
+    )
+    return head + message.ljust(EVENTS["RootLanded"].length - len(head), b"\0")
+
+
+def _vote_passed(values: bytes, fields: dict) -> bytes:
+    """(bytes action, six values), the action filled up to whole words."""
+    # Without the fault fields: extraBytes here is more event data, and the
+    # action would refuse it as its own.
+    layout = _layout("0x0508", fields)
+    action = _preimage("0x0508", {f.name: fields[f.name] for f in layout})
+    head = (
+        # Where the action starts: after seven words.
+        (224).to_bytes(32, "big")
+        + values
+        + len(action).to_bytes(32, "big")
+    )
+    return head + action.ljust(_vote_length(len(action)) - len(head), b"\0")
+
+
+def _vote_length(action_length: int) -> int:
+    return VOTE_ACTION_AT + action_length + -action_length % 32
+
+
+def _action_length(action: str) -> int:
+    """With the 2 bytes of its label."""
+    own = OWN_VALUES[action]
+    return 2 + sum(field.size for field in FIELDS["0x0508"] + own)
+
+
+def _vote_code(data: bytes) -> str:
+    return _hex(data[VOTE_CODE_AT : VOTE_CODE_AT + 2])
+
+
+def _vote_data_length(data: bytes) -> int | None:
+    """None where there is no room for a code: no length is right then."""
+    end_of_code = VOTE_CODE_AT + 2
+    # Byte 255 holds the length of the action.
+    stated = data[VOTE_ACTION_AT - 1] if len(data) >= end_of_code else 0
+    if stated < end_of_code - VOTE_ACTION_AT:
+        return None
+    action = _vote_code(data)
+    # An unknown code has no length to hold the data to. Its row refuses it.
+    if action not in OWN_VALUES:
+        return len(data)
+    return _vote_length(_action_length(action))
+
+
+def _name_length(name: str, data: bytes, entry_kind: str | None) -> int | None:
+    if name == "VotePassed":
+        return _vote_data_length(data)
     if name in EVENTS:
         return EVENTS[name].length
     if name == "isSanctioned":
@@ -562,6 +633,24 @@ def _name_length(name: str, entry_kind: str | None) -> int:
     return PAY_EXIT[entry_kind][1]
 
 
+def _worked_out_rows(name: str, data: bytes) -> tuple:
+    """The rows whose value or place the bytes themselves say."""
+    if name == "RootLanded":
+        end = ROOT_MESSAGE_AT + LABELS["0x0501"][1]
+        root = keccak256(data[ROOT_MESSAGE_AT:end])
+        return (Fixed(0, 31, (int.from_bytes(root, "big"),), "root-hash"),)
+    if name == "VotePassed" and _vote_code(data) in OWN_VALUES:
+        length = _action_length(_vote_code(data))
+        at = VOTE_ACTION_AT - 1
+        # The length is read first: after a changed code, values of the old one
+        # stand where a shorter action has its padding.
+        return (
+            Fixed(at, at, (length,), "length"),
+            Fixed(VOTE_ACTION_AT + length, len(data) - 1),
+        )
+    return ()
+
+
 def fault_in(name: str, data: bytes, entry_kind: str | None = None):
     """Why these bytes of a name are refused, or None.
 
@@ -569,10 +658,10 @@ def fault_in(name: str, data: bytes, entry_kind: str | None = None):
     entry says which length is right (ADR-101 section 10, "What payExit
     takes").
     """
-    if len(data) != _name_length(name, entry_kind):
+    if len(data) != _name_length(name, data, entry_kind):
         return "length"
     # The calls have no fixed byte of their own.
-    for row in FIXED.get(name, ()):
+    for row in (*FIXED.get(name, ()), *_worked_out_rows(name, data)):
         # Only an ExitEntry has a row for one kind, and its bytes say the kind.
         if row.only_kind is not None:
             if data[EXIT_ENTRY_KIND_AT] != row.only_kind:
@@ -617,7 +706,7 @@ def _faulty(fault: str, data: bytes, value) -> bytes:
 
 
 def _named(name: str, fields) -> dict:
-    """A case of one of the ten names."""
+    """A case of one of the names."""
     allowed = _fault_fields(name)
     _check_names(fields, _name_layout(name, fields), "input", allowed)
     faults = sorted(allowed & fields.keys())

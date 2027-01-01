@@ -620,22 +620,25 @@ def _only_seats(seats: range) -> Callable[[bytes], bool]:
     return lambda data: data[0] < 2 ** len(seats)
 
 
-# ADR-101 section 10. These have cases and no label number, so they are not in
-# LABELS, which is compared with labels.json.
+# ADR-101 section 10 and ADR-118. These have cases and no label number, so
+# they are not in LABELS, which is compared with labels.json.
 
 
 @dataclass(frozen=True)
 class Event:
     # The text whose Keccak-256 is the first topic.
     signature: str
-    # The bytes of the event data, always as many.
-    length: int
+    # The bytes of the event data. None where the action in it says how many.
+    length: int | None
     # The values, each in a word of 32 bytes with zeros in front. None for
-    # Deposited, whose data is laid out around a record.
+    # Deposited, whose data is laid out around a record. RootLanded and
+    # VotePassed have them beside a message or an action.
     words: tuple = ()
 
 
 _ROOT_ENDED = (Bytes("rootHash"), Number("restartNumber", 8))
+_OWNER_MAP = Bytes("ownerSeats", 1, holds=_only_seats(OWNER_SEATS))
+_WATCHER_MAP = Bytes("watcherSeats", 1, holds=_only_seats(WATCHER_SEATS))
 
 EVENTS = {
     "Deposited": Event("Deposited(bytes,address)", 320),
@@ -644,11 +647,7 @@ EVENTS = {
     "RootDelayed": Event(
         "RootDelayed(bytes32,uint8,uint8)",
         96,
-        (
-            Bytes("rootHash"),
-            Bytes("ownerSeats", 1, holds=_only_seats(OWNER_SEATS)),
-            Bytes("watcherSeats", 1, holds=_only_seats(WATCHER_SEATS)),
-        ),
+        (Bytes("rootHash"), _OWNER_MAP, _WATCHER_MAP),
     ),
     "PayoutRefused": Event(
         "PayoutRefused(uint8,bytes32,bytes32,address)",
@@ -682,12 +681,40 @@ EVENTS = {
             Number("vault", 1),
         ),
     ),
+    "RootLanded": Event(
+        "RootLanded(bytes32,bytes,uint64)", 704, (Number("time", 8),)
+    ),
+    "RootConfirmed": Event(
+        "RootConfirmed(bytes32,uint8)",
+        64,
+        (Bytes("rootHash"), _WATCHER_MAP),
+    ),
+    "VotePassed": Event(
+        "VotePassed(bytes,uint8,uint8,uint32,uint64,uint64,uint64)",
+        None,
+        (
+            _OWNER_MAP,
+            _WATCHER_MAP,
+            Bytes("validatorSeats", 4, holds=_only_validator_seats),
+            Number("takesEffectAt", 8),
+            Number("lapsesAt", 8),
+            Number("endsAt", 8),
+        ),
+    ),
+    "BackupSwitched": Event(
+        "BackupSwitched(uint64)", 32, (Number("restartNumber", 8),)
+    ),
 }
 # The routes of PayoutRefused that have no line ID: exit claim and refund.
 ROUTES_WITHOUT_LINE = ("5", "6")
 
 # Where the record of Deposited starts in the event data.
 DEPOSITED_RECORD_AT = 64
+# Where the message of RootLanded and the action of VotePassed start.
+ROOT_MESSAGE_AT = 128
+VOTE_ACTION_AT = 256
+# The 2 bytes of the action code in the event data of VotePassed.
+VOTE_CODE_AT = 314
 
 SANCTIONS_QUESTION = "isSanctioned(address)"
 # The 4 bytes of the selector and one word.
@@ -710,8 +737,9 @@ class Fixed:
 # The byte of an ExitEntry that holds its kind.
 EXIT_ENTRY_KIND_AT = 63
 
-# ADR-117 point 2, the whole list for the six events and the question. Every
-# other byte may have any value. The lengths are in EVENTS and above.
+# ADR-117 point 2 and ADR-118 point 3, the whole list for the events and the
+# question. Every other byte may have any value. The lengths are in EVENTS and
+# above. The rows that depend on the bytes are worked out where they are read.
 FIXED = {
     "Deposited": (
         Fixed(0, 31, (DEPOSITED_RECORD_AT,)),
@@ -751,6 +779,34 @@ FIXED = {
         Fixed(320, 343, only_kind=4),
         Fixed(416, 446),
     ),
+    "RootLanded": (
+        Fixed(32, 63, (96,)),
+        Fixed(64, 87),
+        Fixed(96, 125),
+        Fixed(126, 127, (LABELS["0x0501"][1],), "length"),
+        Fixed(692, 703),
+    ),
+    "RootConfirmed": (Fixed(32, 62),),
+    "VotePassed": (
+        Fixed(0, 31, (224,)),
+        Fixed(32, 62),
+        Fixed(64, 94),
+        Fixed(96, 123),
+        Fixed(124, 127, range(2**VALIDATOR_SEATS), "seats"),
+        Fixed(128, 151),
+        Fixed(160, 183),
+        Fixed(192, 215),
+        Fixed(224, 254),
+        Fixed(256, 257, (0x0508,), "unknown-code"),
+        Fixed(258, 259, (int(INTERFACE_VERSION, 16),), "version"),
+        Fixed(
+            VOTE_CODE_AT,
+            VOTE_CODE_AT + 1,
+            tuple(int(action, 16) for action in OWN_VALUES),
+            "unknown-code",
+        ),
+    ),
+    "BackupSwitched": (Fixed(0, 23),),
     "isSanctioned": (
         # The first 4 bytes of Keccak-256 of the text of the question.
         Fixed(0, 3, (0xDF592F7D,), "unknown-code"),

@@ -1,7 +1,7 @@
-"""Tests of the ten names of ADR-101 section 10: six events, the sanctions
-question and three calls.
+"""Tests of the names: six events of ADR-101 section 10, four of ADR-118, the
+sanctions question and three calls.
 
-As in test_cases.py, expected bytes are typed from the ADR, and no failure
+As in test_cases.py, expected bytes are typed from the ADRs, and no failure
 prints worked-out bytes. The fault fields are those of vectors/README.md.
 """
 
@@ -10,12 +10,17 @@ import unittest
 
 import cases
 from keccak import keccak256
+from test_cases import SAMPLES as LABEL_SAMPLES
 from test_cases import (
+    ACTION_HEAD,
+    ACTIONS,
     EVENT_NAMES,
     LAYOUTS,
     NAMES,
     ONE,
+    OWN_VALUES,
     WIDE,
+    action_body,
     b,
     deposit_body,
     flip,
@@ -27,6 +32,7 @@ from test_cases import (
     real_cases,
     real_output,
     record_body,
+    root_body,
     run_cases,
 )
 
@@ -42,6 +48,12 @@ SIGNATURES = {
         "ExitEntry(bytes32,uint8,bytes32,uint96,uint64,uint64,address,address,"
         "uint64,bytes32,bytes32,bytes32,bytes32,uint8)"
     ),
+    "RootLanded": "RootLanded(bytes32,bytes,uint64)",
+    "RootConfirmed": "RootConfirmed(bytes32,uint8)",
+    "VotePassed": (
+        "VotePassed(bytes,uint8,uint8,uint32,uint64,uint64,uint64)"
+    ),
+    "BackupSwitched": "BackupSwitched(uint64)",
 }
 LENGTHS = {
     "Deposited": 320,
@@ -53,6 +65,16 @@ LENGTHS = {
     "isSanctioned": 36,
     "refundDeposit": 1055,
     "collectDepositFee": 203,
+    "RootLanded": 704,
+    "RootConfirmed": 64,
+    "BackupSwitched": 32,
+}
+# ADR-118 point 1: the length of the event data of VotePassed, by that of its
+# action.
+VOTE_LENGTHS = {
+    **dict.fromkeys((76, 78, 84, 86, 88, 92, 96), 352),
+    **dict.fromkeys((97, 98, 104, 108, 128), 384),
+    **dict.fromkeys((142, 144), 416),
 }
 PAY_EXIT_LENGTHS = {"2": 194, "3": 194, "4": 257, "5": 257, "6": 235}
 # Where the padding stands in the four events of Padding.PROBES: from, up to
@@ -80,6 +102,14 @@ ZEROS = {
         (256, 279), (416, 446),
     ),
     "isSanctioned": ((4, 15),),
+    # ADR-118 point 3. VotePassed with an action of 84 bytes.
+    "RootLanded": ((32, 62), (64, 87), (96, 125), (692, 703)),
+    "RootConfirmed": ((32, 62),),
+    "BackupSwitched": ((0, 23),),
+    "VotePassed": (
+        (0, 30), (32, 62), (64, 94), (96, 123), (128, 151), (160, 183),
+        (192, 215), (224, 254), (340, 351),
+    ),
 }
 # In an ExitEntry of kind 4 only, in front of the request number.
 ZEROS_OF_KIND_4 = (320, 343)
@@ -157,7 +187,48 @@ def pay_exit(fields: dict) -> bytes:
     return raw(fields["marker"]) + inner
 
 
+def root_message(fields: dict) -> bytes:
+    """ADR-101 section 3, with its label: 564 bytes."""
+    return raw("0x0501") + root_body(fields)
+
+
+def root_landed(fields: dict) -> bytes:
+    message = root_message(fields)
+    return (
+        keccak256(message) + number(96, 32) + number(fields["time"], 32)
+        + number(564, 32) + message + bytes(12)
+    )
+
+
+def root_confirmed(fields: dict) -> bytes:
+    return raw(fields["rootHash"]) + word(raw(fields["watcherSeats"]))
+
+
+def backup_switched(fields: dict) -> bytes:
+    return number(fields["restartNumber"], 32)
+
+
+def vote_data(action: bytes, fields: dict) -> bytes:
+    """The event data around these bytes of an action."""
+    return (
+        number(224, 32) + word(raw(fields["ownerSeats"]))
+        + word(raw(fields["watcherSeats"]))
+        + word(raw(fields["validatorSeats"]))
+        + number(fields["takesEffectAt"], 32)
+        + number(fields["lapsesAt"], 32) + number(fields["endsAt"], 32)
+        + number(len(action), 32) + action + bytes(-len(action) % 32)
+    )
+
+
+def vote_passed(fields: dict) -> bytes:
+    return vote_data(raw("0x0508") + action_body(fields), fields)
+
+
 EXPECTED = {
+    "RootLanded": root_landed,
+    "RootConfirmed": root_confirmed,
+    "VotePassed": vote_passed,
+    "BackupSwitched": backup_switched,
     "Deposited": deposited,
     "RootRejected": root_ended,
     "RootVoided": root_ended,
@@ -174,6 +245,8 @@ EXPECTED = {
 def length_of(name: str, fields: dict) -> int:
     if name == "payExit":
         return PAY_EXIT_LENGTHS[fields["entryKind"]]
+    if name == "VotePassed":
+        return VOTE_LENGTHS[ACTIONS[fields["actionCode"]][0]]
     return LENGTHS[name]
 
 
@@ -227,6 +300,20 @@ PAY = {
     "6": {**DEPOSIT, "entryKind": "6", "marker": h(0x51)},
 }
 
+ROOT_LANDED = {**LABEL_SAMPLES["0x0501"], "time": "1798003600"}
+VOTE_VALUES = {
+    "ownerSeats": "0x4d", "watcherSeats": "0x11",
+    "validatorSeats": "0x000e07ff", "takesEffectAt": "1798110000",
+    "lapsesAt": "1798369200", "endsAt": "1798359200",
+}
+
+
+def vote(code: str) -> dict:
+    """The input of a VotePassed with this action code."""
+    own = OWN_VALUES.get(code, {})
+    return {**ACTION_HEAD, "actionCode": code, **own, **VOTE_VALUES}
+
+
 # A name of the probe and the fields of one good case.
 SAMPLES = {
     "Deposited": ("Deposited", {**DEPOSIT, "caller": b(0x11, 20)}),
@@ -259,6 +346,13 @@ SAMPLES = {
     "collectDepositFee": ("collectDepositFee", DEPOSIT),
     **{f"payExit {kind}": ("payExit", fields) for kind, fields in PAY.items()},
     "payExit converted request": ("payExit", {**RECORD, "entryKind": "5"}),
+    "RootLanded": ("RootLanded", ROOT_LANDED),
+    "RootConfirmed": (
+        "RootConfirmed", {"rootHash": ONE, "watcherSeats": "0x0a"},
+    ),
+    # An action of 84 bytes.
+    "VotePassed": ("VotePassed", vote("0x0003")),
+    "BackupSwitched": ("BackupSwitched", {"restartNumber": WIDE}),
 }
 
 
@@ -373,6 +467,12 @@ class EveryFieldIsInTheBytes(Probes):
         self.assert_each_field_counts("ExitEntry change", ("entryKind",))
         for probe in ("payExit 2", "payExit converted request", "payExit 6"):
             self.assert_each_field_counts(probe, fixed + ("entryKind",))
+        for probe in (
+            "RootLanded", "RootConfirmed", "VotePassed", "BackupSwitched",
+        ):
+            self.assert_each_field_counts(
+                probe, ("interfaceVersion", "actionCode")
+            )
 
     def test_the_kind_of_an_exit_entry(self):
         name, fields = sample("ExitEntry claim", age="0")
@@ -393,7 +493,9 @@ class Lengths(Probes):
     def test_bytes_missing_and_more_in_each_name(self):
         for probe, (name, fields) in SAMPLES.items():
             data = EXPECTED[name](fields)
-            for missing in (1, 2, 33):
+            # BackupSwitched has only 32 bytes.
+            most = 32 if name == "BackupSwitched" else 33
+            for missing in (1, 2, most):
                 with self.subTest(f"{probe} without {missing}"):
                     faulty = {**fields, "missingBytes": str(missing)}
                     self.assert_refused(
@@ -611,6 +713,10 @@ class EveryByte(Probes):
         ("ExitEntry forced debt", {}),
         ("ExitEntry change", {}),
         ("isSanctioned", {}),
+        ("RootLanded", {}),
+        ("RootConfirmed", {}),
+        ("VotePassed", {}),
+        ("BackupSwitched", {}),
     )
     # The bytes of a code or a number: values chosen by hand, and the reason.
     CHOSEN = {
@@ -644,6 +750,28 @@ class EveryByte(Probes):
         "isSanctioned": {
             at: {0x00: CODE, 0xFF: CODE} for at in range(4)
         },
+        "RootLanded": {
+            63: dict.fromkeys((0x00, 0x61, 0xE0), "padding"),
+            126: dict.fromkeys((0x00, 0x03, 0x82), "length"),
+            127: dict.fromkeys((0x00, 0x35, 0xB4), "length"),
+        },
+        "VotePassed": {
+            31: dict.fromkeys((0x00, 0xC0, 0xE1), "padding"),
+            # Bits 20 to 31 of the validator map are zero.
+            124: {0x01: "seats", 0x80: "seats"},
+            125: {0x1E: "seats", 0x8E: "seats", 0x0F: None, 0x06: None},
+            255: dict.fromkeys((0x00, 0x3B, 0x4C, 0x55, 0xD4), "length"),
+            256: {0x00: CODE, 0x06: CODE, 0x85: CODE},
+            257: {0x07: CODE, 0x09: CODE},
+            258: {0x00: "version", 0x02: "version"},
+            259: {0x01: "version", 0x80: "version"},
+            314: {0x01: CODE, 0x80: CODE},
+            # 0x0001 has the length of 0x0003, 0x0002 and 0x0008 others.
+            315: {
+                0x00: CODE, 0x18: CODE, 0x01: None,
+                0x02: "length", 0x08: "length",
+            },
+        },
     }
 
     def changes(self, probe: str, name: str, data: bytes):
@@ -656,6 +784,13 @@ class EveryByte(Probes):
         for at in range(len(data)):
             if at in chosen:
                 values = chosen[at]
+            elif name == "RootLanded" and at < 32:
+                values = {
+                    data[at] ^ 0x01: "root-hash", data[at] ^ 0x80: "root-hash",
+                }
+            elif name == "RootLanded" and 128 <= at < 692:
+                # One value: each costs a hash of the 564 bytes.
+                values = {data[at] ^ 0x01: "root-hash"}
             elif at in zeros:
                 values = {0x01: "padding", 0x80: "padding"}
             else:
@@ -862,6 +997,123 @@ class StrictReader(unittest.TestCase):
                 self.assertEqual(found, "length")
 
 
+class RootAndVoteEvents(Probes):
+    """ADR-118 points 1 and 3."""
+
+    def test_vote_passed_with_each_code(self):
+        for code in ACTIONS:
+            with self.subTest(code):
+                fields = vote(code)
+                data = self.assert_good("VotePassed", fields)
+
+                self.assertEqual(len(data), length_of("VotePassed", fields))
+                self.assertTrue(data == vote_passed(fields), "bytes")
+                self.assertIsNone(cases.fault_in("VotePassed", data))
+
+    def test_the_length_of_another_code(self):
+        lengths = {length for length, _ in ACTIONS.values()}
+        self.assertEqual((len(ACTIONS), len(lengths)), (27, 14))
+        for code, (own, _) in ACTIONS.items():
+            fields = vote(code)
+            action = raw("0x0508") + action_body(fields)
+            for other in sorted(lengths - {own}):
+                # Cut short, or filled up with zeros.
+                resized = action[:other].ljust(other, b"\0")
+                data = vote_data(resized, fields)
+                with self.subTest(f"{code} in {other} bytes"):
+                    found = cases.fault_in("VotePassed", data)
+
+                    self.assertEqual(found, "length")
+                right = vote_data(action, fields)
+                with self.subTest(f"{code} said to have {other} bytes"):
+                    faulty = right[:255] + bytes([other]) + right[256:]
+                    found = cases.fault_in("VotePassed", faulty)
+
+                    self.assertEqual(found, "length")
+
+    def test_data_too_short_to_hold_a_code(self):
+        data = vote_passed(SAMPLES["VotePassed"][1])
+        for size in (0, 255, 256, 314, 315, 316):
+            with self.subTest(size):
+                found = cases.fault_in("VotePassed", data[:size])
+
+                self.assertEqual(found, "length")
+        name, fields = sample("VotePassed")
+        for size in (0, 315):
+            with self.subTest(f"{size} by missingBytes"):
+                faulty = {**fields, "missingBytes": str(len(data) - size)}
+                self.assert_refused("length", name, faulty, data[:size])
+
+    def test_an_action_too_short_to_hold_a_code(self):
+        # Where its code would be, the padding and what follows are zero.
+        fields = SAMPLES["VotePassed"][1]
+        action = (raw("0x0508") + action_body(fields))[:58]
+        data = vote_data(action + b"\0", fields)
+        self.assertEqual((len(data), data[255]), (320, 59))
+
+        self.assertEqual(cases.fault_in("VotePassed", data), "length")
+
+    def test_any_byte_of_the_message_with_its_root_hash(self):
+        data = root_landed(ROOT_LANDED)
+        for at in range(128, 692):
+            with self.subTest(at):
+                message = bytearray(data[128:692])
+                message[at - 128] ^= 0x01
+                message = bytes(message)
+                changed = keccak256(message) + data[32:128] + message
+                changed += data[692:]
+
+                self.assertIsNone(cases.fault_in("RootLanded", changed))
+
+    def test_bits_for_seats_that_do_not_exist(self):
+        confirmed = root_confirmed(SAMPLES["RootConfirmed"][1])
+        passed = vote_passed(SAMPLES["VotePassed"][1])
+        for name, data, at, values in (
+            ("RootConfirmed", confirmed, 63, (0x20, 0x40, 0x80, 0xFF)),
+            ("VotePassed", passed, 63, (0x80, 0xFF)),
+            ("VotePassed", passed, 95, (0x20, 0x40, 0x80, 0xFF)),
+        ):
+            for value in values:
+                with self.subTest(f"{name} {at} {value}"):
+                    faulty = data[:at] + bytes([value]) + data[at + 1 :]
+
+                    self.assertIsNone(cases.fault_in(name, faulty))
+
+    def test_values_that_do_not_fit_together(self):
+        # ADR-118 point 3: a reader does not judge them.
+        for what, name, fields in (
+            (
+                "a watcher map of 0",
+                "RootConfirmed",
+                {"rootHash": ONE, "watcherSeats": "0x00"},
+            ),
+            (
+                "an end of a vote that has none",
+                "VotePassed",
+                {**vote("0x0004"), "endsAt": "1"},
+            ),
+            (
+                "lapsed before it takes effect",
+                "VotePassed",
+                {**vote("0x0015"), "lapsesAt": "1", "takesEffectAt": "2"},
+            ),
+            (
+                "validator seats where none are needed",
+                "VotePassed",
+                {**vote("0x0002"), "validatorSeats": "0x000fffff"},
+            ),
+            (
+                "a time that is no block's",
+                "RootLanded",
+                {**ROOT_LANDED, "time": "0"},
+            ),
+        ):
+            with self.subTest(what):
+                data = EXPECTED[name](fields)
+
+                self.assertIsNone(cases.fault_in(name, data))
+
+
 class Stops(Probes):
     """What has no refusal reason: the run stops and writes nothing."""
 
@@ -919,6 +1171,50 @@ class Stops(Probes):
         self.assert_limit(
             "RootDelayed", "watcherSeats", ("0x00", "0x1f"), ("0x20", "0x80")
         )
+
+    def test_the_seats_of_a_confirmation_and_of_a_vote(self):
+        for probe, field, good, bad in (
+            (
+                "RootConfirmed",
+                "watcherSeats",
+                "0x1f",
+                ("0x20", "0x40", "0x80"),
+            ),
+            ("VotePassed", "ownerSeats", "0x7f", ("0x80",)),
+            ("VotePassed", "watcherSeats", "0x1f", ("0x20", "0x40", "0x80")),
+            (
+                "VotePassed",
+                "validatorSeats",
+                "0x000fffff",
+                ("0x00100000", "0x80000000"),
+            ),
+        ):
+            self.assert_limit(probe, field, (good,), bad)
+
+    def test_a_root_hash_given_to_root_landed(self):
+        self.assert_good(*sample("RootLanded"))
+        self.assert_stops(*sample("RootLanded", rootHash=ONE))
+
+    def test_a_vote_with_a_value_that_would_be_refused(self):
+        fields = vote("0x0004")
+        self.assert_good("VotePassed", fields)
+        for field, value in (
+            ("actionCode", "0x0018"),
+            ("actionCode", "0x04"),
+            ("interfaceVersion", "0x0101"),
+        ):
+            with self.subTest(f"{field} {value}"):
+                self.assert_stops("VotePassed", {**fields, field: value})
+        with self.subTest("cancelled code"):
+            fields = vote("0x000e")
+            self.assert_good("VotePassed", fields)
+            self.assert_stops(
+                "VotePassed", {**fields, "cancelledActionCode": "0x0018"}
+            )
+        with self.subTest("own value of another code"):
+            self.assert_stops("VotePassed", {**vote("0x0004"), "newFee": "1"})
+        with self.subTest("another value of the second event"):
+            self.assert_limit("VotePassed", "endsAt", (), (str(2**64),))
 
     def test_the_routes_that_exist(self):
         for route in ("0", "7", "256"):

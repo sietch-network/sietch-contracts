@@ -9,6 +9,7 @@ import re
 from keccak import keccak256, shake256
 from table import (
     AT_ONCE,
+    BLOBS,
     DEPOSIT_CALLS,
     DEPOSITED_RECORD_AT,
     EVENTS,
@@ -126,6 +127,8 @@ def _case(case) -> dict:
         try:
             if label in TREES and "leaves" in _object(fields, "input"):
                 return head | _tree(label, TREES[label], fields)
+            if label == "0x0702" and "blobs" in _object(fields, "input"):
+                return head | _chain(fields)
             return head | _single(label, fields)
         except Refused as refused:
             return head | _refusal(label, str(refused))
@@ -436,6 +439,16 @@ def _single(label: str, fields) -> dict:
     if label == "0x0903":
         found["keyIndex"] = str(int.from_bytes(result[:2], "big"))
     return found
+
+
+def _chain(fields: dict) -> dict:
+    """The last step of the blob chain of these blobs (ADR-101 section 8)."""
+    _check_names(fields, (BLOBS,), "input")
+    value = ZERO
+    for blob in _items(BLOBS, fields["blobs"]):
+        data = _preimage("0x0702", {"previousValue": _hex(value), **blob})
+        value = _hash("0x0702", data)
+    return {"bytes": _hex(data), "result": _hex(value)}
 
 
 def _word(data: bytes) -> bytes:

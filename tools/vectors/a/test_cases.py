@@ -34,6 +34,7 @@ ROUND_LABELS = NODE_LABELS + (
     "0x0101", "0x0102", "0x0103", "0x0105", "0x0106", "0x0107", "0x0108",
     "0x0201", "0x0401", "0x0403", "0x0405", "0x0407", "0x0409",
     "0x0901", "0x0902", "0x0903", "0x0911",
+    "0x0702",
     "0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503",
     "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602",
     "0x0508", "0x050b", "0x050c", "0x050d", "0x050e",
@@ -98,6 +99,7 @@ def real_cases() -> list[dict]:
         "inputs-events-calls.json",
         "inputs-strict-events.json",
         "inputs-reserves.json",
+        "inputs-blob-chain.json",
     ):
         if (VECTORS / name).exists():
             cases += read(name)["cases"]
@@ -604,7 +606,23 @@ def fee_rate_body(fields: dict) -> bytes:
     return reserve_head(fields) + number(fields["unitsPerCredit"], 12)
 
 
+def blob_step_body(fields: dict) -> bytes:
+    """Section 8, "Blob chain": the previous value, then the versioned hash.
+
+    A chain starts with 32 zero bytes and takes the blobs in their order. Its
+    bytes are those of its last step.
+    """
+    if "blobs" not in fields:
+        return raw(fields["previousValue"]) + raw(fields["versionedHash"])
+    value = ZERO
+    for blob in fields["blobs"]:
+        body = value + raw(blob["versionedHash"])
+        value = keccak256(raw("0x0702") + body)
+    return body
+
+
 BODIES = {
+    "0x0702": blob_step_body,
     "0x050f": payment_body,
     "0x0510": new_keys_body,
     "0x0511": fee_rate_body,
@@ -657,6 +675,7 @@ HEAD = {"interfaceVersion": "0x0100", "chainId": "31337"}
 WIDE_SEQUENCE = "16909060"
 
 SAMPLES = {
+    "0x0702": {"previousValue": ONE, "versionedHash": TWO},
     "0x0301": line("oneTimeKey", 0x31),
     "0x0302": line("withdrawalTag", 0x31),
     "0x0303": {"lines": LINES},
@@ -1360,6 +1379,84 @@ class Refusals(unittest.TestCase):
 
         self.assert_refused("path", "0x0104", fields)
 
+    def test_a_value_of_the_wrong_length_in_a_blob_step(self):
+        for name in ("previousValue", "versionedHash"):
+            for value in (ONE[:-2], ONE + "11"):
+                with self.subTest(f"{name} of {len(value) // 2 - 1} bytes"):
+                    fields = self.changed("0x0702", **{name: value})
+                    self.assert_refused("length", "0x0702", fields)
+
+    def test_a_value_of_the_wrong_length_in_a_blob_chain(self):
+        for place in (0, 2):
+            for value in (ONE[:-2], ONE + "11"):
+                with self.subTest(f"{place}, {len(value) // 2 - 1} bytes"):
+                    hashes = list(BLOBS)
+                    hashes[place] = value
+                    self.assert_refused("length", "0x0702", chain(*hashes))
+
+
+def chain(*hashes: str) -> dict:
+    return {"blobs": [{"versionedHash": value} for value in hashes]}
+
+
+# Neither ascending nor descending, so a program that sorts them is seen.
+BLOBS = (TWO, THREE, ONE)
+
+
+class BlobChain(unittest.TestCase):
+    def test_the_six_cases_of_the_inputs(self):
+        found = {
+            case["id"]: case.get("refused", "good")
+            for case in real_output()
+            if case["label"] == "0x0702"
+        }
+
+        self.assertEqual(
+            found,
+            {
+                "blob-chain-first-step": "good",
+                "blob-chain-step": "good",
+                "blob-chain-step-short": "length",
+                "blob-chain-step-long": "length",
+                "blob-chain-three-blobs": "good",
+                "blob-chain-three-blobs-reordered": "good",
+            },
+        )
+
+    def test_a_chain_of_one_two_and_three_blobs(self):
+        for count in (1, 2, 3):
+            with self.subTest(count):
+                fields = chain(*BLOBS[:count])
+                (case,) = work_out([make_case("0x0702", fields)])
+                data = raw("0x0702") + blob_step_body(fields)
+
+                self.assertEqual(
+                    list(case), ["id", "label", "input", "bytes", "result"]
+                )
+                self.assertTrue(raw(case["bytes"]) == data, "bytes")
+                self.assertTrue(raw(case["result"]) == keccak256(data), "hash")
+
+    def test_a_chain_of_one_blob_is_the_step_from_zero(self):
+        step = {"previousValue": h(0), "versionedHash": ONE}
+        one, single = work_out(
+            [
+                make_case("0x0702", chain(ONE), "chain"),
+                make_case("0x0702", step, "step"),
+            ]
+        )
+
+        self.assertTrue(one["bytes"] == single["bytes"], "bytes")
+        self.assertTrue(one["result"] == single["result"], "hash")
+
+    def test_the_order_of_the_blobs_counts(self):
+        results = {case["id"]: case.get("result") for case in real_output()}
+
+        self.assertTrue(
+            results["blob-chain-three-blobs"]
+            != results["blob-chain-three-blobs-reordered"],
+            "blob-chain-three-blobs-reordered",
+        )
+
 
 class Output(unittest.TestCase):
     def test_has_the_order_keys_indent_and_final_newline(self):
@@ -1427,6 +1524,74 @@ class Stops(unittest.TestCase):
 
     def changed(self, label: str, **changes) -> dict:
         return {**LAYOUTS[label][0], **changes}
+
+    def assert_blobs_stop(self, message: str, fields):
+        result = run_cases([make_case("0x0702", fields)])
+
+        self.assert_stops(result, "case probe")
+        self.assertEqual(result[2], f"stopped: case probe: {message}\n")
+
+    def test_at_both_forms_of_a_blob_case(self):
+        self.assert_blobs_stop(
+            "unknown field in input: previousValue, versionedHash",
+            {**chain(ONE), "previousValue": ONE, "versionedHash": TWO},
+        )
+
+    def test_at_half_a_blob_step(self):
+        for name, missing in (
+            ("previousValue", "versionedHash"),
+            ("versionedHash", "previousValue"),
+        ):
+            with self.subTest(name):
+                self.assert_blobs_stop(
+                    f"missing field in input: {missing}", {name: ONE}
+                )
+
+    def test_at_an_empty_input_of_a_blob_case(self):
+        self.assert_blobs_stop(
+            "missing field in input: previousValue, versionedHash", {}
+        )
+
+    def test_at_an_unknown_field_of_a_blob_case(self):
+        for name, fields in (
+            ("step", self.changed("0x0702", surprise="1")),
+            ("chain", {**chain(ONE), "surprise": "1"}),
+        ):
+            with self.subTest(name):
+                self.assert_blobs_stop("unknown field in input: surprise", fields)
+
+    def test_at_blobs_that_are_no_list(self):
+        self.assert_blobs_stop(
+            "blobs is not a list", {"blobs": {"versionedHash": ONE}}
+        )
+
+    def test_at_an_empty_list_of_blobs(self):
+        self.assert_blobs_stop("blobs has 0 entries", {"blobs": []})
+
+    def test_at_a_blob_that_is_no_object(self):
+        self.assert_blobs_stop(
+            "an entry of blobs is not an object", {"blobs": [ONE]}
+        )
+
+    def test_at_a_blob_without_its_hash(self):
+        self.assert_blobs_stop(
+            "missing field in an entry of blobs: versionedHash",
+            {"blobs": [{}]},
+        )
+
+    def test_at_a_blob_with_another_field(self):
+        self.assert_blobs_stop(
+            "unknown field in an entry of blobs: previousValue",
+            {"blobs": [{"versionedHash": ONE, "previousValue": ONE}]},
+        )
+
+    def test_at_an_unknown_blob_name_before_a_refused_hash(self):
+        fields = chain(ONE[:-2], TWO)
+        fields["blobs"][1]["surprise"] = "1"
+
+        self.assert_blobs_stop(
+            "unknown field in an entry of blobs: surprise", fields
+        )
 
     def test_at_a_label_it_does_not_know(self):
         for label in ("0x9999", "0x040A", "0x0701"):

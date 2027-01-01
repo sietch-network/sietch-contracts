@@ -204,6 +204,9 @@ LINE = (
 LINE_LABELS = ("0x0301", "0x0302")
 LINES = Items("lines", range(1, 33), label="0x0302", reason="line-count")
 
+# The blobs of a chain of 0x0702: at least one. The ADR names no upper limit.
+BLOBS = Items("blobs", range(1, 2**64), fields=(Bytes("versionedHash"),))
+
 SEATS = Items(
     "seats",
     range(20, 21),
@@ -577,6 +580,8 @@ FIELDS = {
         amount("gasDeposit"),
         Bytes("rootHash"),
     ),
+    # One step of the blob chain.
+    "0x0702": (Bytes("previousValue"), Bytes("versionedHash")),
     "0x0901": (
         Bytes("seed"),
         GENERATION,

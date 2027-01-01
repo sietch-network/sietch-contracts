@@ -126,7 +126,7 @@ contract AccessProbe {
 ///
 /// The tests run in Forge's isolation mode, which the last line of this comment sets.
 /// There a call that a test makes with `call` is a transaction of its own: the accounts
-/// and the storage it reaches are cold, and `vm.lastCallGas` gives the gas of the whole
+/// and the storage it reaches are cold, and `vm.lastFrameGas` gives the gas of the whole
 /// transaction, as the EVM of the test works it out with the floor of EIP-7623. A
 /// `staticcall` is no transaction: it starts as cold, and its gas is execution alone.
 /// The first two tests show this, and fail without the isolation mode.
@@ -351,7 +351,7 @@ contract BackupApprovalGasTest is Test {
 
         bool answered;
         (answered, answer) = target.call(callData);
-        Vm.Gas memory gas = vm.lastCallGas();
+        Vm.Gas memory gas = vm.lastFrameGas();
 
         assertTrue(answered, "the measured call reverted");
         assertEq(gas.gasRefunded, 0);
@@ -368,7 +368,7 @@ contract BackupApprovalGasTest is Test {
         returns (uint256)
     {
         (bool answered,) = target.staticcall(callData);
-        Vm.Gas memory gas = vm.lastCallGas();
+        Vm.Gas memory gas = vm.lastFrameGas();
 
         assertTrue(answered, "the static call reverted");
         return gas.gasTotalUsed;

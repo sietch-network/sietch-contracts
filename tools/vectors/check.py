@@ -24,6 +24,7 @@ WAITING_INPUTS = (
     "inputs-strict-events.json",
     "inputs-reserves.json",
     "inputs-root-vote-events.json",
+    "inputs-blob-chain.json",
 )
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
@@ -36,7 +37,7 @@ LOWEST_GENERATION = 0x8000
 LATER_ROUNDS = frozenset(
     """
     0x0203 0x0204
-    0x0701 0x0702
+    0x0701
     0x0801 0x0802 0x0803 0x0804 0x0805 0x0806 0x0807
     0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
     0x090c 0x090d 0x090e 0x090f 0x0910 0x0911 0x0912 0x0913
@@ -134,6 +135,12 @@ KEY_LIST = "newKeys"
 # that is decoded and invalid. A refused case of the three labels names its kind in `failure`.
 FAILURES = ("undecodable", "invalid")
 
+# The blob chain step (ADR-101 section 8). A case is one step or a whole chain, a list of
+# blobs, and its input has the fields of that form and no other.
+BLOB_CHAIN = "0x0702"
+STEP_FIELDS = frozenset({"previousValue", "versionedHash"})
+CHAIN_FIELDS = frozenset({"blobs"})
+
 REASONS = frozenset(
     """
     length leftover unknown-code version position deposit-number share-zero amount
@@ -181,10 +188,10 @@ HEX_FIELDS = frozenset(
     nameAndKeysHash networkHash networkName newAddress newOracleContract newRootContract
     newSetHash nextSetHash node noteHash noteLeaf noteTreeRoot number oldKey oldMarker1
     oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap parentRootHash
-    payAddress payHash payerSecret previousMessageHash publicKey randomNumber randomness
-    receiver requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
+    payAddress payHash payerSecret previousMessageHash previousValue publicKey randomNumber
+    randomness receiver requestAnswersRoot rootContract rootHash salt secondMarker secondNewKey seed
     sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
-    spendSecretHash stateHashBefore taggingBlockHash token validatorSeats value
+    spendSecretHash stateHashBefore taggingBlockHash token validatorSeats value versionedHash
     votingKeyMlDsa votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
     """.split()
 )
@@ -220,6 +227,7 @@ GROUP_FIELDS = frozenset(
     {
         "additions",
         "addresses",
+        "blobs",
         "changedSibling",
         "leaves",
         "lines",
@@ -337,6 +345,30 @@ def check_fields(fields: dict, forbidden: dict, file: str):
                 check_fields(item, forbidden, file)
         else:
             raise Refused(f"unknown field {name}")
+
+
+def names_in(held) -> set[str]:
+    """The names of the fields at any depth."""
+    if isinstance(held, dict):
+        return set(held).union(*map(names_in, held.values()))
+    if isinstance(held, list):
+        return set().union(*map(names_in, held))
+    return set()
+
+
+def check_blob_chain(fields: dict):
+    if fields.keys() == STEP_FIELDS:
+        return
+    if fields.keys() != CHAIN_FIELDS:
+        raise Refused(
+            f"a case of label {BLOB_CHAIN} has previousValue and versionedHash, or blobs, "
+            "and no other field"
+        )
+    blobs = fields["blobs"]
+    if not isinstance(blobs, list) or not blobs:
+        raise Refused("field blobs is not a list with at least one entry")
+    if any(blob.keys() != {"versionedHash"} for blob in blobs):
+        raise Refused("each entry of blobs holds versionedHash and nothing else")
 
 
 def check_hash_before(fields: dict):
@@ -485,6 +517,10 @@ def check_case(case: dict, lengths: dict, file: str):
     if not isinstance(case["input"], dict):
         raise Refused("input is not an object")
     check_fields(case["input"], forbidden, file)
+    if label == BLOB_CHAIN:
+        check_blob_chain(case["input"])
+    elif misplaced := names_in(case["input"]) & (STEP_FIELDS | CHAIN_FIELDS):
+        raise Refused(f"field {min(misplaced)} is only for a case of label {BLOB_CHAIN}")
     if label in RESERVE_FIELDS:
         check_hash_before(case["input"])
     if "numberOfKeys" in case["input"] and not (label == NEW_KEYS and "refused" in case):
@@ -623,6 +659,9 @@ def coverage_problems(cases: list, lengths: dict) -> list[str]:
             for change, word in ((-1, "short"), (1, "long")):
                 if change not in changes:
                     found.append(f"{name} has no refused case that is one byte too {word}")
+        # One step alone does not show how the running value is carried to the next blob.
+        if label == BLOB_CHAIN and all(len(fields.get("blobs", ())) < 2 for fields in good):
+            found.append(f"{name} has no good chain of two blobs or more")
     return found
 
 

@@ -628,19 +628,14 @@ class Event:
     # The values, each in a word of 32 bytes with zeros in front. None for
     # Deposited, whose data is laid out around a record.
     words: tuple = ()
-    # Whether a padding byte that is not zero is refused as padding. For the
-    # other events no text names a refusal.
-    padding_refused: bool = False
 
 
 _ROOT_ENDED = (Bytes("rootHash"), Number("restartNumber", 8))
 
 EVENTS = {
     "Deposited": Event("Deposited(bytes,address)", 320),
-    "RootRejected": Event(
-        "RootRejected(bytes32,uint64)", 64, _ROOT_ENDED, True
-    ),
-    "RootVoided": Event("RootVoided(bytes32,uint64)", 64, _ROOT_ENDED, True),
+    "RootRejected": Event("RootRejected(bytes32,uint64)", 64, _ROOT_ENDED),
+    "RootVoided": Event("RootVoided(bytes32,uint64)", 64, _ROOT_ENDED),
     "RootDelayed": Event(
         "RootDelayed(bytes32,uint8,uint8)",
         96,
@@ -649,7 +644,6 @@ EVENTS = {
             Bytes("ownerSeats", 1, holds=_only_seats(OWNER_SEATS)),
             Bytes("watcherSeats", 1, holds=_only_seats(WATCHER_SEATS)),
         ),
-        True,
     ),
     "PayoutRefused": Event(
         "PayoutRefused(uint8,bytes32,bytes32,address)",
@@ -682,7 +676,6 @@ EVENTS = {
             Bytes("oldSpend2"),
             Number("vault", 1),
         ),
-        True,
     ),
 }
 # The routes of PayoutRefused that have no line ID: exit claim and refund.
@@ -694,6 +687,71 @@ DEPOSITED_RECORD_AT = 64
 SANCTIONS_QUESTION = "isSanctioned(address)"
 # The 4 bytes of the selector and one word.
 SANCTIONS_QUESTION_LENGTH = 36
+
+
+@dataclass(frozen=True)
+class Fixed:
+    """Bytes that a layout fixes, with both ends, as ADR-117 counts them."""
+
+    first: int
+    last: int
+    # What the bytes may be, read as one big-endian number.
+    allowed: range | tuple = (0,)
+    reason: str = "padding"
+    # The row holds in an ExitEntry of this kind only.
+    only_kind: int | None = None
+
+
+# The byte of an ExitEntry that holds its kind.
+EXIT_ENTRY_KIND_AT = 63
+
+# ADR-117 point 2, the whole list for the six events and the question. Every
+# other byte may have any value. The lengths are in EVENTS and above.
+FIXED = {
+    "Deposited": (
+        Fixed(0, 31, (DEPOSITED_RECORD_AT,)),
+        Fixed(32, 43),
+        # The length of the record is read before the zero bytes in front of
+        # it, so that data with both wrong is refused for its length.
+        Fixed(95, 95, (203,), "length"),
+        Fixed(64, 94),
+        Fixed(96, 97, (0x0601,), "unknown-code"),
+        Fixed(100, 107, range(1, 2**32), "deposit-number"),
+        Fixed(246, 246, (1,), "version"),
+        Fixed(299, 319),
+    ),
+    "RootRejected": (Fixed(32, 55),),
+    "RootVoided": (Fixed(32, 55),),
+    "RootDelayed": (Fixed(32, 62), Fixed(64, 94)),
+    "PayoutRefused": (
+        Fixed(0, 30),
+        Fixed(31, 31, range(1, 7), "unknown-code"),
+        Fixed(96, 107),
+    ),
+    "ExitEntry": (
+        Fixed(32, 62),
+        Fixed(
+            EXIT_ENTRY_KIND_AT,
+            EXIT_ENTRY_KIND_AT,
+            (0, 2, 3, 4, 5, 6),
+            "unknown-code",
+        ),
+        Fixed(96, 115),
+        Fixed(128, 151),
+        Fixed(160, 183),
+        Fixed(192, 203),
+        Fixed(224, 235),
+        Fixed(256, 279),
+        # In front of the request number of a forced debt.
+        Fixed(320, 343, only_kind=4),
+        Fixed(416, 446),
+    ),
+    "isSanctioned": (
+        # The first 4 bytes of Keccak-256 of the text of the question.
+        Fixed(0, 3, (0xDF592F7D,), "unknown-code"),
+        Fixed(4, 15),
+    ),
+}
 
 # The calls that start with a deposit record: what follows it, and the length.
 DEPOSIT_CALLS = {

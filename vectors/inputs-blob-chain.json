@@ -1,0 +1,75 @@
+{
+  "interfaceVersion": "0x0100",
+  "cases": [
+    {
+      "id": "blob-chain-first-step",
+      "label": "0x0702",
+      "input": {
+        "previousValue": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "versionedHash": "0x015152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+      }
+    },
+    {
+      "id": "blob-chain-step",
+      "label": "0x0702",
+      "input": {
+        "previousValue": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "versionedHash": "0x015152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+      }
+    },
+    {
+      "id": "blob-chain-step-short",
+      "label": "0x0702",
+      "input": {
+        "previousValue": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "versionedHash": "0x015152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e"
+      },
+      "refused": "length",
+      "madeFrom": "blob-chain-step"
+    },
+    {
+      "id": "blob-chain-step-long",
+      "label": "0x0702",
+      "input": {
+        "previousValue": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "versionedHash": "0x015152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6fff"
+      },
+      "refused": "length",
+      "madeFrom": "blob-chain-step"
+    },
+    {
+      "id": "blob-chain-three-blobs",
+      "label": "0x0702",
+      "input": {
+        "blobs": [
+          {
+            "versionedHash": "0x015152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "versionedHash": "0x017172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          },
+          {
+            "versionedHash": "0x019192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blob-chain-three-blobs-reordered",
+      "label": "0x0702",
+      "input": {
+        "blobs": [
+          {
+            "versionedHash": "0x019192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+          },
+          {
+            "versionedHash": "0x015152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+          },
+          {
+            "versionedHash": "0x017172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          }
+        ]
+      }
+    }
+  ]
+}

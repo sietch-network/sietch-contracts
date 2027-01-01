@@ -96,6 +96,7 @@ def real_cases() -> list[dict]:
         "inputs-next.json",
         "inputs-round-2b.json",
         "inputs-events-calls.json",
+        "inputs-strict-events.json",
         "inputs-reserves.json",
     ):
         if (VECTORS / name).exists():

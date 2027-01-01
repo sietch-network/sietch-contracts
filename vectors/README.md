@@ -7,6 +7,7 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
+| `inputs-blob-chain.json` | Inputs of the cases of the blob chain step `0x0702`, which wait until both programs know it |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
@@ -15,7 +16,7 @@ Shared test vectors for the interface version `0x0100`.
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json` and `inputs-root-vote-events.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json` and `inputs-blob-chain.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -274,6 +275,25 @@ A message that is one byte short or long, and one whose number of keys does not 
 
 `check.py` asks of each of the three labels a good case, a refused case that is one byte short and one that is long. `0x0510` has no fixed length and is asked for them too, the changed field being one `key` of `newKeys`. A case with `numberOfKeys` counts for neither. A good case in which all numbers differ and all hex values differ is asked of each label over every field that the table gives a good case of it: such a case has `previousMessageHash` and not `messageBefore`, and in `0x0510` each `key` counts among its hex values. `previous-hash` is a reason of these three labels only, and `seat-keys` of `0x0503` only.
 
+### Blob chain
+
+`0x0702` is one step of the blob chain. The words are those of ADR-101 section 8, which alone says how each value is laid out.
+
+| Name | Labels | Words of the ADR |
+| --- | --- | --- |
+| `previousValue` | `0x0702` | Previous value |
+| `versionedHash` | `0x0702` | The blob's versioned hash |
+| `blobs` | `0x0702` | For each blob |
+
+A case has exactly one of two forms, with no other field in its input:
+
+* One step has `previousValue` and `versionedHash`.
+* A chain has `blobs`, a list of at least one object, each with `versionedHash` alone. It gives no starting value, because the ADR fixes it, and no value in between, which would be a worked-out value.
+
+These three fields stand in no case of another label. `check.py` asks of `0x0702` a good case, a refused case that is one byte short, one that is long, and a good chain of two blobs or more.
+
+Two chains hold the same three blobs in two orders. With one chain alone, a program that sorts the blobs, forwards or backwards, could go unseen: it is right wherever the given order is already the sorted one. No sorting is right for both chains.
+
 ### Events, the sanctions question and calls
 
 Fourteen things of ADR-101 section 10 have cases and no label number: the events `Deposited`, `RootRejected`, `RootVoided`, `RootDelayed`, `PayoutRefused`, `ExitEntry`, `RootLanded`, `RootConfirmed`, `VotePassed` and `BackupSwitched`, the question `isSanctioned`, and the inputs of the calls `refundDeposit`, `payExit` and `collectDepositFee`. A case holds the name in `label` in place of a number, spelled as here. `check.py` holds the fourteen names. `labels.json` holds none of them, because it equals the label table of the ADR.
@@ -381,6 +401,7 @@ A program writes one object with `interfaceVersion` and `cases`, the cases in th
 | --- | --- |
 | Good | `bytes`: everything that was hashed, label included. `result`: the output of the hash function. `bytes` is left out where nothing was hashed, also for one node |
 | Good tree | `bytes` and `result` of the root, then `path` if the case has `pathOf`: the bytes of that path. `bytes` is left out where nothing was hashed |
+| Good chain of `0x0702` | `bytes` and `result` of its last step |
 | Refused | `refused`: the reason that the program found |
 | Refused, of `0x050f`, `0x0510` or `0x0511` | `refused`, then `failure`: the kind that the program found, `undecodable` or `invalid` |
 | Good, of a name | `bytes`: the event data, the question or the input of the call. For an event then `topic`: its first topic. There is no `result` |

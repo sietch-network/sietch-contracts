@@ -24,6 +24,7 @@ from test_cases import (
     make_case,
     number,
     raw,
+    real_cases,
     real_output,
     record_body,
     run_cases,
@@ -54,8 +55,8 @@ LENGTHS = {
     "collectDepositFee": 203,
 }
 PAY_EXIT_LENGTHS = {"2": 194, "3": 194, "4": 257, "5": 257, "6": 235}
-# The events in which a padding byte that is not zero is refused, and where
-# their padding stands: from, up to and not including.
+# Where the padding stands in the four events of Padding.PROBES: from, up to
+# and not including.
 PADDING = {
     "RootRejected": ((32, 56),),
     "RootVoided": ((32, 56),),
@@ -66,6 +67,24 @@ PADDING = {
     ),
 }
 FAULT_FIELDS = ("extraBytes", "missingBytes", "recordLength", "changedByte")
+# ADR-117 point 2, typed a second time: the ranges that are zero, with both
+# ends. The bytes of a code or a number have their values in EveryByte.
+ZEROS = {
+    "Deposited": ((0, 30), (32, 43), (64, 94), (299, 319)),
+    "RootRejected": ((32, 55),),
+    "RootVoided": ((32, 55),),
+    "RootDelayed": ((32, 62), (64, 94)),
+    "PayoutRefused": ((0, 30), (96, 107)),
+    "ExitEntry": (
+        (32, 62), (96, 115), (128, 151), (160, 183), (192, 203), (224, 235),
+        (256, 279), (416, 446),
+    ),
+    "isSanctioned": ((4, 15),),
+}
+# In an ExitEntry of kind 4 only, in front of the request number.
+ZEROS_OF_KIND_4 = (320, 343)
+NUMBER = "deposit-number"
+CODE = "unknown-code"
 
 
 def word(value: bytes) -> bytes:
@@ -421,12 +440,19 @@ class Lengths(Probes):
     def test_another_number_in_the_length_of_the_record(self):
         name, fields = sample("Deposited")
         data = deposited(fields)
-        for length in (0, 202, 204, 256 + 203, 2**256 - 1):
+        for length, reason in (
+            (0, "length"),
+            (202, "length"),
+            (204, "length"),
+            # Byte 95 says 203, and byte 94 in front of it is not zero.
+            (256 + 203, "padding"),
+            (2**256 - 1, "length"),
+        ):
             with self.subTest(length):
                 faulty = {**fields, "recordLength": str(length)}
                 expected = data[:64] + number(length, 32) + data[96:]
                 self.assertEqual(len(expected), 320)
-                self.assert_refused("length", name, faulty, expected)
+                self.assert_refused(reason, name, faulty, expected)
 
     def test_a_record_length_that_its_word_cannot_hold(self):
         name, fields = sample("Deposited", recordLength=str(2**256))
@@ -479,13 +505,50 @@ class Padding(Probes):
     def test_a_changed_byte_that_is_no_padding(self):
         for name, probe in self.PROBES.items():
             others = set(range(LENGTHS[name])) - self.padding_of(name)
+            if name == "ExitEntry":
+                others -= {63}  # The kind: the next two tests.
             self.assert_no_padding(probe, sorted(others))
+
+    def test_a_changed_kind_of_an_exit_entry(self):
+        # Bytes 320 to 343 are zero here, so no kind of the layout finds them.
+        name, fields = sample("ExitEntry claim")
+        data = exit_entry(fields)
+        for kind in (1, 7):
+            with self.subTest(kind):
+                faulty = {**fields, "changedByte": changed_byte(63, kind)}
+                expected = data[:63] + bytes([kind]) + data[64:]
+                self.assert_refused("unknown-code", name, faulty, expected)
+        for kind in (0, 2, 3, 4, 5, 6):
+            with self.subTest(kind):
+                faulty = {**fields, "changedByte": changed_byte(63, kind)}
+                self.assert_stops(name, faulty)
+
+    def test_a_kind_changed_to_4_in_front_of_other_bytes(self):
+        # Read as kind 4, its bytes 320 to 343 have to be zero.
+        name, fields = sample("ExitEntry change")
+        data = exit_entry(fields)
+        faulty = {**fields, "changedByte": changed_byte(63, 4)}
+
+        expected = data[:63] + b"\x04" + data[64:]
+        self.assert_refused("padding", name, faulty, expected)
 
     def test_the_zero_bytes_in_front_of_a_request_number(self):
         name, fields = sample("ExitEntry forced debt")
-        self.assertEqual(exit_entry(fields)[320:344], bytes(24))
+        data = exit_entry(fields)
+        self.assertEqual(data[320:344], bytes(24))
+        for at in range(320, 344):
+            with self.subTest(at):
+                faulty = {**fields, "changedByte": changed_byte(at)}
+                expected = data[:at] + b"\x01" + data[at + 1 :]
+                self.assert_refused("padding", name, faulty, expected)
 
-        self.assert_no_padding("ExitEntry forced debt", range(320, 344))
+        # For every other kind these are free bytes.
+        for probe in (
+            "ExitEntry change", "ExitEntry claim", "ExitEntry slow debt",
+            "ExitEntry late Quick debt", "ExitEntry refund",
+            "ExitEntry cancelled",
+        ):
+            self.assert_no_padding(probe, range(320, 344))
 
     def test_a_changed_byte_past_the_end(self):
         for name, probe in self.PROBES.items():
@@ -494,20 +557,166 @@ class Padding(Probes):
                     _, fields = sample(probe, changedByte=changed_byte(at))
                     self.assert_stops(name, fields)
 
-    def test_no_reason_is_named_for_the_other_names(self):
+    def test_a_changed_byte_of_the_other_names(self):
         # Every byte below is zero in the good data or, at 95, the length of
         # the record.
-        for probe, offsets in (
-            ("Deposited", (0, 32, 64, 95, 299, 319)),
-            ("PayoutRefused 1", (0, 96)),
-            ("isSanctioned", (4,)),
+        for probe, rows in (
+            (
+                "Deposited",
+                (
+                    (0, "padding"), (32, "padding"), (64, "padding"),
+                    (95, "length"), (299, "padding"), (319, "padding"),
+                ),
+            ),
+            ("PayoutRefused 1", ((0, "padding"), (96, "padding"))),
+            ("isSanctioned", ((4, "padding"),)),
         ):
             name, fields = sample(probe)
-            self.assert_good(name, fields)
-            for at in offsets:
+            data = EXPECTED[name](fields)
+            for at, reason in rows:
                 with self.subTest(f"{name} {at}"):
                     faulty = {**fields, "changedByte": changed_byte(at)}
-                    self.assert_stops(name, faulty)
+                    expected = data[:at] + b"\x01" + data[at + 1 :]
+                    self.assert_refused(reason, name, faulty, expected)
+
+        # ADR-117 point 2 fixes bytes 0 to 3 of the question as df592f7d.
+        name, fields = sample("isSanctioned")
+        with self.subTest(f"{name} 0"):
+            faulty = {**fields, "changedByte": changed_byte(0, 0x01)}
+            expected = bytes.fromhex("01592f7d" + "00" * 12 + "61" * 20)
+            self.assert_refused("unknown-code", name, faulty, expected)
+
+    def test_the_deposit_number_of_the_record(self):
+        name, fields = sample("Deposited", depositNumber="7")
+        data = deposited(fields)
+        # 107 is the last byte of the number, and 103 the byte of 2^32.
+        for at, value in ((107, 0x00), (103, 0x01)):
+            with self.subTest(f"{at} {value}"):
+                faulty = {**fields, "changedByte": changed_byte(at, value)}
+                expected = data[:at] + bytes([value]) + data[at + 1 :]
+                self.assert_refused("deposit-number", name, faulty, expected)
+
+
+class EveryByte(Probes):
+    """ADR-117, byte by byte: a changed value gives the reason of the table,
+    and any other byte may have any value.
+    """
+
+    SAMPLES = (
+        ("Deposited", {"depositNumber": "7"}),
+        ("RootRejected", {}),
+        ("RootVoided", {}),
+        ("RootDelayed", {}),
+        ("PayoutRefused 1", {}),
+        ("ExitEntry forced debt", {}),
+        ("ExitEntry change", {}),
+        ("isSanctioned", {}),
+    )
+    # The bytes of a code or a number: values chosen by hand, and the reason.
+    CHOSEN = {
+        "Deposited": {
+            31: dict.fromkeys((0x00, 0x3F, 0x41, 0xC0), "padding"),
+            95: dict.fromkeys((0, 202, 204), "length"),
+            96: dict.fromkeys((0x00, 0x05, 0x07), CODE),
+            97: dict.fromkeys((0x00, 0x02), CODE),
+            **{at: {0x01: NUMBER, 0x80: NUMBER} for at in range(100, 104)},
+            # Still below 2^32. Read with byte 108 as well, it would not be.
+            **{at: {0x01: None, 0xFF: None} for at in range(104, 107)},
+            107: {0x00: NUMBER, 0x01: None, 0xFF: None},
+            246: {0x00: "version", 0x02: "version"},
+        },
+        "PayoutRefused 1": {
+            31: {0: CODE, 7: CODE, 0x81: CODE, 2: None, 6: None},
+        },
+        "ExitEntry forced debt": {
+            63: {
+                1: CODE, 7: CODE, 0x84: CODE,
+                0: None, 2: None, 3: None, 5: None, 6: None,
+            },
+        },
+        "ExitEntry change": {
+            63: {
+                1: CODE, 7: CODE, 0x85: CODE,
+                0: None, 2: None, 3: None, 6: None,
+                4: "padding",  # Its bytes 320 to 343 are not zero.
+            },
+        },
+        "isSanctioned": {
+            at: {0x00: CODE, 0xFF: CODE} for at in range(4)
+        },
+    }
+
+    def changes(self, probe: str, name: str, data: bytes):
+        """Every byte of the data with the values to try and their reasons."""
+        ranges = ZEROS[name]
+        if probe == "ExitEntry forced debt":
+            ranges += (ZEROS_OF_KIND_4,)
+        zeros = {at for first, last in ranges for at in range(first, last + 1)}
+        chosen = self.CHOSEN.get(probe, {})
+        for at in range(len(data)):
+            if at in chosen:
+                values = chosen[at]
+            elif at in zeros:
+                values = {0x01: "padding", 0x80: "padding"}
+            else:
+                values = {data[at] ^ 0x01: None, data[at] ^ 0x80: None}
+            for value, reason in values.items():
+                self.assertNotEqual(value, data[at], f"{probe} {at}")
+                yield at, value, reason
+
+    def test_by_the_reader(self):
+        for probe, given in self.SAMPLES:
+            name, fields = sample(probe, **given)
+            data = EXPECTED[name](fields)
+            for at, value, reason in self.changes(probe, name, data):
+                with self.subTest(f"{probe} {at} {value}"):
+                    faulty = data[:at] + bytes([value]) + data[at + 1 :]
+
+                    self.assertEqual(cases.fault_in(name, faulty), reason)
+
+    def test_by_changed_byte(self):
+        """The same through the program, which stops where there is no fault."""
+        for probe, given in self.SAMPLES:
+            name, fields = sample(probe, **given)
+            data = EXPECTED[name](fields)
+            for at, value, reason in self.changes(probe, name, data):
+                with self.subTest(f"{probe} {at} {value}"):
+                    faulty = {**fields, "changedByte": changed_byte(at, value)}
+                    if reason is None:
+                        self.assert_stops(name, faulty)
+                    else:
+                        expected = data[:at] + bytes([value]) + data[at + 1 :]
+                        self.assert_refused(reason, name, faulty, expected)
+            with self.subTest(f"{probe} past the end"):
+                past = {**fields, "changedByte": changed_byte(len(data))}
+                self.assert_stops(name, past)
+            for at in range(len(data)):
+                with self.subTest(f"{probe} {at} as it is"):
+                    same = {**fields, "changedByte": changed_byte(at, data[at])}
+                    self.assert_stops(name, same)
+
+    def test_the_cases_of_the_inputs(self):
+        by_id = {case["id"]: case for case in real_cases()}
+        changed = [
+            case
+            for case in by_id.values()
+            if case["label"] in NAMES and "changedByte" in case["input"]
+        ]
+        # Only the cases of ADR-117 have these two reasons.
+        self.assertLessEqual(
+            {"unknown-code", "version"}, {case["refused"] for case in changed}
+        )
+        found = {case["id"]: case for case in real_output()}
+        for case in changed:
+            with self.subTest(case["id"]):
+                name, change = case["label"], case["input"]["changedByte"]
+                good = by_id[case["madeFrom"]]["input"]
+                data = bytearray(EXPECTED[name](good))
+                data[int(change["offset"])] = raw(change["value"])[0]
+                output = found[case["id"]]
+
+                self.assertEqual(output["refused"], case["refused"])
+                self.assertTrue(raw(output["bytes"]) == data, "bytes")
 
 
 class StrictReader(unittest.TestCase):
@@ -535,14 +744,98 @@ class StrictReader(unittest.TestCase):
 
     def test_the_length_of_the_record(self):
         data = deposited(SAMPLES["Deposited"][1])
-        for at, value in ((95, 202), (95, 204), (64, 1), (94, 1)):
+        for at, value, reason in (
+            (95, 202, "length"),
+            (95, 204, "length"),
+            (64, 1, "padding"),
+            (94, 1, "padding"),
+        ):
             with self.subTest(f"{at} {value}"):
                 faulty = bytearray(data)
                 faulty[at] = value
 
                 found = cases.fault_in("Deposited", bytes(faulty))
 
+                self.assertEqual(found, reason)
+
+    def test_byte_95_is_read_before_the_bytes_in_front_of_it(self):
+        data = deposited(SAMPLES["Deposited"][1])
+        for at in (64, 94):
+            with self.subTest(at):
+                faulty = bytearray(data)
+                faulty[at], faulty[95] = 1, 202
+
+                found = cases.fault_in("Deposited", bytes(faulty))
+
                 self.assertEqual(found, "length")
+
+    def test_the_deposit_number_is_one_number(self):
+        data = deposited(SAMPLES["Deposited"][1])
+        for deposit, reason in (
+            (0, "deposit-number"),
+            (1, None),
+            (2**32 - 1, None),
+            (2**32, "deposit-number"),
+            (2**64 - 1, "deposit-number"),
+        ):
+            with self.subTest(deposit):
+                faulty = data[:100] + number(deposit, 8) + data[108:]
+
+                self.assertEqual(cases.fault_in("Deposited", faulty), reason)
+
+    def test_the_kind_of_an_exit_entry_is_read_from_the_bytes(self):
+        for probe, reason in (
+            ("ExitEntry forced debt", "padding"),
+            ("ExitEntry slow debt", None),
+        ):
+            faulty = bytearray(exit_entry(SAMPLES[probe][1]))
+            faulty[320] = 1
+            # The kind that payExit is told says nothing about an event.
+            for told in (None, "2", "4"):
+                with self.subTest(f"{probe} {told}"):
+                    found = cases.fault_in("ExitEntry", bytes(faulty), told)
+
+                    self.assertEqual(found, reason)
+
+    def test_a_bit_for_a_seat_that_does_not_exist(self):
+        data = root_delayed(SAMPLES["RootDelayed"][1])
+        for at, value in ((63, 0x80), (95, 0x20)):
+            with self.subTest(at):
+                faulty = data[:at] + bytes([value]) + data[at + 1 :]
+
+                self.assertIsNone(cases.fault_in("RootDelayed", faulty))
+
+    def test_values_that_do_not_fit_together(self):
+        # ADR-117 point 5: a reader checks bytes, not sense.
+        for what, name, data in (
+            (
+                "a line ID on a claim",
+                "PayoutRefused",
+                payout_refused({**REFUSED_PAYOUT, "route": "5"}),
+            ),
+            (
+                "a line ID on a refund",
+                "PayoutRefused",
+                payout_refused({**REFUSED_PAYOUT, "route": "6"}),
+            ),
+            (
+                "an owner of a slow debt",
+                "ExitEntry",
+                exit_entry({**DEBT, "owner": b(1, 20)}),
+            ),
+            (
+                "values after a cancelled claim",
+                "ExitEntry",
+                exit_entry({**ENTRY, "entryKind": "0"}),
+            ),
+            (
+                "no vault",
+                "ExitEntry",
+                exit_entry({**ENTRY, "vault": "0"}),
+            ),
+        ):
+            with self.subTest(what):
+                self.assertIsNone(cases.fault_in(name, data))
 
     def test_a_padding_byte(self):
         for name, at in (
@@ -783,7 +1076,8 @@ class Stops(Probes):
                 with self.subTest(f"{probe} recordLength"):
                     faulty = {**fields, "recordLength": "202"}
                     self.assert_stops(name, faulty)
-            if name not in EVENT_NAMES:
+            # The three calls: ADR-117 fixes no byte of theirs.
+            if name in ("refundDeposit", "payExit", "collectDepositFee"):
                 with self.subTest(f"{probe} changedByte"):
                     faulty = {**fields, "changedByte": changed_byte(0)}
                     self.assert_stops(name, faulty)

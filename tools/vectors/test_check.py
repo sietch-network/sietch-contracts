@@ -173,6 +173,8 @@ class Made(unittest.TestCase):
         self.events = {"interfaceVersion": "0x0100", "cases": made_up_named_cases()}
         # None: there is no inputs-reserves.json.
         self.reserves = None
+        # None: there is no inputs-blob-chain.json.
+        self.blob_chain = None
 
     def case(self, identifier: str) -> dict:
         return next(case for case in self.inputs["cases"] if case["id"] == identifier)
@@ -190,6 +192,8 @@ class Made(unittest.TestCase):
             (self.folder / "inputs-events-calls.json").write_text(json.dumps(self.events))
         if self.reserves is not None:
             (self.folder / "inputs-reserves.json").write_text(json.dumps(self.reserves))
+        if self.blob_chain is not None:
+            (self.folder / "inputs-blob-chain.json").write_text(json.dumps(self.blob_chain))
 
     def found(self) -> list[str]:
         self.write()
@@ -1398,6 +1402,16 @@ class RootVoteEventsFile(RoundFile):
         super().write()
         if self.root_vote is not None:
             (self.folder / self.NAME).write_text(json.dumps(self.root_vote))
+
+
+class BlobChainFile(RoundFile):
+    """inputs-blob-chain.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-blob-chain.json"
+
+    def new_cases(self, *cases) -> dict:
+        self.blob_chain = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.blob_chain
 
 
 class KeyPathFields(Made):
@@ -3686,6 +3700,226 @@ class TheCommittedReserveCases(unittest.TestCase):
                 found.append((number, key))
         self.assertEqual(sorted(key for _, key in found), sorted(ZERO_KEYS))
         self.assertEqual(len({number for number, _ in found}), 2)
+
+
+# SIE-568, table "Form": the two forms of a case of 0x0702.
+BLOB_STEP = {"previousValue": "0x1011", "versionedHash": "0x0121"}
+BLOB_CHAIN = {"blobs": [{"versionedHash": "0x0131"}, {"versionedHash": "0x0141"}]}
+ONE_FORM = (
+    "a case of label 0x0702 has previousValue and versionedHash, or blobs, and no other field"
+)
+
+
+def made_up_blob_cases() -> list:
+    """What the check asks of 0x0702: a good step, the same with a versioned hash one byte
+    short and one byte long, and a good chain of two blobs."""
+    step = {"id": "step", "label": "0x0702", "input": dict(BLOB_STEP)}
+    wrong = [
+        {
+            "id": f"step-{word}",
+            "label": "0x0702",
+            "input": {**BLOB_STEP, "versionedHash": value},
+            "refused": "length",
+            "madeFrom": "step",
+        }
+        for word, value in (("short", "0x01"), ("long", "0x012122"))
+    ]
+    chain = {"id": "chain", "label": "0x0702", "input": copy.deepcopy(BLOB_CHAIN)}
+    return [step, *wrong, chain]
+
+
+class BlobChain(Made):
+    """The made-up cases of the blob chain step, in the file where they wait."""
+
+    def setUp(self):
+        super().setUp()
+        self.labels.append(label("0x0702", "66"))
+        self.blob_chain = {"interfaceVersion": "0x0100", "cases": made_up_blob_cases()}
+
+    def blob_case(self, identifier: str) -> dict:
+        return next(case for case in self.blob_chain["cases"] if case["id"] == identifier)
+
+    def remove(self, *identifiers: str):
+        self.blob_chain["cases"] = [
+            case for case in self.blob_chain["cases"] if case["id"] not in identifiers
+        ]
+
+    def add(self, fields: dict):
+        """A further good case m."""
+        self.blob_chain["cases"].append({"id": "m", "label": "0x0702", "input": fields})
+
+
+class FormsOfABlobCase(BlobChain):
+    def assert_refused_form(self, *inputs: dict):
+        for fields in inputs:
+            with self.subTest(fields=fields):
+                self.setUp()
+                self.add(fields)
+                self.assert_only(f"case m: {ONE_FORM}")
+
+    def test_the_made_up_cases_pass(self):
+        self.assertEqual(self.found(), [])
+
+    def test_both_forms(self):
+        self.assert_refused_form({**BLOB_STEP, **BLOB_CHAIN})
+
+    def test_neither_form(self):
+        self.assert_refused_form({}, {"marker": "0x22"})
+
+    def test_half_of_a_step(self):
+        for name, value in BLOB_STEP.items():
+            self.assert_refused_form({name: value})
+
+    def test_half_of_a_step_beside_a_chain(self):
+        for name, value in BLOB_STEP.items():
+            self.assert_refused_form({name: value, **BLOB_CHAIN})
+
+    def test_another_field_beside_a_form(self):
+        self.assert_refused_form(
+            {**BLOB_STEP, "marker": "0x22"}, {**BLOB_CHAIN, "marker": "0x22"}
+        )
+
+
+class ListOfBlobs(BlobChain):
+    NOT_A_LIST = "case m: field blobs is not a list with at least one entry"
+    ENTRY = "case m: each entry of blobs holds versionedHash and nothing else"
+    NO_OBJECT = "case m: field blobs is not an object or a list of objects"
+
+    def assert_blobs(self, blobs, message: str):
+        with self.subTest(blobs=blobs):
+            self.setUp()
+            self.add({"blobs": blobs})
+            self.assert_only(message)
+
+    def test_a_chain_of_one_blob_passes_beside_a_longer_one(self):
+        self.add({"blobs": [{"versionedHash": "0x0151"}]})
+        self.assertEqual(self.found(), [])
+
+    def test_an_empty_list(self):
+        self.assert_blobs([], self.NOT_A_LIST)
+
+    def test_one_object_in_place_of_the_list(self):
+        self.assert_blobs({"versionedHash": "0x0151"}, self.NOT_A_LIST)
+
+    def test_an_entry_with_another_field(self):
+        for name in ("marker", "previousValue"):
+            entry = {"versionedHash": "0x0151", name: "0x22"}
+            self.assert_blobs([{"versionedHash": "0x0161"}, entry], self.ENTRY)
+
+    def test_an_entry_without_a_versioned_hash(self):
+        for entry in ({}, {"marker": "0x22"}):
+            self.assert_blobs([{"versionedHash": "0x0161"}, entry], self.ENTRY)
+
+    def test_an_entry_that_is_no_object(self):
+        for entry in ("0x0151", None, ["0x0151"]):
+            self.assert_blobs([{"versionedHash": "0x0161"}, entry], self.NO_OBJECT)
+
+
+class BlobFieldsElsewhere(BlobChain):
+    """`previousValue`, `versionedHash` and `blobs` stand in no case of another label, at
+    the top of its input or below."""
+
+    def assert_only_of_a_step(self, name: str, value):
+        for where, fields in (("top", {name: value}), ("below", {"lines": [{name: value}]})):
+            with self.subTest(name, where=where):
+                self.setUp()
+                self.case("e")["input"] = {"marker": "0x22", **fields}
+                self.assert_only(f"case e: field {name} is only for a case of label 0x0702")
+
+    def test_previous_value(self):
+        self.assert_only_of_a_step("previousValue", "0x1011")
+
+    def test_versioned_hash(self):
+        self.assert_only_of_a_step("versionedHash", "0x0121")
+
+    def test_blobs(self):
+        self.assert_only_of_a_step("blobs", [{"versionedHash": "0x0121"}])
+
+
+class CoverageOfTheBlobChain(BlobChain):
+    NO_CHAIN = "label 0x0702 has no good chain of two blobs or more"
+
+    def test_without_a_good_case(self):
+        self.blob_chain = None
+        self.assertEqual(self.found(), ["label 0x0702 has no good case", self.NO_CHAIN])
+
+    def test_without_the_short_or_the_long_case(self):
+        for word in ("short", "long"):
+            with self.subTest(word):
+                self.setUp()
+                self.remove(f"step-{word}")
+                self.assert_only(f"label 0x0702 has no refused case that is one byte too {word}")
+
+    def test_without_a_chain(self):
+        self.remove("chain")
+        self.assert_only(self.NO_CHAIN)
+
+    def test_a_chain_of_one_blob_does_not_count(self):
+        del self.blob_case("chain")["input"]["blobs"][1]
+        self.assert_only(self.NO_CHAIN)
+
+    def test_a_refused_chain_of_two_blobs_does_not_count(self):
+        del self.blob_case("chain")["input"]["blobs"][1]
+        self.add(copy.deepcopy(BLOB_CHAIN))
+        self.blob_case("m").update(refused="length", madeFrom="chain")
+        self.assert_only(self.NO_CHAIN)
+
+
+class TheCommittedBlobChainCases(unittest.TestCase):
+    """The cases of SIE-568, while they wait and once they stand in inputs.json."""
+
+    def setUp(self):
+        cases = []
+        for name in ("inputs.json", "inputs-blob-chain.json"):
+            if (check.VECTORS / name).exists():
+                cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.cases = [case for case in cases if case["label"] == "0x0702"]
+        self.by_id = {case["id"]: case for case in self.cases}
+        good = [case["input"] for case in self.cases if "refused" not in case]
+        self.steps = [fields for fields in good if "blobs" not in fields]
+        self.chains = [
+            [blob["versionedHash"] for blob in fields["blobs"]]
+            for fields in good
+            if "blobs" in fields
+        ]
+
+    def test_a_first_step_and_a_step_of_two_patterns(self):
+        zero = [fields for fields in self.steps if fields["previousValue"] == ZERO_HASH]
+        patterns = [fields for fields in self.steps if fields["previousValue"] != ZERO_HASH]
+        self.assertEqual((len(zero), len(patterns)), (1, 1))
+
+    def test_two_chains_of_the_same_three_blobs_in_two_orders(self):
+        first, second = self.chains
+        self.assertEqual((len(first), len(set(first))), (3, 3))
+        self.assertEqual(sorted(first), sorted(second))
+        self.assertNotEqual(first, second)
+
+    def test_every_value_has_its_length_and_a_versioned_hash_starts_with_0x01(self):
+        versioned = [fields["versionedHash"] for fields in self.steps]
+        versioned += [value for chain in self.chains for value in chain]
+        for value in versioned:
+            with self.subTest(value):
+                self.assertEqual((len(value), value[:4]), (66, "0x01"))
+        for fields in self.steps:
+            self.assertEqual(len(fields["previousValue"]), 66)
+
+    def test_the_step_of_two_patterns_a_byte_short_and_a_byte_long(self):
+        [good] = [
+            case
+            for case in self.cases
+            if "refused" not in case
+            and case["input"].get("previousValue", ZERO_HASH) != ZERO_HASH
+        ]
+        changes = []
+        for case in self.cases:
+            if "refused" not in case:
+                continue
+            with self.subTest(case["id"]):
+                self.assertEqual((case["refused"], case["madeFrom"]), ("length", good["id"]))
+                value = case["input"]["versionedHash"]
+                self.assertEqual(case["input"], {**good["input"], "versionedHash": value})
+                changes.append((len(value) - len(good["input"]["versionedHash"])) // 2)
+        self.assertEqual(sorted(changes), [-1, 1])
 
 
 if __name__ == "__main__":

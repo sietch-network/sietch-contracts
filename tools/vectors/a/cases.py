@@ -12,7 +12,9 @@ from table import (
     DEPOSIT_CALLS,
     DEPOSITED_RECORD_AT,
     EVENTS,
+    EXIT_ENTRY_KIND_AT,
     FIELDS,
+    FIXED,
     FORCED_DEBT,
     INNER,
     INTERFACE_VERSION,
@@ -556,15 +558,15 @@ def fault_in(name: str, data: bytes, entry_kind: str | None = None):
     """
     if len(data) != _name_length(name, entry_kind):
         return "length"
-    if name == "Deposited":
-        length = data[DEPOSITED_RECORD_AT : DEPOSITED_RECORD_AT + 32]
-        if int.from_bytes(length, "big") != LABELS["0x0601"][1]:
-            return "length"
-    event = EVENTS.get(name)
-    if event and event.padding_refused:
-        for index, field in enumerate(event.words):
-            if any(data[32 * index : 32 * (index + 1) - field.size]):
-                return "padding"
+    # The calls have no fixed byte of their own.
+    for row in FIXED.get(name, ()):
+        # Only an ExitEntry has a row for one kind, and its bytes say the kind.
+        if row.only_kind is not None:
+            if data[EXIT_ENTRY_KIND_AT] != row.only_kind:
+                continue
+        found = int.from_bytes(data[row.first : row.last + 1], "big")
+        if found not in row.allowed:
+            return row.reason
     return None
 
 
@@ -573,7 +575,7 @@ def _fault_fields(name: str) -> set:
     names = {"extraBytes", "missingBytes"}
     if name == "Deposited":
         names.add("recordLength")
-    if name in EVENTS and EVENTS[name].padding_refused:
+    if name in FIXED:
         names.add("changedByte")
     return names
 

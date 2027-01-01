@@ -24,9 +24,13 @@ export type WorkedName = { bytes: string; topic?: string } | { bytes: string; re
 
 // A piece of the bytes of a name: a field, or so many zero bytes of padding.
 type Piece = Field | number;
+// One row of the table in point 2 of ADR-117: the bytes from `from` to `to`, both included, are
+// read as one big-endian number, and the data is refused with `reason` unless `holds` takes that
+// number. A row with `onlyIf` counts only where that byte of the data has that value.
+type FixedBytes = { from: number; to: number; holds: (value: bigint) => boolean; reason: string; onlyIf?: { at: number; is: number } };
 // `bytes` is the length that the ADR gives. `event` is the text whose Keccak-256 is the first
-// topic. `paddingRefused` is set where a padding byte that is not zero has a refusal.
-type Row = { bytes: number; pieces: Piece[]; event?: string; paddingRefused?: true };
+// topic. `fixedBytes` is what ADR-117 fixes in the data, in the order in which the reader looks.
+type Row = { bytes: number; pieces: Piece[]; event?: string; fixedBytes?: FixedBytes[] };
 
 const ascii = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, "ascii"));
 
@@ -34,8 +38,15 @@ const ascii = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, "a
 const fixed = (name: string, bytes: Uint8Array): Field => ({ name, bytes: bytes.length, made: { of: [], read: () => () => bytes } });
 // Ethereum's padded encoding: a value stands at the end of 32 bytes, behind zero bytes.
 const padded = (field: Field): Piece[] => [32 - field.bytes, field];
-// A code of 1 byte. The ADR names these values, and no refusal for another one.
+// A code of 1 byte, as a field of an input. Another value than these gives no good bytes.
 const oneOf = (name: string, values: bigint[]): Field => ({ ...number(name, 1), ruledOut: (value) => !values.includes(value) });
+// Section 10: the routes of a payout, and the kinds of an exit entry with 0 for a cancelled claim.
+const routes = [1n, 2n, 3n, 4n, 5n, 6n];
+const entryKinds = [0n, 2n, 3n, 4n, 5n, 6n];
+
+// Fixed bytes that hold one of these values, and fixed bytes that are zero.
+const only = (from: number, to: number, values: bigint[], reason: string): FixedBytes => ({ from, to, holds: (value) => values.includes(value), reason });
+const zeros = (from: number, to: number): FixedBytes => only(from, to, [0n], "padding");
 
 // A line or a record by its label: the layout of that label reads its fields from the input and
 // gives its bytes, label included.
@@ -51,7 +62,15 @@ const record = byLabel("0x0602");
 // The layout of Deposited: the length of the record is the number in the 32 bytes at offset 64.
 const lengthOfRecord = { at: 64, is: 203n };
 
-const rootAndRestart = (event: string): Row => ({ event, paddingRefused: true, bytes: 64, pieces: [hex("rootHash"), ...padded(number("restartNumber", 8))] });
+const rootAndRestart = (event: string): Row => ({
+  event,
+  bytes: 64,
+  pieces: [hex("rootHash"), ...padded(number("restartNumber", 8))],
+  fixedBytes: [zeros(32, 55)],
+});
+
+// The question starts with the first 4 bytes of Keccak-256 of its text.
+const selector = keccak256(ascii("isSanctioned(address)")).subarray(0, 4);
 
 // The kind of the exit entry says what payExit takes and is no part of its bytes.
 const kindOfEntry: Field = { name: "entryKind", bytes: 0, made: { of: ["entryKind"], read: () => () => new Uint8Array(0) } };
@@ -62,7 +81,8 @@ const afterTheMarker = (what: Field, bytes: number): Row => ({ bytes, pieces: [k
 // inputs of three calls, each with its length and its values in their order. An event and the
 // question have Ethereum's padded encoding. The input of a call is packed without padding, by
 // SIE-232 rule 10. payExit has one row for each kind of exit entry. None of the ten is a label,
-// so none stands in the table of the labels.
+// so none stands in the table of the labels. The fixed bytes of the six events and the question
+// are typed from the table in point 2 of ADR-117, which has none for a call.
 export const names: Record<string, Row | { kinds: Record<string, Row> }> = {
   Deposited: {
     event: "Deposited(bytes,address)",
@@ -75,27 +95,41 @@ export const names: Record<string, Row | { kinds: Record<string, Row> }> = {
       depositRecord,
       21,
     ],
+    // The first word, the zero bytes and the length of the record, and of the record its label,
+    // its deposit number and its note version. The length at byte 95 is read before the zero
+    // bytes in front of it, so a number that is wrong in both is refused as a length (SIE-574).
+    fixedBytes: [
+      only(0, 31, [64n], "padding"),
+      zeros(32, 43),
+      only(95, 95, [lengthOfRecord.is], "length"),
+      zeros(64, 94),
+      only(96, 97, [0x0601n], "unknown-code"),
+      { from: 100, to: 107, holds: (value) => value >= 1n && value < 2n ** 32n, reason: "deposit-number" },
+      only(246, 246, [1n], "version"),
+      zeros(299, 319),
+    ],
   },
   RootRejected: rootAndRestart("RootRejected(bytes32,uint64)"),
   RootVoided: rootAndRestart("RootVoided(bytes32,uint64)"),
   RootDelayed: {
     event: "RootDelayed(bytes32,uint8,uint8)",
-    paddingRefused: true,
     bytes: 96,
     pieces: [hex("rootHash"), ...padded(hex("ownerSeats", 1)), ...padded(hex("watcherSeats", 1))],
+    // Every bit of the two maps is free, also one that names no seat.
+    fixedBytes: [zeros(32, 62), zeros(64, 94)],
   },
   PayoutRefused: {
     event: "PayoutRefused(uint8,bytes32,bytes32,address)",
     bytes: 128,
-    pieces: [...padded(oneOf("route", [1n, 2n, 3n, 4n, 5n, 6n])), hex("marker"), hex("lineId"), ...padded(hex("receiver", 20))],
+    pieces: [...padded(oneOf("route", routes)), hex("marker"), hex("lineId"), ...padded(hex("receiver", 20))],
+    fixedBytes: [zeros(0, 30), only(31, 31, routes, "unknown-code"), zeros(96, 107)],
   },
   ExitEntry: {
     event: "ExitEntry(bytes32,uint8,bytes32,uint96,uint64,uint64,address,address,uint64,bytes32,bytes32,bytes32,bytes32,uint8)",
-    paddingRefused: true,
     bytes: 448,
     pieces: [
       hex("marker"),
-      ...padded(oneOf("entryKind", [0n, 2n, 3n, 4n, 5n, 6n])),
+      ...padded(oneOf("entryKind", entryKinds)),
       hex("payHash"),
       ...padded(number("amount", 12)),
       ...padded(number("age", 8)),
@@ -109,10 +143,25 @@ export const names: Record<string, Row | { kinds: Record<string, Row> }> = {
       hex("oldSpend2"),
       ...padded(number("vault", 1)),
     ],
+    // The kind at byte 63 stands before the row that depends on it: only for kind 4 are bytes
+    // 320 to 343 the zero bytes in front of a request number.
+    fixedBytes: [
+      zeros(32, 62),
+      only(63, 63, entryKinds, "unknown-code"),
+      zeros(96, 115),
+      zeros(128, 151),
+      zeros(160, 183),
+      zeros(192, 203),
+      zeros(224, 235),
+      zeros(256, 279),
+      { ...zeros(320, 343), onlyIf: { at: 63, is: 4 } },
+      zeros(416, 446),
+    ],
   },
   isSanctioned: {
     bytes: 36,
-    pieces: [fixed("selector", keccak256(ascii("isSanctioned(address)")).subarray(0, 4)), ...padded(hex("address", 20))],
+    pieces: [fixed("selector", selector), ...padded(hex("address", 20))],
+    fixedBytes: [only(0, 3, [toNumber(selector)], "unknown-code"), zeros(4, 15)],
   },
   refundDeposit: { bytes: 1055, pieces: [depositRecord, hex("oneTimeKey"), hex("salt"), hex("keyPath", 768), hex("receiver", 20)] },
   payExit: {
@@ -136,26 +185,19 @@ function rowOf(name: string, entryKind?: bigint): Row {
   return named.kinds[kind];
 }
 
-// The offsets of the padding bytes of a row.
-function paddingOf(row: Row): number[] {
-  const offsets: number[] = [];
-  let at = 0;
-  for (const piece of row.pieces) {
-    if (typeof piece !== "number") at += piece.bytes;
-    else for (const end = at + piece; at < end; at++) offsets.push(at);
-  }
-  return offsets;
-}
+// The fixed bytes of a row that count for these bytes.
+const fixedIn = (row: Row, bytes: Uint8Array): FixedBytes[] => (row.fixedBytes ?? []).filter(({ onlyIf }) => onlyIf === undefined || bytes[onlyIf.at] === onlyIf.is);
 
-// Reads the bytes of a name strictly. It knows the name and, for payExit, the kind of the exit
-// entry, and nothing else of the case. It refuses what the ADR and SIE-232 rule 10 name a
-// refusal for: another length, in Deposited another length of the record than 203, and in the
-// four events with a padding rule a padding byte that is not zero.
+// Reads the bytes of a name strictly, from the bytes alone. It knows the name and, for payExit,
+// the kind of the exit entry, and nothing else of the case. It refuses another length, by the
+// ADR and SIE-232 rule 10, and then the first of the row's fixed bytes that holds another value,
+// with the reason of ADR-117. Every other byte may have any value.
 export function readName(name: string, bytes: Uint8Array, entryKind?: bigint): void {
   const row = rowOf(name, entryKind);
   if (bytes.length !== row.bytes) throw new Refused("length");
-  if (name === "Deposited" && toNumber(bytes.subarray(lengthOfRecord.at, lengthOfRecord.at + 32)) !== lengthOfRecord.is) throw new Refused("length");
-  if (row.paddingRefused && paddingOf(row).some((at) => bytes[at] !== 0)) throw new Refused("padding");
+  for (const { from, to, holds, reason } of fixedIn(row, bytes)) {
+    if (!holds(toNumber(bytes.subarray(from, to + 1)))) throw new Refused(reason);
+  }
 }
 
 // What the ADR rules out between the values of a name, with no refusal reason. Every value has
@@ -217,17 +259,18 @@ function withFault(name: string, row: Row, good: Uint8Array, fault: string, give
     faulty.set(bigEndian(length, 32), lengthOfRecord.at);
     return faulty;
   }
-  // changedByte: one padding byte gets a value that is not zero. A call has no padding.
-  const padding = paddingOf(row);
-  if (padding.length === 0) throw new Stop(`changedByte stands in a case of ${name}`);
+  // changedByte: one byte that ADR-117 fixes gets another value. A call has no such byte.
+  if (row.fixedBytes === undefined) throw new Stop(`changedByte stands in a case of ${name}`);
   const change = fieldsOf(given, "changedByte", ["offset", "value"]);
   const offset = numberOf(change.offset, "offset", "changedByte");
   const byte = hexOf(change.value, "value", "changedByte");
   if (byte.length !== 1) throw new Stop("value in changedByte is not one byte");
   if (offset >= BigInt(good.length)) throw new Stop("offset in changedByte is outside the data");
-  if (!padding.includes(Number(offset))) throw new Stop("changedByte in input hits no padding byte");
-  if (byte[0] === good[Number(offset)]) throw new Stop("value in changedByte is the value that the byte has");
-  faulty[Number(offset)] = byte[0];
+  const at = Number(offset);
+  // Every padding byte is fixed, so a byte that no row fixes is no padding byte either.
+  if (!fixedIn(row, good).some(({ from, to }) => at >= from && at <= to)) throw new Stop("changedByte in input hits no padding byte");
+  if (byte[0] === good[at]) throw new Stop("value in changedByte is the value that the byte has");
+  faulty[at] = byte[0];
   return faulty;
 }
 

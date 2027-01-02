@@ -122,6 +122,39 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "bytes",
+        "name": "message",
+        "type": "bytes"
+      },
+      {
+        "internalType": "address",
+        "name": "uploader",
+        "type": "address"
+      },
+      {
+        "internalType": "uint64",
+        "name": "uploadNumber",
+        "type": "uint64"
+      },
+      {
+        "internalType": "bytes4",
+        "name": "seats",
+        "type": "bytes4"
+      },
+      {
+        "internalType": "bytes",
+        "name": "signatures",
+        "type": "bytes"
+      }
+    ],
+    "name": "landRoot",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "listContract",
     "outputs": [
@@ -264,6 +297,31 @@
     "type": "event"
   },
   {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "rootHash",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes",
+        "name": "message",
+        "type": "bytes"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      }
+    ],
+    "name": "RootLanded",
+    "type": "event"
+  },
+  {
     "inputs": [
       {
         "internalType": "uint64",
@@ -277,6 +335,38 @@
       }
     ],
     "name": "AssetsNotRising",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockTime",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      }
+    ],
+    "name": "BlockTimeAfterLanding",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockTime",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      }
+    ],
+    "name": "BlockTimeTooOld",
     "type": "error"
   },
   {
@@ -314,6 +404,139 @@
   {
     "inputs": [
       {
+        "internalType": "uint64",
+        "name": "coveredBlock",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "DepositAfterNamedBlock",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "highestDepositCovered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "lastGivenOut",
+        "type": "uint64"
+      }
+    ],
+    "name": "DepositNeverGivenOut",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "highestDepositCovered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentCovered",
+        "type": "uint64"
+      }
+    ],
+    "name": "DepositsBelowParent",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "nextPlaceBlock",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "DueReopenedPlaceLeftOut",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "seat",
+        "type": "uint256"
+      }
+    ],
+    "name": "EmptySeat",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "finishedLandedAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "ExitDue",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "closingStart",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "rejectedAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "LastAfterDay38",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "closingStart",
+        "type": "uint64"
+      }
+    ],
+    "name": "LastBeforeDay36",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "LastWithoutClosing",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "named",
         "type": "address"
@@ -325,6 +548,11 @@
   {
     "inputs": [],
     "name": "NoBlob",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NoBlobChain",
     "type": "error"
   },
   {
@@ -341,6 +569,97 @@
   {
     "inputs": [],
     "name": "NoDepositNumberLeft",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "number",
+        "type": "uint64"
+      }
+    ],
+    "name": "NoHashKept",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "rejectedAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "NormalAfterRejection",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "requestBlock",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "NormalRequestAfterNamedBlock",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lastNormalRequestAnswered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "lastGivenOut",
+        "type": "uint64"
+      }
+    ],
+    "name": "NormalRequestNeverGivenOut",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lastNormalRequestAnswered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentAnswered",
+        "type": "uint64"
+      }
+    ],
+    "name": "NormalRequestsBelowParent",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint16",
+        "name": "kind",
+        "type": "uint16"
+      },
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "closingStart",
+        "type": "uint64"
+      }
+    ],
+    "name": "NotLastFromDay36",
     "type": "error"
   },
   {
@@ -368,6 +687,38 @@
   {
     "inputs": [
       {
+        "internalType": "uint64",
+        "name": "nextTime",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockTime",
+        "type": "uint64"
+      }
+    ],
+    "name": "OldDepositLeftOut",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "nextTime",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockTime",
+        "type": "uint64"
+      }
+    ],
+    "name": "OldNormalRequestLeftOut",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "uint256",
         "name": "seat",
         "type": "uint256"
@@ -384,6 +735,263 @@
   {
     "inputs": [],
     "name": "PaymentsNotLocked",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "placeBlock",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "ReopenedPlaceAfterNamedBlock",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lastReopenedPlaceAnswered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "lastGivenOut",
+        "type": "uint64"
+      }
+    ],
+    "name": "ReopenedPlaceNeverGivenOut",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lastReopenedPlaceAnswered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentAnswered",
+        "type": "uint64"
+      }
+    ],
+    "name": "ReopenedPlacesBelowParent",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "requestAnswersRoot",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RepeatAnswersRootNotZero",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "blobChain",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RepeatBlobChainNotZero",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "ethereumBlockHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "parentHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RepeatBlockHashDiffers",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "ethereumBlockNumber",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "RepeatBlockNumberDiffers",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "dataHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RepeatDataHashNotZero",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "dataLength",
+        "type": "uint64"
+      }
+    ],
+    "name": "RepeatDataLengthNotZero",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "highestDepositCovered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentCovered",
+        "type": "uint64"
+      }
+    ],
+    "name": "RepeatDepositsDiffer",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "withdrawalLinesRoot",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RepeatLinesRootNotZero",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "nextSetHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "parentNextSetHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RepeatNextSetDiffers",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lastNormalRequestAnswered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentAnswered",
+        "type": "uint64"
+      }
+    ],
+    "name": "RepeatNormalRequestDiffers",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "numberOfLines",
+        "type": "uint64"
+      }
+    ],
+    "name": "RepeatNumberOfLinesNotZero",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lastReopenedPlaceAnswered",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentAnswered",
+        "type": "uint64"
+      }
+    ],
+    "name": "RepeatReopenedPlaceDiffers",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "rejectedAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "RepeatTooEarly",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "RepeatWhileRepeatWaits",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "RepeatWithoutRejection",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "time",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "rejectedAt",
+        "type": "uint64"
+      }
+    ],
+    "name": "ReplacementTooLate",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ReplacementWithoutRejection",
     "type": "error"
   },
   {
@@ -421,6 +1029,44 @@
   {
     "inputs": [
       {
+        "internalType": "bytes4",
+        "name": "seats",
+        "type": "bytes4"
+      }
+    ],
+    "name": "SeatAboveNineteen",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "lastSietchBlockNumber",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "SietchBlockBelowParent",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "seat",
+        "type": "uint256"
+      }
+    ],
+    "name": "SignatureRefused",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "uint256",
         "name": "filled",
         "type": "uint256"
@@ -443,6 +1089,65 @@
       }
     ],
     "name": "TooManyBlobs",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "answers",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "limit",
+        "type": "uint64"
+      }
+    ],
+    "name": "TooManyNormalAnswers",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "answers",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "room",
+        "type": "uint64"
+      }
+    ],
+    "name": "TooManyReopenedAnswers",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "rootHeight",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "finishedHeight",
+        "type": "uint64"
+      }
+    ],
+    "name": "TooManyWaitingRoots",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint16",
+        "name": "kind",
+        "type": "uint16"
+      }
+    ],
+    "name": "UnknownKind",
     "type": "error"
   },
   {
@@ -485,6 +1190,59 @@
   {
     "inputs": [
       {
+        "internalType": "bytes32",
+        "name": "blobChain",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "posted",
+        "type": "bytes32"
+      }
+    ],
+    "name": "WrongBlobChain",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "number",
+        "type": "uint64"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "given",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "kept",
+        "type": "bytes32"
+      }
+    ],
+    "name": "WrongBlockHash",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "chainId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "expected",
+        "type": "uint256"
+      }
+    ],
+    "name": "WrongChainId",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "target",
         "type": "address"
@@ -506,12 +1264,195 @@
   {
     "inputs": [
       {
+        "internalType": "uint16",
+        "name": "generation",
+        "type": "uint16"
+      },
+      {
+        "internalType": "uint16",
+        "name": "expected",
+        "type": "uint16"
+      }
+    ],
+    "name": "WrongGeneration",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "rootHeight",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "parentHeight",
+        "type": "uint64"
+      }
+    ],
+    "name": "WrongHeight",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint16",
+        "name": "version",
+        "type": "uint16"
+      }
+    ],
+    "name": "WrongInterfaceVersion",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes2",
+        "name": "label",
+        "type": "bytes2"
+      }
+    ],
+    "name": "WrongLabel",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "length",
+        "type": "uint256"
+      }
+    ],
+    "name": "WrongLength",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "nextSetHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "expected",
+        "type": "bytes32"
+      }
+    ],
+    "name": "WrongNextSet",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "uint256",
         "name": "length",
         "type": "uint256"
       }
     ],
     "name": "WrongPairsLength",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "length",
+        "type": "uint256"
+      }
+    ],
+    "name": "WrongPairsLength",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "parentRootHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "expected",
+        "type": "bytes32"
+      }
+    ],
+    "name": "WrongParent",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "restartNumber",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "expected",
+        "type": "uint64"
+      }
+    ],
+    "name": "WrongRestartNumber",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "rootContract",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "expected",
+        "type": "address"
+      }
+    ],
+    "name": "WrongRootContract",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "count",
+        "type": "uint256"
+      }
+    ],
+    "name": "WrongSeatCount",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "length",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "expected",
+        "type": "uint256"
+      }
+    ],
+    "name": "WrongSignaturesLength",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "signingSetHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "expected",
+        "type": "bytes32"
+      }
+    ],
+    "name": "WrongSigningSet",
     "type": "error"
   }
 ]

@@ -21,7 +21,6 @@
     "ExitEntry": "SIE-263",
     "refundDeposit": "SIE-263",
     "payExit": "SIE-351",
-    "RootLanded": "SIE-256",
     "RootConfirmed": "SIE-264",
     "VotePassed": "SIE-264",
     "BackupSwitched": "SIE-265",

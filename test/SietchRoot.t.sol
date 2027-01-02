@@ -859,7 +859,7 @@ contract SietchRootTest is Test {
     // A list of what is allowed, so that anything added to the ABI fails here: an owner, an
     // upgrade, a receive, a payable function, a call that adds or changes a vault, the list
     // contract or a verifier.
-    function test_the_abi_is_the_calls_of_the_vaults_four_views_post_data_one_event_and_a_closed_list_of_errors()
+    function test_the_abi_is_the_calls_of_the_vaults_four_views_post_data_land_root_two_events_and_a_closed_list_of_errors()
         public
         view
     {
@@ -869,6 +869,7 @@ contract SietchRootTest is Test {
         uint256 events;
         uint256 constructors;
         uint256 entries;
+        bytes32[] memory seen = new bytes32[](83);
         for (; vm.keyExistsJson(artifact, abiPath(entries, "")); ++entries) {
             string memory kind = vm.parseJsonString(artifact, abiPath(entries, ".type"));
             if (same(kind, "constructor")) {
@@ -888,8 +889,8 @@ contract SietchRootTest is Test {
             string memory inputs = types(artifact, entries, ".inputs[");
             if (same(kind, "function")) {
                 assertEq(mutability(artifact, entries), allowedMutability(name), name);
-                // No function but `postData` takes an input.
-                assertEq(inputs, same(name, "postData") ? "uint64;" : "", name);
+                // No function but `postData` and `landRoot` takes an input.
+                assertEq(inputs, allowedInputTypes(name), name);
                 assertEq(types(artifact, entries, ".outputs["), allowedOutputTypes(name), name);
                 if (same(name, "vaultList")) {
                     assertEq(
@@ -899,8 +900,7 @@ contract SietchRootTest is Test {
                 }
                 ++functions;
             } else if (same(kind, "event")) {
-                assertEq(name, "DataPosted");
-                assertEq(inputs, "address;uint64;bytes32[];");
+                assertEq(inputs, allowedEventTypes(name), name);
                 assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".anonymous")), "anonymous");
                 for (uint256 place = 0; place < 3; ++place) {
                     string memory input = string.concat(".inputs[", vm.toString(place), "].indexed");
@@ -910,16 +910,18 @@ contract SietchRootTest is Test {
             } else {
                 assertEq(kind, "error", name);
                 assertEq(inputs, allowedErrorTypes(name), name);
+                seen[errors] = keccak256(abi.encode(name, inputs));
                 ++errors;
             }
         }
-        // No two entries of one kind have the same name and types, so these counts and the
-        // lists below allow exactly one ABI.
-        assertEq(functions, 13);
-        assertEq(errors, 20);
-        assertEq(events, 1);
+        // No two entries of one kind have the same name and types, but for the one error that
+        // two libraries declare. So these counts and the lists below allow exactly one ABI.
+        assertOnlyTwice(seen, keccak256(abi.encode("WrongPairsLength", "uint256;")));
+        assertEq(functions, 14);
+        assertEq(errors, 83);
+        assertEq(events, 2);
         assertEq(constructors, 1);
-        assertEq(entries, 35);
+        assertEq(entries, 100);
     }
 
     // Nothing may move one of these entries or add one without saying so. The lock is not
@@ -985,7 +987,43 @@ contract SietchRootTest is Test {
         assertMember(artifact, value, 1, "blobs", "1", 0, "t_uint64");
         assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[2]")));
 
-        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[10]"));
+        assertStored(artifact, 10, "_newestLandedRoot", "7", 0, "t_bytes32");
+        assertStored(artifact, 11, "_newestFinishedRoot", "8", 0, "t_bytes32");
+        assertStored(artifact, 12, "_restartNumber", "9", 0, "t_uint64");
+        assertStored(artifact, 13, "_activeSetHash", "10", 0, "t_bytes32");
+        assertStored(artifact, 14, "_activeSet", "11", 0, "t_bytes_storage");
+
+        value = mappedStruct(artifact, 15, "_landedRoots", "12", "t_bytes32", "96");
+        assertMember(artifact, value, 0, "parentRootHash", "0", 0, "t_bytes32");
+        assertMember(artifact, value, 1, "ethereumBlockTime", "1", 0, "t_uint64");
+        assertMember(artifact, value, 2, "lastSietchBlockNumber", "1", 8, "t_uint64");
+        assertMember(artifact, value, 3, "highestDepositCovered", "1", 16, "t_uint64");
+        assertMember(artifact, value, 4, "kind", "1", 24, "t_uint16");
+        assertMember(artifact, value, 5, "nextSetHash", "2", 0, "t_bytes32");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[6]")));
+
+        value = mappedStruct(artifact, 16, "_answered", "13", "t_bytes32", "32");
+        assertMember(artifact, value, 0, "lastNormalRequest", "0", 0, "t_uint64");
+        assertMember(artifact, value, 1, "lastReopenedPlace", "0", 8, "t_uint64");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[2]")));
+
+        value = mappedStruct(artifact, 17, "_trees", "14", "t_bytes32", "224");
+        assertMember(artifact, value, 0, "noteTreeRoot", "0", 0, "t_bytes32");
+        assertMember(artifact, value, 1, "spendLabelTreeRoot", "1", 0, "t_bytes32");
+        assertMember(artifact, value, 2, "disputedTreeRoot", "2", 0, "t_bytes32");
+        assertMember(artifact, value, 3, "withdrawalLinesRoot", "3", 0, "t_bytes32");
+        assertMember(artifact, value, 4, "requestAnswersRoot", "4", 0, "t_bytes32");
+        assertMember(artifact, value, 5, "depositTreeRoot", "5", 0, "t_bytes32");
+        assertMember(artifact, value, 6, "numberOfLines", "6", 0, "t_uint64");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[7]")));
+
+        value = mappedStruct(artifact, 18, "_gasRecords", "15", "t_bytes32", "32");
+        assertMember(artifact, value, 0, "sender", "0", 0, "t_address");
+        assertMember(artifact, value, 1, "baseFee", "0", 20, "t_uint64");
+        assertMember(artifact, value, 2, "tip", "0", 28, "t_uint32");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[3]")));
+
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[19]"));
     }
 
     // ---- What a deployment is given
@@ -1329,18 +1367,46 @@ contract SietchRootTest is Test {
         }
     }
 
-    /// The calls that change something. `recordFinishedRoots` is not among them: it records
-    /// nothing before roots can land.
+    /// `twice` stands two times in `seen` and every other entry once.
+    function assertOnlyTwice(bytes32[] memory seen, bytes32 twice) internal pure {
+        uint256 doubles;
+        for (uint256 i = 0; i < seen.length; ++i) {
+            for (uint256 other = 0; other < i; ++other) {
+                if (seen[i] != seen[other]) continue;
+                assertEq(seen[i], twice);
+                ++doubles;
+            }
+        }
+        assertEq(doubles, 1);
+    }
+
+    /// The calls that change something. `recordFinishedRoots` is not among them: recording
+    /// is not built yet.
     function allowedMutability(string memory name) internal pure returns (string memory) {
         if (same(name, "takeDepositNumber")) return "nonpayable";
         if (same(name, "lockPayments")) return "nonpayable";
         if (same(name, "unlockPayments")) return "nonpayable";
         if (same(name, "postData")) return "nonpayable";
+        if (same(name, "landRoot")) return "nonpayable";
         return "view";
     }
 
-    /// The calls of `IRootContract`, the four views of ADR-101 section 10, "Views", and
-    /// `postData`. Any other name gives a text that no function has.
+    /// The inputs of `postData` and `landRoot`. No other function has any.
+    function allowedInputTypes(string memory name) internal pure returns (string memory) {
+        if (same(name, "postData")) return "uint64;";
+        if (same(name, "landRoot")) return "bytes;address;uint64;bytes4;bytes;";
+        return "";
+    }
+
+    /// The two events of the contract. Any other name gives a text that no event has.
+    function allowedEventTypes(string memory name) internal pure returns (string memory) {
+        if (same(name, "DataPosted")) return "address;uint64;bytes32[];";
+        if (same(name, "RootLanded")) return "bytes32;bytes;uint64;";
+        return "not allowed";
+    }
+
+    /// The calls of `IRootContract`, the four views of ADR-101 section 10, "Views",
+    /// `postData` and `landRoot`. Any other name gives a text that no function has.
     function allowedOutputTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "takeDepositNumber")) return "uint64;";
         if (same(name, "depositsOpen")) return "bool;";
@@ -1355,11 +1421,13 @@ contract SietchRootTest is Test {
         if (same(name, "firstValidatorSet")) return "bytes32;";
         if (same(name, "listContract")) return "address;";
         if (same(name, "postData")) return "";
+        if (same(name, "landRoot")) return "";
         return "not allowed";
     }
 
     /// The errors of the pinned code, of the check of the validator seats, of the other
-    /// checks of the constructor and of the calls. Any other name gives a text that no error
+    /// checks of the constructor and of the calls, with those of the libraries that landing
+    /// joins. Any other name gives a text that no error
     /// has.
     function allowedErrorTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "NoCode")) return "address;";
@@ -1382,6 +1450,68 @@ contract SietchRootTest is Test {
         if (same(name, "NoDepositNumberLeft")) return "";
         if (same(name, "NoBlob")) return "";
         if (same(name, "TooManyBlobs")) return "uint256;uint256;";
+        if (same(name, "BlockTimeAfterLanding")) return "uint64;uint64;";
+        if (same(name, "BlockTimeTooOld")) return "uint64;uint64;";
+        if (same(name, "DepositAfterNamedBlock")) return "uint64;uint64;";
+        if (same(name, "DepositNeverGivenOut")) return "uint64;uint64;";
+        if (same(name, "DepositsBelowParent")) return "uint64;uint64;";
+        if (same(name, "DueReopenedPlaceLeftOut")) return "uint64;uint64;";
+        if (same(name, "EmptySeat")) return "uint256;";
+        if (same(name, "ExitDue")) return "uint64;uint64;";
+        if (same(name, "LastAfterDay38")) return "uint64;uint64;uint64;";
+        if (same(name, "LastBeforeDay36")) return "uint64;uint64;";
+        if (same(name, "LastWithoutClosing")) return "";
+        if (same(name, "NoBlobChain")) return "";
+        if (same(name, "NoHashKept")) return "uint64;";
+        if (same(name, "NormalAfterRejection")) return "uint64;";
+        if (same(name, "NormalRequestAfterNamedBlock")) return "uint64;uint64;";
+        if (same(name, "NormalRequestNeverGivenOut")) return "uint64;uint64;";
+        if (same(name, "NormalRequestsBelowParent")) return "uint64;uint64;";
+        if (same(name, "NotLastFromDay36")) return "uint16;uint64;uint64;";
+        if (same(name, "OldDepositLeftOut")) return "uint64;uint64;";
+        if (same(name, "OldNormalRequestLeftOut")) return "uint64;uint64;";
+        if (same(name, "ReopenedPlaceAfterNamedBlock")) return "uint64;uint64;";
+        if (same(name, "ReopenedPlaceNeverGivenOut")) return "uint64;uint64;";
+        if (same(name, "ReopenedPlacesBelowParent")) return "uint64;uint64;";
+        if (same(name, "RepeatAnswersRootNotZero")) return "bytes32;";
+        if (same(name, "RepeatBlobChainNotZero")) return "bytes32;";
+        if (same(name, "RepeatBlockHashDiffers")) return "bytes32;bytes32;";
+        if (same(name, "RepeatBlockNumberDiffers")) return "uint64;uint64;";
+        if (same(name, "RepeatDataHashNotZero")) return "bytes32;";
+        if (same(name, "RepeatDataLengthNotZero")) return "uint64;";
+        if (same(name, "RepeatDepositsDiffer")) return "uint64;uint64;";
+        if (same(name, "RepeatLinesRootNotZero")) return "bytes32;";
+        if (same(name, "RepeatNextSetDiffers")) return "bytes32;bytes32;";
+        if (same(name, "RepeatNormalRequestDiffers")) return "uint64;uint64;";
+        if (same(name, "RepeatNumberOfLinesNotZero")) return "uint64;";
+        if (same(name, "RepeatReopenedPlaceDiffers")) return "uint64;uint64;";
+        if (same(name, "RepeatTooEarly")) return "uint64;uint64;";
+        if (same(name, "RepeatWhileRepeatWaits")) return "";
+        if (same(name, "RepeatWithoutRejection")) return "";
+        if (same(name, "ReplacementTooLate")) return "uint64;uint64;";
+        if (same(name, "ReplacementWithoutRejection")) return "";
+        if (same(name, "SeatAboveNineteen")) return "bytes4;";
+        if (same(name, "SietchBlockBelowParent")) return "uint64;uint64;";
+        if (same(name, "SignatureRefused")) return "uint256;";
+        if (same(name, "TooManyNormalAnswers")) return "uint64;uint64;";
+        if (same(name, "TooManyReopenedAnswers")) return "uint64;uint64;";
+        if (same(name, "TooManyWaitingRoots")) return "uint64;uint64;";
+        if (same(name, "UnknownKind")) return "uint16;";
+        if (same(name, "WrongBlobChain")) return "bytes32;bytes32;";
+        if (same(name, "WrongBlockHash")) return "uint64;bytes32;bytes32;";
+        if (same(name, "WrongChainId")) return "uint256;uint256;";
+        if (same(name, "WrongGeneration")) return "uint16;uint16;";
+        if (same(name, "WrongHeight")) return "uint64;uint64;";
+        if (same(name, "WrongInterfaceVersion")) return "uint16;";
+        if (same(name, "WrongLabel")) return "bytes2;";
+        if (same(name, "WrongLength")) return "uint256;";
+        if (same(name, "WrongNextSet")) return "bytes32;bytes32;";
+        if (same(name, "WrongParent")) return "bytes32;bytes32;";
+        if (same(name, "WrongRestartNumber")) return "uint64;uint64;";
+        if (same(name, "WrongRootContract")) return "address;address;";
+        if (same(name, "WrongSeatCount")) return "uint256;";
+        if (same(name, "WrongSignaturesLength")) return "uint256;uint256;";
+        if (same(name, "WrongSigningSet")) return "bytes32;bytes32;";
         return "not allowed";
     }
 

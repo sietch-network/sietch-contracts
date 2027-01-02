@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.28;
 
+import {ILeanSphincs} from "lean-sphincs/ILeanSphincs.sol";
+
 import {IListViews} from "./interfaces/IListViews.sol";
 import {IRootContract} from "./interfaces/IRootContract.sol";
 import {IVaultViews} from "./interfaces/IVaultViews.sol";
 import {BlobChain} from "./lib/BlobChain.sol";
+import {NamedBlock} from "./lib/NamedBlock.sol";
 import {PinnedCode} from "./lib/PinnedCode.sol";
+import {RootLanding} from "./lib/RootLanding.sol";
+import {RootMessage} from "./lib/RootMessage.sol";
+import {RootRequests} from "./lib/RootRequests.sol";
+import {ValidatorApproval} from "./lib/ValidatorApproval.sol";
 import {ValidatorSeats} from "./lib/ValidatorSeats.sol";
 
 /// @title  SietchRoot
@@ -14,14 +21,14 @@ import {ValidatorSeats} from "./lib/ValidatorSeats.sol";
 ///         function and no call that adds or changes a vault, the list contract or a
 ///         verifier.
 /// @dev    So far the frame (SIE-548), which is the deployment and its checks, root 0, the
-///         deposit numbers, the lock during payments and four fixed views, and the posting
-///         of data as blobs (SIE-710).
+///         deposit numbers, the lock during payments and four fixed views, the posting of
+///         data as blobs (SIE-710) and the landing of a root (SIE-718). Only a normal root
+///         can land: the parts that let in the other three kinds are not built.
 ///
 ///         Not built yet, and owned by:
-///         - landing, with the comparison of a root's blob chain, waiting and finishing,
-///           rejection, replacement, repeat, backup approvals, the gas record, and the
-///           storage and views of the newest roots, the restart number and the active
-///           validator set: SIE-256. The check of the 14 signatures of a root: SIE-549,
+///         - recording and finishing, rejection, replacement and repeat, backup approvals,
+///           and the views of the roots, the restart number and the active validator set:
+///           SIE-256,
 ///         - the paid list and the Quick number: SIE-259 and SIE-262,
 ///         - forced requests and voiding by path: SIE-260,
 ///         - keys: SIE-261,
@@ -86,9 +93,56 @@ contract SietchRoot is IRootContract {
         uint64 blobs;
     }
 
+    /// What a later call compares with a landed root (SIE-256 rule 13), beside its `Root`,
+    /// its Ethereum block and its answered counts.
+    struct LandedRoot {
+        bytes32 parentRootHash;
+        // The stated time of the named block: `voidRoot` compares it and gets no message.
+        uint64 ethereumBlockTime;
+        uint64 lastSietchBlockNumber;
+        uint64 highestDepositCovered;
+        uint16 kind;
+        bytes32 nextSetHash;
+    }
+
+    /// The two answered counts of a root, in one storage place of their own (SIE-333).
+    struct Answered {
+        uint64 lastNormalRequest;
+        uint64 lastReopenedPlace;
+    }
+
+    /// What the view "Trees of a finished root" and `voidRoot` need.
+    struct Trees {
+        bytes32 noteTreeRoot;
+        bytes32 spendLabelTreeRoot;
+        bytes32 disputedTreeRoot;
+        bytes32 withdrawalLinesRoot;
+        bytes32 requestAnswersRoot;
+        bytes32 depositTreeRoot;
+        uint64 numberOfLines;
+    }
+
+    /// What the fee pot refunds a landing from (SIE-256 rule 19, SIE-266), in one place.
+    struct GasRecord {
+        address sender;
+        uint64 baseFee;
+        // Per gas, at most 1 gwei.
+        uint32 tip;
+    }
+
     /// The bounds of the credit price, 0.000001 and 0.00002 ETH (SIE-258 rule 12).
     uint96 internal constant LOWEST_CREDIT_PRICE = 1_000_000_000_000;
     uint96 internal constant HIGHEST_CREDIT_PRICE = 20_000_000_000_000;
+
+    /// The seats that sign a root, under the label `0x0501` (ADR-101 section 9).
+    uint256 internal constant ROOT_SEATS = 14;
+    /// 17 days: from this long after the landing of F on, the exit is due (ADR-123).
+    uint256 internal constant EXIT_TIME = 1_468_800;
+    /// Landing + 518,400: the end of the wait without holds, as a root lands (ADR-116
+    /// step 10).
+    uint64 internal constant LONGEST_WAIT = 518_400;
+    /// The most tip per gas that the gas record keeps (SIE-256 rule 19).
+    uint256 internal constant HIGHEST_TIP = 1 gwei;
 
     /// A deposit number is the deposit's place in a tree of which a path reads 32 bits
     /// (SIE-256 rule 15).
@@ -127,6 +181,22 @@ contract SietchRoot is IRootContract {
     mapping(uint64 depositNumber => DepositBlock) internal _depositBlocks;
     mapping(address sender => mapping(uint64 uploadNumber => BlobUpload)) internal _blobUploads;
 
+    /// The hash of the newest landed root that is not void.
+    bytes32 internal _newestLandedRoot = ROOT_0;
+    /// F as last recorded. The part of SIE-256 on finishing records it: until then root 0.
+    bytes32 internal _newestFinishedRoot = ROOT_0;
+    /// SIE-256 rule 11.
+    uint64 internal _restartNumber = 1;
+    /// The active validator set: its hash and its 20 pairs, with which signatures are checked.
+    bytes32 internal _activeSetHash;
+    bytes internal _activeSet;
+
+    // What landing stores for a root, beside `_roots` and `_ethereumBlocks`.
+    mapping(bytes32 rootHash => LandedRoot) internal _landedRoots;
+    mapping(bytes32 rootHash => Answered) internal _answered;
+    mapping(bytes32 rootHash => Trees) internal _trees;
+    mapping(bytes32 rootHash => GasRecord) internal _gasRecords;
+
     /// The vault that holds the lock during payments, or zero. A vault sets and lifts the
     /// lock within one transaction. In transient storage a lock that is not lifted ends with
     /// its transaction, where in ordinary storage it would freeze all funds for ever.
@@ -154,6 +224,15 @@ contract SietchRoot is IRootContract {
     /// `blobs` is what the sender and upload number would have, and it is above `highest`.
     error TooManyBlobs(uint256 blobs, uint256 highest);
 
+    /// The blob chain of a root that is no repeat is zero, as if it had no data.
+    error NoBlobChain();
+    /// The blob chain of the message is not that of the uploader and upload number.
+    error WrongBlobChain(bytes32 blobChain, bytes32 posted);
+    /// F landed 17 days or more before this block, so the exit is due (ADR-123).
+    error ExitDue(uint64 time, uint64 finishedLandedAt);
+
+    /// The layout is that of ADR-118 point 1.
+    event RootLanded(bytes32 rootHash, bytes message, uint64 time);
     /// The layout is that of ADR-122 point 1.
     event DataPosted(address uploader, uint64 uploadNumber, bytes32[] versionedHashes);
 
@@ -187,7 +266,10 @@ contract SietchRoot is IRootContract {
         LIST_CONTRACT = setup.listContract;
         LEAN_SPHINCS_VERIFIER = setup.leanSphincsVerifier;
         SLH_DSA_VERIFIER = setup.slhDsaVerifier;
-        FIRST_VALIDATOR_SET_HASH = ValidatorSeats.setHash(setup.firstValidatorSet);
+        bytes32 firstSet = ValidatorSeats.setHash(setup.firstValidatorSet);
+        FIRST_VALIDATOR_SET_HASH = firstSet;
+        _activeSetHash = firstSet;
+        _activeSet = setup.firstValidatorSet;
         _creditPrice = setup.creditPrice;
 
         // Root 0 counts as landed and finished now (SIE-256 rule 16). Times and block
@@ -237,6 +319,48 @@ contract SietchRoot is IRootContract {
         emit DataPosted(msg.sender, uploadNumber, versionedHashes);
     }
 
+    /// @notice Lands a root on the newest landed root (SIE-256 rules 1 to 6 and 13). Anyone
+    ///         may call it. Nothing is stored before every check has passed.
+    /// @dev    Also reverts with an error of `RootMessage`, `RootLanding`, `RootRequests`,
+    ///         `NamedBlock` or `ValidatorApproval`.
+    /// @param message The root message of 564 bytes (ADR-101 section 3).
+    /// @param uploader Who posted the data of the root, not necessarily the caller.
+    /// @param uploadNumber The number under which the uploader posted it.
+    /// @param seats The seats that sign: the lowest bit is seat 0.
+    /// @param signatures One leanSPHINCS signature of each seat that signs, lowest first.
+    function landRoot(
+        bytes calldata message,
+        address uploader,
+        uint64 uploadNumber,
+        bytes4 seats,
+        bytes calldata signatures
+    ) external whileNotLocked {
+        (bytes32 rootHash, RootMessage.Fields memory root) = RootMessage.read(message);
+        // A time fits into 8 bytes for longer than Ethereum can run.
+        uint64 time = uint64(block.timestamp);
+        _checkAgainstParent(root, time);
+        // A repeat has no data and names the block of its parent (SIE-256 rule 13).
+        if (root.kind != RootLanding.KIND_REPEAT) {
+            NamedBlock.check(root.ethereumBlockNumber, root.ethereumBlockHash);
+            _checkBlobChain(root.blobChain, uploader, uploadNumber);
+        }
+        _checkExitNotDue(time);
+        // SIE-256 rule 14: once the backup switch of SIE-265 is on, a complete backup
+        // approval is also asked for here. There is no switch yet.
+        // The signatures last, as the dearest check.
+        ValidatorApproval.check(
+            ILeanSphincs(LEAN_SPHINCS_VERIFIER),
+            _activeSet,
+            RootMessage.LABEL,
+            ROOT_SEATS,
+            rootHash,
+            seats,
+            signatures
+        );
+        _store(rootHash, root, time);
+        emit RootLanded(rootHash, message, time);
+    }
+
     /// @inheritdoc IRootContract
     function depositsOpen() external view returns (bool) {
         return _depositsOpen;
@@ -248,8 +372,8 @@ contract SietchRoot is IRootContract {
     }
 
     /// @inheritdoc IRootContract
-    /// @dev Nothing can land yet, so F is root 0, no root is recorded and the call is
-    ///      `view`. Landing and finishing extend it.
+    /// @dev Recording is not built yet, so F stays root 0, which covers no deposit, and the
+    ///      call is `view`. The part of SIE-256 on finishing extends it.
     function recordFinishedRoots() external view whileNotLocked returns (uint64) {
         return 0;
     }
@@ -296,6 +420,135 @@ contract SietchRoot is IRootContract {
     /// @notice The list contract given at deployment.
     function listContract() external view returns (address) {
         return LIST_CONTRACT;
+    }
+
+    /// SIE-256 rules 2, 4, 5 and 13: the message against its parent, the contract's own
+    /// values, its deposits and its requests.
+    function _checkAgainstParent(RootMessage.Fields memory root, uint64 time) private view {
+        RootLanding.Parent memory parent = _parent();
+        RootLanding.check(root, parent, _current(), _deposits(root.highestDepositCovered), time);
+        // Not built yet: all 0 until SIE-260, as nothing gives out a request or a reopened
+        // place.
+        RootRequests.Requests memory requests;
+        RootRequests.check(
+            root, parent.lastNormalRequestAnswered, parent.lastReopenedPlaceAnswered, requests
+        );
+    }
+
+    /// The stored values of the newest landed root that is not void. Internal, so that a
+    /// test can read what only a repeat compares, as no repeat can land yet.
+    function _parent() internal view returns (RootLanding.Parent memory parent) {
+        bytes32 rootHash = _newestLandedRoot;
+        LandedRoot storage landed = _landedRoots[rootHash];
+        EthereumBlock storage named = _ethereumBlocks[rootHash];
+        Answered storage answered = _answered[rootHash];
+        parent.rootHash = rootHash;
+        parent.height = _roots[rootHash].height;
+        // Not built yet: the time of a rejection or of the backup switch stays 0 until the
+        // part of SIE-256 on rejection, and SIE-265 for the switch.
+        parent.rejectedAt = 0;
+        parent.lastSietchBlockNumber = landed.lastSietchBlockNumber;
+        parent.ethereumBlockNumber = named.number;
+        parent.ethereumBlockHash = named.blockHash;
+        parent.highestDepositCovered = landed.highestDepositCovered;
+        parent.lastNormalRequestAnswered = answered.lastNormalRequest;
+        parent.lastReopenedPlaceAnswered = answered.lastReopenedPlace;
+        parent.nextSetHash = landed.nextSetHash;
+    }
+
+    /// The values of the contract in this block.
+    function _current() private view returns (RootLanding.Current memory current) {
+        current.chainId = block.chainid;
+        current.rootContract = address(this);
+        current.generation = GENERATION;
+        current.restartNumber = _restartNumber;
+        current.activeSetHash = _activeSetHash;
+        current.finishedHeight = _roots[_newestFinishedRoot].height;
+        // Not built yet, each stays as if nothing had happened:
+        // SIE-265: no closing runs. Once one can, the exit is also due when F is the last
+        // root of a closing (ADR-123 section 1), which `_checkExitNotDue` then has to refuse.
+        current.closingStart = 0;
+        // SIE-256, the part on rejection: no repeat waits.
+        current.repeatWaits = false;
+        // SIE-265: no validator change waits, so a root names no next set.
+        current.nextSetHash = bytes32(0);
+    }
+
+    /// The values on the two deposits that a message covering `covered` points at. An entry is
+    /// read only for a number that was given out, and `covered + 1` is worked out only below
+    /// the last one, so that 2^64 - 1 does not overflow.
+    function _deposits(uint64 covered) private view returns (RootLanding.Deposits memory deposits) {
+        uint64 lastGivenOut = _lastDepositNumber;
+        deposits.lastGivenOut = lastGivenOut;
+        if (covered != 0 && covered <= lastGivenOut) {
+            deposits.coveredBlock = _depositBlocks[covered].number;
+        }
+        if (covered < lastGivenOut) deposits.nextTime = _depositBlocks[covered + 1].time;
+    }
+
+    /// SIE-256 rule 6. A sender and upload number that never posted have the value zero, so
+    /// without the first check a root without any data would pass the second one.
+    function _checkBlobChain(bytes32 blobChain, address uploader, uint64 uploadNumber)
+        private
+        view
+    {
+        if (blobChain == 0) revert NoBlobChain();
+        bytes32 posted = _blobUploads[uploader][uploadNumber].value;
+        if (blobChain != posted) revert WrongBlobChain(blobChain, posted);
+    }
+
+    /// ADR-123 section 1: from the time on at which the exit is due no root lands. Root 0 has
+    /// the time of the deployment, from which the first 17 days count (SIE-256 rule 16).
+    function _checkExitNotDue(uint64 time) private view {
+        uint64 finishedLandedAt = _roots[_newestFinishedRoot].landedAt;
+        if (time >= uint256(finishedLandedAt) + EXIT_TIME) {
+            revert ExitDue(time, finishedLandedAt);
+        }
+    }
+
+    /// Stores a root that passed every check, as the newest landed root.
+    function _store(bytes32 rootHash, RootMessage.Fields memory root, uint64 landedAt) private {
+        // SIE-264 also stores here the held seconds before this landing, `heldAtLanding` of
+        // ADR-116. No hold exists yet.
+        _roots[rootHash] = Root({
+            height: root.rootHeight,
+            landedAt: landedAt,
+            waitEndsAt: landedAt + LONGEST_WAIT,
+            finishedAt: 0
+        });
+        _ethereumBlocks[rootHash] =
+            EthereumBlock({number: root.ethereumBlockNumber, blockHash: root.ethereumBlockHash});
+        _landedRoots[rootHash] = LandedRoot({
+            parentRootHash: root.parentRootHash,
+            ethereumBlockTime: root.ethereumBlockTime,
+            lastSietchBlockNumber: root.lastSietchBlockNumber,
+            highestDepositCovered: root.highestDepositCovered,
+            kind: root.kind,
+            nextSetHash: root.nextSetHash
+        });
+        _answered[rootHash] =
+            Answered(root.lastNormalRequestAnswered, root.lastReopenedPlaceAnswered);
+        _trees[rootHash] = Trees({
+            noteTreeRoot: root.noteTreeRoot,
+            spendLabelTreeRoot: root.spendLabelTreeRoot,
+            disputedTreeRoot: root.disputedTreeRoot,
+            withdrawalLinesRoot: root.withdrawalLinesRoot,
+            requestAnswersRoot: root.requestAnswersRoot,
+            depositTreeRoot: root.depositTreeRoot,
+            numberOfLines: root.numberOfLines
+        });
+        _gasRecords[rootHash] = _gasRecord();
+        _newestLandedRoot = rootHash;
+    }
+
+    /// The sender and the price of the gas of this call.
+    function _gasRecord() private view returns (GasRecord memory) {
+        // The gas price is below the base fee only in a simulated call.
+        uint256 tip = tx.gasprice > block.basefee ? tx.gasprice - block.basefee : 0;
+        if (tip > HIGHEST_TIP) tip = HIGHEST_TIP;
+        // The tip is at most 1 gwei, which fits into 4 bytes. The base fee fits into 8: 2^64
+        // wei is over 18 ETH for one gas, and a landing takes millions of them.
+        return GasRecord({sender: msg.sender, baseFee: uint64(block.basefee), tip: uint32(tip)});
     }
 
     /// Stores the vault list. The whole deployment fails unless each asset is above the one

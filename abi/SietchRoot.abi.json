@@ -96,6 +96,19 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "rootHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "finishRoot",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "firstValidatorSet",
     "outputs": [
@@ -176,6 +189,24 @@
   },
   {
     "inputs": [],
+    "name": "newestFinishedRoot",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "rootHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint64",
+        "name": "height",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "numberOfStops",
     "outputs": [
       {
@@ -220,6 +251,40 @@
       {
         "internalType": "uint64",
         "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "rootHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "rootState",
+    "outputs": [
+      {
+        "internalType": "enum SietchRoot.State",
+        "name": "state",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint64",
+        "name": "landedAt",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "waitEndsAt",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "finishedAt",
         "type": "uint64"
       }
     ],
@@ -294,6 +359,25 @@
       }
     ],
     "name": "DataPosted",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "rootHash",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "height",
+        "type": "uint64"
+      }
+    ],
+    "name": "RootFinished",
     "type": "event"
   },
   {
@@ -992,6 +1076,17 @@
   {
     "inputs": [],
     "name": "ReplacementWithoutRejection",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "rootHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RootNotFinished",
     "type": "error"
   },
   {

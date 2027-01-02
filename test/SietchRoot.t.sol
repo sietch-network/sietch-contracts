@@ -859,7 +859,7 @@ contract SietchRootTest is Test {
     // A list of what is allowed, so that anything added to the ABI fails here: an owner, an
     // upgrade, a receive, a payable function, a call that adds or changes a vault, the list
     // contract or a verifier.
-    function test_the_abi_is_the_calls_of_the_vaults_four_views_post_data_land_root_two_events_and_a_closed_list_of_errors()
+    function test_the_abi_is_the_calls_of_the_vaults_the_views_post_data_land_root_finish_root_three_events_and_a_closed_list_of_errors()
         public
         view
     {
@@ -869,7 +869,7 @@ contract SietchRootTest is Test {
         uint256 events;
         uint256 constructors;
         uint256 entries;
-        bytes32[] memory seen = new bytes32[](83);
+        bytes32[] memory seen = new bytes32[](84);
         for (; vm.keyExistsJson(artifact, abiPath(entries, "")); ++entries) {
             string memory kind = vm.parseJsonString(artifact, abiPath(entries, ".type"));
             if (same(kind, "constructor")) {
@@ -889,7 +889,8 @@ contract SietchRootTest is Test {
             string memory inputs = types(artifact, entries, ".inputs[");
             if (same(kind, "function")) {
                 assertEq(mutability(artifact, entries), allowedMutability(name), name);
-                // No function but `postData` and `landRoot` takes an input.
+                // No function but `postData`, `landRoot`, `finishRoot` and `rootState` takes an
+                // input.
                 assertEq(inputs, allowedInputTypes(name), name);
                 assertEq(types(artifact, entries, ".outputs["), allowedOutputTypes(name), name);
                 if (same(name, "vaultList")) {
@@ -902,8 +903,10 @@ contract SietchRootTest is Test {
             } else if (same(kind, "event")) {
                 assertEq(inputs, allowedEventTypes(name), name);
                 assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".anonymous")), "anonymous");
-                for (uint256 place = 0; place < 3; ++place) {
-                    string memory input = string.concat(".inputs[", vm.toString(place), "].indexed");
+                for (uint256 place = 0;; ++place) {
+                    string memory at = string.concat(".inputs[", vm.toString(place), "]");
+                    if (!vm.keyExistsJson(artifact, abiPath(entries, at))) break;
+                    string memory input = string.concat(at, ".indexed");
                     assertFalse(vm.parseJsonBool(artifact, abiPath(entries, input)), input);
                 }
                 ++events;
@@ -917,11 +920,11 @@ contract SietchRootTest is Test {
         // No two entries of one kind have the same name and types, but for the one error that
         // two libraries declare. So these counts and the lists below allow exactly one ABI.
         assertOnlyTwice(seen, keccak256(abi.encode("WrongPairsLength", "uint256;")));
-        assertEq(functions, 14);
-        assertEq(errors, 83);
-        assertEq(events, 2);
+        assertEq(functions, 17);
+        assertEq(errors, 84);
+        assertEq(events, 3);
         assertEq(constructors, 1);
-        assertEq(entries, 100);
+        assertEq(entries, 105);
     }
 
     // Nothing may move one of these entries or add one without saying so. The lock is not
@@ -1380,33 +1383,38 @@ contract SietchRootTest is Test {
         assertEq(doubles, 1);
     }
 
-    /// The calls that change something. `recordFinishedRoots` is not among them: recording
-    /// is not built yet.
+    /// The calls that change something.
     function allowedMutability(string memory name) internal pure returns (string memory) {
         if (same(name, "takeDepositNumber")) return "nonpayable";
         if (same(name, "lockPayments")) return "nonpayable";
         if (same(name, "unlockPayments")) return "nonpayable";
         if (same(name, "postData")) return "nonpayable";
         if (same(name, "landRoot")) return "nonpayable";
+        if (same(name, "recordFinishedRoots")) return "nonpayable";
+        if (same(name, "finishRoot")) return "nonpayable";
         return "view";
     }
 
-    /// The inputs of `postData` and `landRoot`. No other function has any.
+    /// The inputs of `postData`, `landRoot`, `finishRoot` and `rootState`. No other function
+    /// has any.
     function allowedInputTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "postData")) return "uint64;";
         if (same(name, "landRoot")) return "bytes;address;uint64;bytes4;bytes;";
+        if (same(name, "finishRoot")) return "bytes32;";
+        if (same(name, "rootState")) return "bytes32;";
         return "";
     }
 
-    /// The two events of the contract. Any other name gives a text that no event has.
+    /// The three events of the contract. Any other name gives a text that no event has.
     function allowedEventTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "DataPosted")) return "address;uint64;bytes32[];";
         if (same(name, "RootLanded")) return "bytes32;bytes;uint64;";
+        if (same(name, "RootFinished")) return "bytes32;uint64;";
         return "not allowed";
     }
 
-    /// The calls of `IRootContract`, the four views of ADR-101 section 10, "Views",
-    /// `postData` and `landRoot`. Any other name gives a text that no function has.
+    /// The calls of `IRootContract`, the views of ADR-101 section 10, "Views", `postData`,
+    /// `landRoot` and `finishRoot`. Any other name gives a text that no function has.
     function allowedOutputTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "takeDepositNumber")) return "uint64;";
         if (same(name, "depositsOpen")) return "bool;";
@@ -1422,6 +1430,9 @@ contract SietchRootTest is Test {
         if (same(name, "listContract")) return "address;";
         if (same(name, "postData")) return "";
         if (same(name, "landRoot")) return "";
+        if (same(name, "finishRoot")) return "";
+        if (same(name, "newestFinishedRoot")) return "bytes32;uint64;";
+        if (same(name, "rootState")) return "uint8;uint64;uint64;uint64;";
         return "not allowed";
     }
 
@@ -1490,6 +1501,7 @@ contract SietchRootTest is Test {
         if (same(name, "RepeatWithoutRejection")) return "";
         if (same(name, "ReplacementTooLate")) return "uint64;uint64;";
         if (same(name, "ReplacementWithoutRejection")) return "";
+        if (same(name, "RootNotFinished")) return "bytes32;";
         if (same(name, "SeatAboveNineteen")) return "bytes4;";
         if (same(name, "SietchBlockBelowParent")) return "uint64;uint64;";
         if (same(name, "SignatureRefused")) return "uint256;";

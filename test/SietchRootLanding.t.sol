@@ -378,7 +378,8 @@ contract SietchRootLandingSignedTest is RootLandingScene {
 
     function assertNewest(bytes32 rootHash) internal view {
         assertEq(root.newestLandedRoot(), rootHash, "newest landed root");
-        assertEq(root.newestFinishedRoot(), bytes32(0), "F");
+        (bytes32 finished,) = root.newestFinishedRoot();
+        assertEq(finished, bytes32(0), "F");
         assertEq(root.restartNumber(), 1, "restart number");
     }
 
@@ -466,7 +467,8 @@ contract SietchRootLandingTest is RootLandingScene, VectorCases {
         view
     {
         assertEq(root.newestLandedRoot(), bytes32(0));
-        assertEq(root.newestFinishedRoot(), bytes32(0));
+        (bytes32 finished,) = root.newestFinishedRoot();
+        assertEq(finished, bytes32(0));
         assertEq(root.restartNumber(), 1);
         (bytes32 hash, bytes memory pairs) = root.activeSet();
         assertEq(hash, keccak256(abi.encodePacked(bytes2(0x0503), samplePairs)));
@@ -677,16 +679,26 @@ contract SietchRootLandingTest is RootLandingScene, VectorCases {
         );
     }
 
-    /// As recording root 1 will: F is then at height 1.
+    /// Root 1 lands an hour before the others, so that it alone finishes: F is then at
+    /// height 1.
     function test_with_root_1_as_f_a_17th_root_lands_and_an_18th_is_refused() public {
-        bytes memory last = landChain(16);
-        root.setNewestFinishedRoot(keccak256(message1));
+        landRoot1();
+        uint256 finished = vm.getBlockTimestamp() + 518_400;
+        vm.warp(vm.getBlockTimestamp() + 3600);
+        bytes memory last = message1;
+        for (uint64 next = 2; next <= 16; ++next) {
+            Landing memory call = childOf(last, next);
+            assertLands(call);
+            last = call.message;
+        }
+        vm.warp(finished);
+        root.recordFinishedRoots();
 
-        Landing memory seventeenth = childOf(last, 17);
+        Landing memory seventeenth = laterChildOf(last, 17, finished);
         assertLands(seventeenth);
 
         assertRefused(
-            childOf(seventeenth.message, 18),
+            laterChildOf(seventeenth.message, 18, finished),
             abi.encodeWithSelector(RootLanding.TooManyWaitingRoots.selector, uint64(18), uint64(1))
         );
     }
@@ -1037,19 +1049,22 @@ contract SietchRootLandingTest is RootLandingScene, VectorCases {
         assertRefused(rootAt(message1, due), exitDue(due, deploymentTime));
     }
 
+    /// Root 1 lands less than 6 days before the 17 days are over, so it still waits then.
     function test_the_17_days_count_from_the_landing_of_f_and_not_of_the_parent() public {
-        landRoot1();
-
         uint256 due = deploymentTime + EXIT_TIME;
+        Landing memory first = rootAt(message1, due - 518_399);
+        assertLands(first);
+        bytes memory second = changed(message2, AT_PARENT, abi.encode(keccak256(first.message)));
 
-        assertRefused(rootAt(message2, due), exitDue(due, deploymentTime));
-        assertLands(rootAt(message2, due - 1));
+        assertRefused(rootAt(second, due), exitDue(due, deploymentTime));
+        assertLands(rootAt(second, due - 1));
     }
 
     function test_with_root_1_as_f_the_17_days_count_from_its_landing() public {
         landRoot1();
         uint64 landedAt = uint64(vm.getBlockTimestamp());
-        root.setNewestFinishedRoot(keccak256(message1));
+        vm.warp(landedAt + 518_400);
+        root.recordFinishedRoots();
         uint256 due = landedAt + EXIT_TIME;
 
         assertRefused(rootAt(message2, due), exitDue(due, landedAt));
@@ -1208,10 +1223,24 @@ contract SietchRootLandingTest is RootLandingScene, VectorCases {
         return call;
     }
 
+    /// Like `childOf`, as it can land at `time`.
+    function laterChildOf(bytes memory parent, uint64 height, uint256 time)
+        internal
+        returns (Landing memory call)
+    {
+        call = childOf(parent, height);
+        bytes memory moved =
+            changed(call.message, AT_BLOCK_TIME, abi.encodePacked(uint64(time - 200)));
+        moved = changed(moved, AT_BLOCK_NUMBER, abi.encodePacked(uint64(21_120_000)));
+        call.message = changed(moved, AT_COVERED, abi.encodePacked(uint64(3)));
+        moveToLandingOf(call.message);
+    }
+
     /// The root of `message` as it can land at `time`, with an Ethereum block of that time
     /// and all three deposits covered.
     function rootAt(bytes memory message, uint256 time) internal returns (Landing memory call) {
-        call = keccak256(message) == keccak256(message1) ? root1() : root2();
+        // The height tells the two roots apart, also where another field was changed.
+        call = uintAt(message, AT_HEIGHT, 8) == 1 ? root1() : root2();
         bytes memory moved = changed(message, AT_BLOCK_TIME, abi.encodePacked(uint64(time - 200)));
         moved = changed(moved, AT_BLOCK_NUMBER, abi.encodePacked(uint64(21_120_000)));
         call.message = changed(moved, AT_COVERED, abi.encodePacked(uint64(3)));

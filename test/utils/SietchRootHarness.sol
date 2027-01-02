@@ -49,10 +49,6 @@ contract SietchRootHarness is SietchRoot {
         return _newestLandedRoot;
     }
 
-    function newestFinishedRoot() external view returns (bytes32) {
-        return _newestFinishedRoot;
-    }
-
     function restartNumber() external view returns (uint64) {
         return _restartNumber;
     }
@@ -90,10 +86,18 @@ contract SietchRootHarness is SietchRoot {
         return _parent();
     }
 
-    // ---- What later parts write: recording, rejection, requests and validator changes
+    // ---- What later parts write: rejection, confirmations, requests and validator changes
 
-    function setNewestFinishedRoot(bytes32 rootHash) external {
-        _newestFinishedRoot = rootHash;
+    /// Sets the newest landed root that is not void, as a rejection of the roots above it
+    /// will (the part of SIE-256 on rejection).
+    function setNewestLandedRoot(bytes32 rootHash) external {
+        _newestLandedRoot = rootHash;
+    }
+
+    /// Sets the end of a root's wait without holds, as its third confirmation (SIE-256 rule 7)
+    /// or the three votes (SIE-264 rule 13) will.
+    function setWaitEnd(bytes32 rootHash, uint64 time) external {
+        _roots[rootHash].waitEndsAt = time;
     }
 
     function setLandedAt(bytes32 rootHash, uint64 time) external {

@@ -93,9 +93,8 @@ abstract contract RootLandingScene is RootLandings {
         vm.warp(world.deploymentTime);
         SanctionsListStandIn list = new SanctionsListStandIn();
         list.setRootContract(world.rootContract);
-        vault = new VaultStandIn(1, address(list));
-        SietchRoot.Setup memory setup =
-            setupWith(address(list), address(vault), world.generation, verifier);
+        address own = deployOwnVault(address(list), world.rootContract);
+        SietchRoot.Setup memory setup = setupWith(address(list), own, world.generation, verifier);
         deployCodeTo(
             "SietchRootHarness.sol:SietchRootHarness", abi.encode(setup), world.rootContract
         );
@@ -104,11 +103,23 @@ abstract contract RootLandingScene is RootLandings {
         for (uint256 i = 0; i < world.deposits.length; ++i) {
             vm.roll(world.deposits[i].blockNumber);
             vm.warp(world.deposits[i].time);
-            vm.prank(address(vault));
-            assertEq(root.takeDepositNumber(), world.deposits[i].number);
+            takeDeposit(world.deposits[i].number);
         }
         post(uploader, UPLOAD_1, chainOfRoot1());
         post(uploader, UPLOAD_2, chainOfRoot2());
+    }
+
+    /// Deploys the vault of asset 1 in the root contract's list: a stand-in, unless a test
+    /// puts a real one there.
+    function deployOwnVault(address list, address) internal virtual returns (address) {
+        vault = new VaultStandIn(1, list);
+        return address(vault);
+    }
+
+    /// Takes the next deposit number of the world through that vault.
+    function takeDeposit(uint64 number) internal virtual {
+        vm.prank(address(vault));
+        assertEq(root.takeDepositNumber(), number);
     }
 
     /// What the root contract is deployed with. The SLH-DSA verifier is only pinned at
@@ -202,8 +213,9 @@ abstract contract RootLandingScene is RootLandings {
     /// Everything that landing stores, once and under `rootHash`.
     function stored(bytes32 rootHash) internal view returns (bytes memory) {
         (bytes32 setHash, bytes memory pairs) = root.activeSet();
+        (bytes32 finished,) = root.newestFinishedRoot();
         return abi.encode(
-            abi.encode(root.newestLandedRoot(), root.newestFinishedRoot(), root.restartNumber()),
+            abi.encode(root.newestLandedRoot(), finished, root.restartNumber()),
             abi.encode(setHash, pairs),
             abi.encode(root.rootEntry(rootHash), root.ethereumBlockEntry(rootHash)),
             abi.encode(root.landedRoot(rootHash), root.answered(rootHash)),

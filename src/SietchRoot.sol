@@ -9,6 +9,7 @@ import {IVaultViews} from "./interfaces/IVaultViews.sol";
 import {BlobChain} from "./lib/BlobChain.sol";
 import {NamedBlock} from "./lib/NamedBlock.sol";
 import {PinnedCode} from "./lib/PinnedCode.sol";
+import {RootFinish} from "./lib/RootFinish.sol";
 import {RootLanding} from "./lib/RootLanding.sol";
 import {RootMessage} from "./lib/RootMessage.sol";
 import {RootRequests} from "./lib/RootRequests.sol";
@@ -22,13 +23,14 @@ import {ValidatorSeats} from "./lib/ValidatorSeats.sol";
 ///         verifier.
 /// @dev    So far the frame (SIE-548), which is the deployment and its checks, root 0, the
 ///         deposit numbers, the lock during payments and four fixed views, the posting of
-///         data as blobs (SIE-710) and the landing of a root (SIE-718). Only a normal root
-///         can land: the parts that let in the other three kinds are not built.
+///         data as blobs (SIE-710), the landing of a root (SIE-718), and the recording of
+///         finished roots with the views of F and of a root's state (SIE-728). Only a normal
+///         root can land: the parts that let in the other three kinds are not built.
 ///
 ///         Not built yet, and owned by:
-///         - recording and finishing, rejection, replacement and repeat, backup approvals,
-///           and the views of the roots, the restart number and the active validator set:
-///           SIE-256,
+///         - confirmations, rejection, replacement and repeat, backup approvals, and the
+///           views of a finished root's trees, the restart number and the active validator
+///           set: SIE-256,
 ///         - the paid list and the Quick number: SIE-259 and SIE-262,
 ///         - forced requests and voiding by path: SIE-260,
 ///         - keys: SIE-261,
@@ -130,6 +132,14 @@ contract SietchRoot is IRootContract {
         uint32 tip;
     }
 
+    /// The states of a root, as `rootState` returns them.
+    enum State {
+        NeverLanded,
+        Waits,
+        Finished,
+        Void
+    }
+
     /// The bounds of the credit price, 0.000001 and 0.00002 ETH (SIE-258 rule 12).
     uint96 internal constant LOWEST_CREDIT_PRICE = 1_000_000_000_000;
     uint96 internal constant HIGHEST_CREDIT_PRICE = 20_000_000_000_000;
@@ -138,9 +148,6 @@ contract SietchRoot is IRootContract {
     uint256 internal constant ROOT_SEATS = 14;
     /// 17 days: from this long after the landing of F on, the exit is due (ADR-123).
     uint256 internal constant EXIT_TIME = 1_468_800;
-    /// Landing + 518,400: the end of the wait without holds, as a root lands (ADR-116
-    /// step 10).
-    uint64 internal constant LONGEST_WAIT = 518_400;
     /// The most tip per gas that the gas record keeps (SIE-256 rule 19).
     uint256 internal constant HIGHEST_TIP = 1 gwei;
 
@@ -183,7 +190,7 @@ contract SietchRoot is IRootContract {
 
     /// The hash of the newest landed root that is not void.
     bytes32 internal _newestLandedRoot = ROOT_0;
-    /// F as last recorded. The part of SIE-256 on finishing records it: until then root 0.
+    /// F as last recorded.
     bytes32 internal _newestFinishedRoot = ROOT_0;
     /// SIE-256 rule 11.
     uint64 internal _restartNumber = 1;
@@ -230,11 +237,15 @@ contract SietchRoot is IRootContract {
     error WrongBlobChain(bytes32 blobChain, bytes32 posted);
     /// F landed 17 days or more before this block, so the exit is due (ADR-123).
     error ExitDue(uint64 time, uint64 finishedLandedAt);
+    /// The finishing time of the named root has not come, the root is void or it never landed.
+    error RootNotFinished(bytes32 rootHash);
 
     /// The layout is that of ADR-118 point 1.
     event RootLanded(bytes32 rootHash, bytes message, uint64 time);
     /// The layout is that of ADR-122 point 1.
     event DataPosted(address uploader, uint64 uploadNumber, bytes32[] versionedHashes);
+    /// The layout is that of ADR-122 point 1.
+    event RootFinished(bytes32 rootHash, uint64 height);
 
     modifier onlyOwnVault() {
         if (!_isOwnVault[msg.sender]) revert NotOwnVault(msg.sender);
@@ -320,7 +331,8 @@ contract SietchRoot is IRootContract {
     }
 
     /// @notice Lands a root on the newest landed root (SIE-256 rules 1 to 6 and 13). Anyone
-    ///         may call it. Nothing is stored before every check has passed.
+    ///         may call it. It first records the finished roots. Nothing of the new root is
+    ///         stored before every check has passed, and a refused call records nothing.
     /// @dev    Also reverts with an error of `RootMessage`, `RootLanding`, `RootRequests`,
     ///         `NamedBlock` or `ValidatorApproval`.
     /// @param message The root message of 564 bytes (ADR-101 section 3).
@@ -336,6 +348,8 @@ contract SietchRoot is IRootContract {
         bytes calldata signatures
     ) external whileNotLocked {
         (bytes32 rootHash, RootMessage.Fields memory root) = RootMessage.read(message);
+        // Before every check against F or the parent (SIE-256 rule 9).
+        _recordFinishedRoots();
         // A time fits into 8 bytes for longer than Ethereum can run.
         uint64 time = uint64(block.timestamp);
         _checkAgainstParent(root, time);
@@ -372,10 +386,54 @@ contract SietchRoot is IRootContract {
     }
 
     /// @inheritdoc IRootContract
-    /// @dev Recording is not built yet, so F stays root 0, which covers no deposit, and the
-    ///      call is `view`. The part of SIE-256 on finishing extends it.
-    function recordFinishedRoots() external view whileNotLocked returns (uint64) {
-        return 0;
+    function recordFinishedRoots() external whileNotLocked returns (uint64) {
+        _recordFinishedRoots();
+        return _landedRoots[_newestFinishedRoot].highestDepositCovered;
+    }
+
+    /// @notice Records every root whose finishing time has come, not only the named one
+    ///         (SIE-256 rule 9). Anyone may call it. It reverts, and records nothing, if the
+    ///         named root has no stored finishing time then.
+    function finishRoot(bytes32 rootHash) external whileNotLocked {
+        _recordFinishedRoots();
+        if (_roots[rootHash].finishedAt == 0) revert RootNotFinished(rootHash);
+    }
+
+    /// @notice F, the newest finished root, as last recorded.
+    function newestFinishedRoot() external view returns (bytes32 rootHash, uint64 height) {
+        rootHash = _newestFinishedRoot;
+        height = _roots[rootHash].height;
+    }
+
+    /// @notice The state of a root (SIE-256 rule 20). It records nothing, and it also answers
+    ///         for a root whose finishing time has come and that nobody has recorded.
+    /// @return state Whether the root never landed, waits, is finished or is void.
+    /// @return landedAt Its landing time, 0 if it never landed.
+    /// @return waitEndsAt Its finishing time as things stand, with that of its parent
+    ///         (ADR-116 point 11). 0 for a void root and one that never landed.
+    /// @return finishedAt Its stored finishing time, 0 as long as it is not recorded.
+    function rootState(bytes32 rootHash)
+        external
+        view
+        returns (State state, uint64 landedAt, uint64 waitEndsAt, uint64 finishedAt)
+    {
+        Root storage entry = _roots[rootHash];
+        landedAt = entry.landedAt;
+        if (landedAt == 0) return (State.NeverLanded, 0, 0, 0);
+        finishedAt = entry.finishedAt;
+        if (finishedAt != 0) return (State.Finished, landedAt, finishedAt, finishedAt);
+
+        (bytes32[] memory hashes, uint256 count) = _waitingRoots();
+        uint64 finish = _roots[_newestFinishedRoot].finishedAt;
+        while (count != 0) {
+            bytes32 waiting = hashes[--count];
+            finish = _finishingTime(waiting, finish);
+            if (waiting == rootHash) {
+                state = finish <= block.timestamp ? State.Finished : State.Waits;
+                return (state, landedAt, finish, 0);
+            }
+        }
+        return (State.Void, landedAt, 0, 0);
     }
 
     /// @inheritdoc IRootContract
@@ -420,6 +478,49 @@ contract SietchRoot is IRootContract {
     /// @notice The list contract given at deployment.
     function listContract() external view returns (address) {
         return LIST_CONTRACT;
+    }
+
+    /// Records the finished roots, oldest first, up to the first one that is not finished
+    /// (ADR-116 step 10, first row).
+    function _recordFinishedRoots() private {
+        (bytes32[] memory hashes, uint256 count) = _waitingRoots();
+        uint64 parentFinish = _roots[_newestFinishedRoot].finishedAt;
+        while (count != 0) {
+            bytes32 rootHash = hashes[--count];
+            uint64 finish = _finishingTime(rootHash, parentFinish);
+            if (finish > block.timestamp) return;
+            _roots[rootHash].finishedAt = finish;
+            _newestFinishedRoot = rootHash;
+            emit RootFinished(rootHash, _roots[rootHash].height);
+            parentFinish = finish;
+        }
+    }
+
+    /// The roots that wait, newest first: the chain of parents from the newest landed root
+    /// that is not void down to F. A void root is not on it. The parents are followed by
+    /// hash, as a replacement has the height of the root that it replaces.
+    function _waitingRoots() private view returns (bytes32[] memory hashes, uint256 count) {
+        hashes = new bytes32[](RootLanding.MAX_WAITING_ROOTS);
+        bytes32 finished = _newestFinishedRoot;
+        bytes32 rootHash = _newestLandedRoot;
+        while (rootHash != finished) {
+            hashes[count++] = rootHash;
+            rootHash = _landedRoots[rootHash].parentRootHash;
+        }
+    }
+
+    /// The finishing time of a waiting root as things stand (ADR-116 step 9).
+    function _finishingTime(bytes32 rootHash, uint64 parentFinish) private view returns (uint64) {
+        // Not built yet, all zero: no hold runs or ran, and no void child has used a held
+        // second. SIE-264 stores the holds and `heldAtLanding`, and the part of SIE-256 on
+        // rejection books `used`.
+        RootFinish.Holds memory holds;
+        uint64 heldAtLanding = 0;
+        uint64 used = 0;
+        Root storage entry = _roots[rootHash];
+        return RootFinish.finishingTime(
+            holds, entry.landedAt, entry.waitEndsAt, heldAtLanding, used, parentFinish
+        );
     }
 
     /// SIE-256 rules 2, 4, 5 and 13: the message against its parent, the contract's own
@@ -513,7 +614,9 @@ contract SietchRoot is IRootContract {
         _roots[rootHash] = Root({
             height: root.rootHeight,
             landedAt: landedAt,
-            waitEndsAt: landedAt + LONGEST_WAIT,
+            // Without confirmations (SIE-256 rule 7) and votes (SIE-264), which are not built
+            // yet: 6 days.
+            waitEndsAt: RootFinish.waitEndWithoutHolds(landedAt, false, false),
             finishedAt: 0
         });
         _ethereumBlocks[rootHash] =

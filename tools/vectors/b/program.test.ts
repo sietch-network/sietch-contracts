@@ -25,9 +25,9 @@ const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, 
 // The cases of inputs.json and, behind them, those that wait in inputs-next.json, in
 // inputs-transactions.json, in inputs-round-2b.json, in inputs-events-calls.json, in
 // inputs-reserves.json, in inputs-strict-events.json, in inputs-blob-chain.json, in
-// inputs-root-vote-events.json, in inputs-payment-events.json and in inputs-last-events.json
-// while these files are there.
-const waiting = ["inputs-next.json", "inputs-transactions.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json", "inputs-root-vote-events.json", "inputs-payment-events.json", "inputs-last-events.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// inputs-root-vote-events.json, in inputs-payment-events.json, in inputs-last-events.json and in
+// inputs-posted-data.json while these files are there.
+const waiting = ["inputs-next.json", "inputs-transactions.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json", "inputs-root-vote-events.json", "inputs-payment-events.json", "inputs-last-events.json", "inputs-posted-data.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -83,9 +83,12 @@ const lengthOf: Record<string, number | null> = {
   "0x0511": 100,
   "0x0601": 203,
   "0x0602": 225,
+  "0x0701": null,
   "0x0702": 66,
   "0x0801": null,
   "0x0802": null,
+  "0x0803": 66,
+  "0x0806": 2594,
   "0x0901": 46,
   "0x0902": 44,
   "0x0903": 34,
@@ -98,12 +101,12 @@ const lengthOf: Record<string, number | null> = {
 // has. 0x0303 adds 162 for each line, 0x0508 the own values of its code, 0x050d and 0x050e 20 for
 // each address, 0x0510 32 for each key and 0xff03 the network name. Section 11: 0x0801 adds the
 // fields of its type to the 38 bytes that every body starts with, and 0x0802 its two proofs, each
-// behind its length.
-const fixedBytes: Record<string, number> = { "0x0303": 2, "0x0508": 76, "0x050d": 2, "0x050e": 116, "0x0510": 89, "0x0801": 40, "0x0802": 2, "0xff03": 5343 };
+// behind its length. Section 8: 0x0701 adds its rows to the 78 bytes of its header.
+const fixedBytes: Record<string, number> = { "0x0303": 2, "0x0508": 76, "0x050d": 2, "0x050e": 116, "0x0510": 89, "0x0701": 78, "0x0801": 40, "0x0802": 2, "0xff03": 5343 };
 
 // The transaction hash and the proof hash have their layouts, and every test of their cases, in
-// transactions.test.ts.
-const inTransactionsTest = ["0x0801", "0x0802"];
+// transactions.test.ts. The posted data has them in posted-data.test.ts.
+const inTransactionsTest = ["0x0701", "0x0801", "0x0802"];
 
 // Field, offset, bytes.
 type Layout = [name: string, offset: number, bytes: number][];
@@ -313,12 +316,26 @@ const layoutOf: Record<string, Layout> = {
     ["gasDeposit", 181, 12],
     ["rootHash", 193, 32],
   ],
+  // Section 8: the header. numberOfRows is not in a good input, and the rows follow at offset 78.
+  "0x0701": [
+    ["interfaceVersion", 2, 2],
+    ["generation", 4, 2],
+    ["restartNumber", 6, 8],
+    ["rootHeight", 14, 8],
+    ["parentRootHash", 22, 32],
+    ["firstSietchBlockNumber", 54, 8],
+    ["lastSietchBlockNumber", 62, 8],
+    ["numberOfRows", 70, 8],
+  ],
   // Section 8, "Blob chain": the previous value, then the versioned hash of the blob.
   "0x0702": [["previousValue", 2, 32], ["versionedHash", 34, 32]],
   // Section 11: every body starts with these 38 bytes.
   "0x0801": [["interfaceVersion", 2, 2], ["typeCode", 4, 2], ["generation", 6, 2], ["noteTreeRoot", 8, 32]],
   // Nothing but the two proofs, each behind its length.
   "0x0802": [],
+  // Section 13: the hash of the parent block, then the transaction hash.
+  "0x0803": [["parentBlockHash", 2, 32], ["transactionHash", 34, 32]],
+  "0x0806": [["linkKey", 2, 2592]],
   "0x0901": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8], ["keyIndex", 44, 2]],
   "0x0902": [["seed", 2, 32], ["generation", 34, 2], ["addressNumber", 36, 8]],
   "0x0903": [["payerSecret", 2, 32]],
@@ -983,11 +1000,11 @@ test("the test's own layouts fill each length of this round and cover every labe
       assert.equal(at, offset, `${label}: ${name}`);
       offset += width;
     }
-    // Eight labels have no single length: what follows their fixed bytes is not in this table.
+    // Nine labels have no single length: what follows their fixed bytes is not in this table.
     assert.equal(offset, lengthOf[label] ?? fixedBytes[label], label);
   }
-  assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0x0801", "0x0802", "0xff03"]);
-  assert.deepEqual(Object.keys(fixedBytes), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0x0801", "0x0802", "0xff03"]);
+  assert.deepEqual(Object.keys(lengthOf).filter((label) => lengthOf[label] === null), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0x0701", "0x0801", "0x0802", "0xff03"]);
+  assert.deepEqual(Object.keys(fixedBytes), ["0x0303", "0x0508", "0x050d", "0x050e", "0x0510", "0x0701", "0x0801", "0x0802", "0xff03"]);
   const inInputs = [...new Set(given.cases.map((c) => c.label))].sort();
   assert.deepEqual(inInputs.filter((label) => !isAnyName(label)), Object.keys(lengthOf).sort());
   assert.deepEqual(inInputs.filter(isName), [...tenNames].sort());
@@ -1021,8 +1038,8 @@ test("the widths in the program's layouts add up to the length of each label, or
   // One line in 0x0303, one address in 0x050d, one addition and one removal in 0x050e, one key
   // in 0x0510 and one byte of name in 0xff03. An action has its own values in the rows of the codes.
   // A transaction has the fields of its type in transactions.ts, and a proof may have no bytes:
-  // 0x0802 has its two lengths of 4 bytes.
-  const withOne: Record<string, number> = { "0x0303": 2 + 162, "0x0508": 76, "0x050d": 2 + 20, "0x050e": 116 + 20 + 20, "0x0510": 89 + 32, "0x0801": 40, "0x0802": 2 + 4 + 4, "0xff03": 5343 + 1 };
+  // 0x0802 has its two lengths of 4 bytes. Posted data has its rows in posted-data.ts.
+  const withOne: Record<string, number> = { "0x0303": 2 + 162, "0x0508": 76, "0x050d": 2 + 20, "0x050e": 116 + 20 + 20, "0x0510": 89 + 32, "0x0701": 78, "0x0801": 40, "0x0802": 2 + 4 + 4, "0xff03": 5343 + 1 };
   for (const [label, layout] of Object.entries(layouts)) {
     const bytes = layout.reduce((sum, field) => sum + field.bytes, 2);
     assert.equal(bytes, lengthOf[label] ?? withOne[label], label);
@@ -3542,8 +3559,8 @@ stopping.push(
   ["field networkName is missing in input", changed("name-and-keys-1", "without its name", (c) => delete c.input.networkName)],
   ["field additions is missing in input", changed("list-update-1-and-1", "without its additions", (c) => delete c.input.additions)],
   ["field removals is missing in input", changed("list-update-1-and-1", "without its removals", (c) => delete c.input.removals)],
-  // The label of the node name is no label of this round.
-  ["label 0x0806 is not worked out in this round", changed("key-record-0001", "its link key under the label of the node name", (c) => Object.assign(c, { label: "0x0806", input: { linkKey: c.input.linkKey } }))],
+  // The label of a block is no label of this round.
+  ["label 0x0804 is not worked out in this round", changed("key-record-0001", "its link key under the label of a block", (c) => Object.assign(c, { label: "0x0804", input: { linkKey: c.input.linkKey } }))],
   // What the program works out is no field of an input.
   ["unknown field nodeName in input", changed("key-record-0001", "the node name given", (c) => (c.input.nodeName = bytes32("01")))],
   ["unknown field numberOfAdditions in input", changed("list-update-1-and-1", "the number of additions given", (c) => (c.input.numberOfAdditions = "1"))],

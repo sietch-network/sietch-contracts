@@ -80,7 +80,7 @@ export type Field = {
 export const hex = (name: string, bytes = 32): Field => ({ name, bytes, hex: true });
 export const number = (name: string, bytes: number, range?: Range): Field => ({ name, bytes, range });
 // A code or a version: of the numbers that fit the field, only those from min to max exist.
-const code = (name: string, bytes: number, min: bigint, max: bigint, reason = "unknown-code"): Field => ({
+export const code = (name: string, bytes: number, min: bigint, max: bigint, reason = "unknown-code"): Field => ({
   name,
   bytes,
   known: { min, max, reason },
@@ -90,25 +90,31 @@ const amountOf = (name: string): Field => number(name, 12, { min: 0n, max: 2n **
 const amount = amountOf("amount");
 const notePosition = number("position", 8, { min: 0n, max: 2n ** 34n - 1n, reason: "position" });
 export const depositNumber = number("depositNumber", 8, { min: 1n, max: 2n ** 32n - 1n, reason: "deposit-number" });
-// Point 6 of ADR-113: the number in 0x0108 is that of a deposit, of a released SIETCH entry,
-// 2^32 + n with n from 1 to 2^32 - 1, or of a payment from a reserve, 2^48 + 2^32 x reserve +
-// sequence number, with a reserve below 2^15 and a sequence number from 1 to 2^32 - 1. SIE-702:
-// any other number is refused whatever the asset is, also one of the range kept free for pay,
-// and the number is judged before the asset. A deposit has the asset of its vault, never 0, and
-// every other number has asset 0. Everything else keeps depositNumber and its limit.
+// Point 6 of ADR-113: the number in 0x0108 and in a row 0x0006 is that of a deposit, of a released
+// SIETCH entry, 2^32 + n with n from 1 to 2^32 - 1, or of a payment from a reserve, 2^48 + 2^32 x
+// reserve + sequence number, with a reserve below 2^15 and a sequence number from 1 to 2^32 - 1.
+// Any other number is refused, also one of the range kept free for pay. Everything else keeps
+// depositNumber and its limit.
+export function numberOfNote(given: bigint): Uint8Array {
+  const ofDeposit = given >= depositNumber.range!.min && given <= depositNumber.range!.max;
+  const ofEntry = given > 2n ** 32n && given < 2n ** 33n;
+  // The sequence number is the low 32 bits, and no reserve has the number 0.
+  const ofPayment = given >= 2n ** 48n && given < 2n ** 48n + 2n ** 47n && given % 2n ** 32n !== 0n;
+  if (!ofDeposit && !ofEntry && !ofPayment) throw new Refused("deposit-number");
+  return bigEndian(given, 8);
+}
+// SIE-702: in 0x0108 the number is judged before the asset. A deposit has the asset of its vault,
+// never 0, and every other number has asset 0.
 const noteNumber: Made = {
   of: ["asset", "depositNumber"],
   read: (fields, where) => {
     const given = numberOf(fields.depositNumber, "depositNumber", where);
     const asset = numberOf(fields.asset, "asset", where);
     return () => {
-      const ofDeposit = given >= depositNumber.range!.min && given <= depositNumber.range!.max;
-      const ofEntry = given > 2n ** 32n && given < 2n ** 33n;
-      // The sequence number is the low 32 bits, and no reserve has the number 0.
-      const ofPayment = given >= 2n ** 48n && given < 2n ** 48n + 2n ** 47n && given % 2n ** 32n !== 0n;
-      if (!ofDeposit && !ofEntry && !ofPayment) throw new Refused("deposit-number");
+      const bytes = numberOfNote(given);
+      const ofDeposit = given <= depositNumber.range!.max;
       if (ofDeposit === (asset === 0n)) throw new Refused("asset");
-      return bigEndian(given, 8);
+      return bytes;
     };
   },
 };
@@ -427,14 +433,33 @@ const leftover: Made = {
   },
 };
 
-// Typed from sections 2 to 9, 11 and 12 of the interface ADR, from point 3 of ADR-113 for 0x050f
+// Section 8: the header of the posted data counts the rows in 8 bytes. The README: where a case
+// gives numberOfRows, that number stands in the header instead. Above the real number bytes are
+// missing, and below it bytes are left over. The two numbers are compared, and nothing is read or
+// reserved by the one given. A number that is the real one names no fault and stops the program.
+const numberOfRows: Made = {
+  of: ["rows"],
+  optional: ["numberOfRows"],
+  read: (fields, where) => {
+    const real = BigInt(listOf(fields.rows, "rows").length);
+    if (!Object.hasOwn(fields, "numberOfRows")) return () => bigEndian(real, 8);
+    const given = numberOf(fields.numberOfRows, "numberOfRows", where);
+    if (given >= 2n ** 64n) throw new Stop(`numberOfRows in ${where} does not fit 8 bytes`);
+    if (given === real) throw new Stop(`numberOfRows in ${where} is the number of rows`);
+    return () => {
+      throw new Refused(given > real ? "length" : "leftover");
+    };
+  },
+};
+
+// Typed from sections 2 to 9 and 11 to 13 of the interface ADR, from point 3 of ADR-113 for 0x050f
 // to 0x0511 and from SIE-311 rule 16 for 0xff01: the fields after the label, in the order they
 // are packed, each with its bytes. Numbers are big-endian. The markers of 0x0107 are put in
 // order in reader. The bytes of the lines in 0x0303 are those of one line, the bytes of a list
 // of addresses those of one address, the bytes of the new keys those of one key, the bytes of
 // the network name those of its shortest, and a proof has none. 0x0508 has the fields that all
 // actions share, and 0x0801 those that every type of transaction starts with: transactions.ts
-// has the fields of each type.
+// has the fields of each type. 0x0701 has its header: posted-data.ts has the rows.
 export const layouts: Record<string, Field[]> = {
   "0x0101": [
     hex("keyRoot"),
@@ -613,6 +638,16 @@ export const layouts: Record<string, Field[]> = {
     amountOf("gasDeposit"),
     hex("rootHash"),
   ],
+  "0x0701": [
+    interfaceVersion,
+    generation,
+    number("restartNumber", 8),
+    number("rootHeight", 8),
+    hex("parentRootHash"),
+    number("firstSietchBlockNumber", 8),
+    number("lastSietchBlockNumber", 8),
+    { name: "numberOfRows", bytes: 8, made: numberOfRows },
+  ],
   "0x0702": [hex("previousValue"), versionedHash],
   "0x0801": [interfaceVersion, hex("typeCode", 2), generation, hex("noteTreeRoot")],
   "0x0802": [
@@ -622,6 +657,8 @@ export const layouts: Record<string, Field[]> = {
     { name: "longfellowProof", bytes: 0, made: proof("longfellowProof") },
     { name: "extraBytes", bytes: 0, made: leftover },
   ],
+  "0x0803": [hex("parentBlockHash"), hex("transactionHash")],
+  "0x0806": [linkKey],
   "0x0901": [hex("seed"), number("generation", 2), number("addressNumber", 8), number("keyIndex", 2)],
   "0x0902": [hex("seed"), number("generation", 2), number("addressNumber", 8)],
   "0x0903": [hex("payerSecret")],

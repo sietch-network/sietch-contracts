@@ -8,7 +8,7 @@
     "0x0105": "3",
     "0x0106": "4",
     "0x0107": "7",
-    "0x0108": "2",
+    "0x0108": "12",
     "0x0201": "4",
     "0x0202": "10",
     "0x0301": "12",
@@ -44,6 +44,8 @@
     "0x0601": "10",
     "0x0602": "11",
     "0x0702": "6",
+    "0x0801": "31",
+    "0x0802": "5",
     "0x0901": "15",
     "0x0902": "8",
     "0x0903": "4",
@@ -15142,6 +15144,961 @@
       },
       "bytes": "0x00000000000000000000000000000000000000000000000000000000000000e0000000000000000000000000000000000000000000000000000000000000004d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006b2cfb300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006b30c8a00000000000000000000000000000000000000000000000000000000000000054050801000000000000000000000000000000000000000000000000000000000000007a69a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b380000008112210f47de98115000000006b49d200fffffffffffffffe000000000000000000000000",
       "refused": "length"
+    },
+    {
+      "id": "transaction-transfer",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0001",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash0": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash1": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "bytes": "0x0801010000018000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "result": "0xd77e32a0cb56aef45c8468608d3adab1eb79d3c94fb00b2f043e589d354ef73c",
+      "statement": "0x010000018000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfd77e32a0cb56aef45c8468608d3adab1eb79d3c94fb00b2f043e589d354ef73c202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f00000000891087a3ef4c08a8"
+    },
+    {
+      "id": "transaction-transfer-highest-rate",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0001",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash0": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash1": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "10000000000000000000000"
+      },
+      "bytes": "0x0801010000018000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "result": "0xd77e32a0cb56aef45c8468608d3adab1eb79d3c94fb00b2f043e589d354ef73c",
+      "statement": "0x010000018000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfd77e32a0cb56aef45c8468608d3adab1eb79d3c94fb00b2f043e589d354ef73c202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f000010f0cf064dd592000000"
+    },
+    {
+      "id": "transaction-transfer-short",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0001",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash0": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash1": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e",
+        "message1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-transfer-long",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0001",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash0": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash1": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff",
+        "message1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-type-0",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0000",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash0": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash1": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "unknown-code"
+    },
+    {
+      "id": "transaction-type-5",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0005",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash0": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash1": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "unknown-code"
+    },
+    {
+      "id": "transaction-version",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0101",
+        "typeCode": "0x0001",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash0": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash1": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message0": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message1": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "version"
+    },
+    {
+      "id": "transaction-merge",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0002",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lowerMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "higherMarker": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "bytes": "0x0801010000028000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "result": "0xd452c2d778ee0354d28f3b1ad2b6334d0df599e1fe51e7b8a866500e5eca1577",
+      "statement": "0x010000028000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfd452c2d778ee0354d28f3b1ad2b6334d0df599e1fe51e7b8a866500e5eca1577202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f00000000112210f47de98115"
+    },
+    {
+      "id": "transaction-merge-short",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0002",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lowerMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "higherMarker": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e",
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-merge-long",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0002",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lowerMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "higherMarker": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "noteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fff",
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-merge-marker-lower",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0002",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lowerMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "higherMarker": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+        "noteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "order"
+    },
+    {
+      "id": "transaction-merge-marker-equal",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0002",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lowerMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "higherMarker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "noteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+        "unitsPerCredit": "1234567890123456789"
+      },
+      "refused": "order"
+    },
+    {
+      "id": "transaction-withdrawal-1-note",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0003",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "bytes": "0x0801010000038000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d48606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "result": "0xde1f7c1e129517914556ab2395b9da416a72a6751fae659756141083da415397",
+      "statement": "0x010000038000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfde1f7c1e129517914556ab2395b9da416a72a6751fae659756141083da415397000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d48606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+    },
+    {
+      "id": "transaction-withdrawal-1-note-short",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0003",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-withdrawal-1-note-long",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0003",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fff",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-withdrawal-1-note-no-change",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0003",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "message": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "bytes": "0x0801010000038000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0xb734e801b8daa386ff3aff3a4905eb4d66788ffb6a220760e974a73c40bee89c",
+      "statement": "0x010000038000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfb734e801b8daa386ff3aff3a4905eb4d66788ffb6a220760e974a73c40bee89c000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d480000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "transaction-withdrawal-1-note-no-change-message-first-byte",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0003",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "message": "0x0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "refused": "message-not-zero"
+    },
+    {
+      "id": "transaction-withdrawal-1-note-no-change-message-last-byte",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0003",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "message": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "refused": "message-not-zero"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "bytes": "0x0801010000048000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d48606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff0000000000000000007a120000000000000000015455565758595a5b5c5d5e5f6061626364656667000000000000000000088b80000000000000000000001e78606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "result": "0x056cd1d82a7d2cd8b857f0d3db2311ea1a87785046e7459c9a83d9a4536bb0d0",
+      "statement": "0x010000048000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf056cd1d82a7d2cd8b857f0d3db2311ea1a87785046e7459c9a83d9a4536bb0d0000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d48606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7fc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff0000000000000000007a120000000000000000015455565758595a5b5c5d5e5f6061626364656667000000000000000000088b80000000000000000000001e78606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-short",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f60616263646566",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-long",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667ff",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-marker-lower",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "order"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-marker-equal",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "order"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-other-asset",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "2",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "lines-differ"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-other-change-note",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "lines-differ"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-fees-above-share",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "567799",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "fee-above-share"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-fee-digits",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "561000",
+            "payoutTip": "7800",
+            "changeNoteHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+          }
+        ],
+        "message": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "refused": "digits"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-no-change",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "0",
+            "payoutTip": "0",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "message": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "bytes": "0x0801010000048000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d480000000000000000000000000000000000000000000000000000000000000000c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff0000000000000000007a120000000000000000015455565758595a5b5c5d5e5f606162636465666700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": "0x6c518f97801e6861ca32a2af6d8eb3adedecd5effe229c5697b387942247a265",
+      "statement": "0x010000048000a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf6c518f97801e6861ca32a2af6d8eb3adedecd5effe229c5697b387942247a265000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0000000000000000004c4b400000000000000001404142434445464748494a4b4c4d4e4f50515253000000000000000000002ee0000000000000000000000d480000000000000000000000000000000000000000000000000000000000000000c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff0000000000000000007a120000000000000000015455565758595a5b5c5d5e5f60616263646566670000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-no-change-message-first-byte",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "0",
+            "payoutTip": "0",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "message": "0x0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "refused": "message-not-zero"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-no-change-message-last-byte",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "8000000",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "0",
+            "payoutTip": "0",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "message": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "refused": "message-not-zero"
+    },
+    {
+      "id": "transaction-withdrawal-2-notes-no-change-share-zero",
+      "label": "0x0801",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "typeCode": "0x0004",
+        "generation": "32768",
+        "noteTreeRoot": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "lines": [
+          {
+            "withdrawalTag": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "marker": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+            "share": "5000000",
+            "asset": "1",
+            "receiver": "0x404142434445464748494a4b4c4d4e4f50515253",
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "withdrawalTag": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+            "marker": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "share": "0",
+            "asset": "1",
+            "receiver": "0x5455565758595a5b5c5d5e5f6061626364656667",
+            "quickFee": "0",
+            "payoutTip": "0",
+            "changeNoteHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "message": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "refused": "share-zero"
+    },
+    {
+      "id": "proof-two-short-proofs",
+      "label": "0x0802",
+      "input": {
+        "plonky3Proof": "0x0001020304",
+        "longfellowProof": "0x101112"
+      },
+      "bytes": "0x080200000005000102030400000003101112",
+      "result": "0x10cefa5412adc4a3a0cb9df5ade3cf54287e77b380f263619b10057f289e8303"
+    },
+    {
+      "id": "proof-300-bytes",
+      "label": "0x0802",
+      "input": {
+        "plonky3Proof": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "longfellowProof": "0x80818283848586"
+      },
+      "bytes": "0x08020000012c000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b0000000780818283848586",
+      "result": "0x20cf16b28f702e690a54193ee5ae7848d9df320a715cc5fe585d88b5e61c95e0"
+    },
+    {
+      "id": "proof-longfellow-length-one-more",
+      "label": "0x0802",
+      "input": {
+        "plonky3Proof": "0x0001020304",
+        "longfellowProof": "0x101112",
+        "longfellowLength": "4"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "proof-plonky3-length-highest",
+      "label": "0x0802",
+      "input": {
+        "plonky3Proof": "0x0001020304",
+        "longfellowProof": "0x101112",
+        "plonky3Length": "4294967295"
+      },
+      "refused": "length"
+    },
+    {
+      "id": "proof-leftover",
+      "label": "0x0802",
+      "input": {
+        "plonky3Proof": "0x0001020304",
+        "longfellowProof": "0x101112",
+        "extraBytes": "0xff"
+      },
+      "refused": "leftover"
+    },
+    {
+      "id": "number-entry-first",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "4294967297"
+      },
+      "bytes": "0x0108800000000000000000000000000100000001",
+      "result": "0xf36010985e0459dc8df589cac1ec3df51612aceee623673afa7a1950e1ce3bf3"
+    },
+    {
+      "id": "number-entry-last",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "8589934591"
+      },
+      "bytes": "0x01088000000000000000000000000001ffffffff",
+      "result": "0x8d9ffb81445167df0a03e54ead1b51201441fd210708735a74afb738a3913672"
+    },
+    {
+      "id": "number-reserve-0-first",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "281474976710657"
+      },
+      "bytes": "0x0108800000000000000000000001000000000001",
+      "result": "0x2677c13e3b5f343dc4ad08d47ed4678e202bf6f854b97a54aa27ec5a46102d7f"
+    },
+    {
+      "id": "number-reserve-0-last",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "281479271677951"
+      },
+      "bytes": "0x01088000000000000000000000010000ffffffff",
+      "result": "0x0a95866dbf3a4921a603ca9d3fe93105a0980fe594a75346c87a6a27e92efad3"
+    },
+    {
+      "id": "number-reserve-1-first",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "281479271677953"
+      },
+      "bytes": "0x0108800000000000000000000001000100000001",
+      "result": "0x300ac72354adb5e00dd4012ece990c2381ff34f47d6c0923e944c9e585a3abd3"
+    },
+    {
+      "id": "number-reserve-last",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "422212465065983"
+      },
+      "bytes": "0x01088000000000000000000000017fffffffffff",
+      "result": "0xded85e48950bb93754899c002d3107c1b9827b3c7c2376f8d9869b478c06f5bb"
+    },
+    {
+      "id": "number-deposit-0",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "1",
+        "depositNumber": "0"
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "number-deposit-asset-0",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "1"
+      },
+      "refused": "asset"
+    },
+    {
+      "id": "number-entry-2-32",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "0",
+        "depositNumber": "4294967296"
+      },
+      "refused": "deposit-number"
+    },
+    {
+      "id": "number-entry-asset-1",
+      "label": "0x0108",
+      "input": {
+        "generation": "32768",
+        "asset": "1",
+        "depositNumber": "4294967297"
+      },
+      "refused": "asset"
     }
   ]
 }

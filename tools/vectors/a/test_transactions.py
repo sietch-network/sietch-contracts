@@ -171,7 +171,12 @@ PROOFS = {"plonky3Proof": "0x0001020304", "longfellowProof": "0x101112"}
 
 
 def given_cases() -> list[dict]:
-    return read("inputs-transactions.json")["cases"]
+    published_before = ("number-deposit-0001", "number-deposit-last")
+    return [
+        case for case in read("inputs.json")["cases"]
+        if case["label"] in ("0x0801", "0x0802")
+        or (case["label"] == "0x0108" and case["id"] not in published_before)
+    ]
 
 
 def worked_out(fields: dict, label: str = "0x0801") -> dict:
@@ -213,6 +218,9 @@ class Probes(unittest.TestCase):
 
 
 class CasesOfTheFile(Probes):
+    def test_there_are_46_cases(self):
+        self.assertEqual(len(given_cases()), 46)
+
     def test_every_good_case_is_laid_out_as_the_adr_says(self):
         found = {case["id"]: case for case in real_output()}
         good = [case for case in given_cases() if "refused" not in case]

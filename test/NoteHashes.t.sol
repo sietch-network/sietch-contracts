@@ -61,20 +61,38 @@ contract NoteHashesTest is Test, VectorCases {
         (string memory file, VectorCase[] memory cases) = vectorCases("0x0108");
 
         uint256 good;
+        uint256 wrongNumber;
+        uint256 wrongAsset;
+        // The library hashes and refuses nothing, so for a refused case the test shows
+        // that the case has the fault its reason names.
         for (uint256 i; i < cases.length; ++i) {
-            // The label has no refused case. One that is published later fails here.
-            if (bytes(cases[i].refused).length != 0) {
+            if (bytes(cases[i].refused).length == 0) {
+                ++good;
+                bytes32 number = NoteHashes.depositNoteNumber(
+                    SafeCast.toUint16(numeric(file, cases[i].at, "generation")),
+                    SafeCast.toUint64(numeric(file, cases[i].at, "asset")),
+                    SafeCast.toUint64(numeric(file, cases[i].at, "depositNumber"))
+                );
+                assertEq(number, bytes32(cases[i].result), cases[i].id);
+            } else if (keccak256(bytes(cases[i].refused)) == keccak256("deposit-number")) {
+                ++wrongNumber;
+                uint256 depositNumber = numeric(file, cases[i].at, "depositNumber");
+                assertTrue(depositNumber == 0 || depositNumber == 1 << 32, cases[i].id);
+            } else if (keccak256(bytes(cases[i].refused)) == keccak256("asset")) {
+                ++wrongAsset;
+                uint256 asset = numeric(file, cases[i].at, "asset");
+                uint256 depositNumber = numeric(file, cases[i].at, "depositNumber");
+                bool depositWithoutAsset =
+                    asset == 0 && depositNumber >= 1 && depositNumber < 1 << 32;
+                bool otherNumberWithAsset = asset != 0 && depositNumber > 1 << 32;
+                assertTrue(depositWithoutAsset || otherNumberWithAsset, cases[i].id);
+            } else {
                 revert(string.concat("no answer for the reason ", cases[i].refused));
             }
-            ++good;
-            bytes32 number = NoteHashes.depositNoteNumber(
-                SafeCast.toUint16(numeric(file, cases[i].at, "generation")),
-                SafeCast.toUint64(numeric(file, cases[i].at, "asset")),
-                SafeCast.toUint64(numeric(file, cases[i].at, "depositNumber"))
-            );
-            assertEq(number, bytes32(cases[i].result), cases[i].id);
         }
-        assertGt(good, 0);
+        assertEq(good, 8);
+        assertEq(wrongNumber, 2);
+        assertEq(wrongAsset, 2);
     }
 
     // ---- What no case covers

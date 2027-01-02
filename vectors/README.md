@@ -9,7 +9,6 @@ Shared test vectors for the interface version `0x0100`.
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
 | `inputs-payment-events.json` | Inputs of the cases of the seven events of ADR-119, which wait until both programs know them |
 | `inputs-last-events.json` | Inputs of the cases of the eleven events of ADR-122, which wait until both programs know them |
-| `inputs-transactions.json` | Inputs of the cases of the transaction `0x0801` and the proof part `0x0802`, and of the cases of `0x0108` for the numbers of ADR-113, which wait until both programs know them |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
@@ -360,6 +359,8 @@ In a withdrawal of 2 notes a fault inside a line stands in the second line, so a
 | 1 to 2^32 - 1 | A deposit | That of the vault, never 0 |
 | 2^32 + 1 to 2^33 - 1 | A released SIETCH entry | 0 |
 | 2^48 + 1 to 2^48 + 2^47 - 1 | A payment from a reserve | 0 |
+
+The numbers 2^48 + 2^32 x r with r from 1 on are in no range, because they would be sequence number 0 of reserve r, and have the reason `deposit-number`.
 
 0 and 2^32 are in no range of the ADR and have the reason `deposit-number`, whatever the asset is. An asset that does not fit its number has the reason `asset`, which is a reason of `0x0108` only: asset 0 with a deposit number, or another asset with a number from 2^32 + 1 on.
 

@@ -22,8 +22,9 @@ type Case = { id: string; label: string; input: Fields; refused?: string; madeFr
 const here = import.meta.dirname;
 const vectors = join(here, "../../../vectors");
 const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, name), "utf8")).cases;
-const ofFile = casesOf("inputs-transactions.json");
 const ofInputs = casesOf("inputs.json");
+const publishedBefore = ["number-deposit-0001", "number-deposit-last"];
+const ofFile = ofInputs.filter((c) => ["0x0801", "0x0802"].includes(c.label) || (c.label === "0x0108" && !publishedBefore.includes(c.id)));
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
 const fromHex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.slice(2), "hex"));

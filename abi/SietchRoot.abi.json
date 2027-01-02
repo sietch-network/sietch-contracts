@@ -168,6 +168,19 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "uploadNumber",
+        "type": "uint64"
+      }
+    ],
+    "name": "postData",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "recordFinishedRoots",
     "outputs": [
@@ -226,6 +239,31 @@
     "type": "function"
   },
   {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "uploader",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "uploadNumber",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32[]",
+        "name": "versionedHashes",
+        "type": "bytes32[]"
+      }
+    ],
+    "name": "DataPosted",
+    "type": "event"
+  },
+  {
     "inputs": [
       {
         "internalType": "uint64",
@@ -282,6 +320,11 @@
       }
     ],
     "name": "ListNamesAnotherRootContract",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NoBlob",
     "type": "error"
   },
   {
@@ -384,6 +427,22 @@
       }
     ],
     "name": "TooFewFilledSeats",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "blobs",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "highest",
+        "type": "uint256"
+      }
+    ],
+    "name": "TooManyBlobs",
     "type": "error"
   },
   {

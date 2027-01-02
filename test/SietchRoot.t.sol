@@ -859,13 +859,14 @@ contract SietchRootTest is Test {
     // A list of what is allowed, so that anything added to the ABI fails here: an owner, an
     // upgrade, a receive, a payable function, a call that adds or changes a vault, the list
     // contract or a verifier.
-    function test_the_abi_is_the_eight_calls_of_the_vaults_four_views_the_constructor_and_a_closed_list_of_errors()
+    function test_the_abi_is_the_calls_of_the_vaults_four_views_post_data_one_event_and_a_closed_list_of_errors()
         public
         view
     {
         string memory artifact = vm.readFile("out/SietchRoot.sol/SietchRoot.json");
         uint256 functions;
         uint256 errors;
+        uint256 events;
         uint256 constructors;
         uint256 entries;
         for (; vm.keyExistsJson(artifact, abiPath(entries, "")); ++entries) {
@@ -882,13 +883,13 @@ contract SietchRootTest is Test {
                 ++constructors;
                 continue;
             }
-            // A receive or a fallback has no name and fails here. So does an event.
+            // A receive or a fallback has no name and fails here.
             string memory name = vm.parseJsonString(artifact, abiPath(entries, ".name"));
             string memory inputs = types(artifact, entries, ".inputs[");
             if (same(kind, "function")) {
                 assertEq(mutability(artifact, entries), allowedMutability(name), name);
-                // No function takes an input.
-                assertEq(inputs, "", name);
+                // No function but `postData` takes an input.
+                assertEq(inputs, same(name, "postData") ? "uint64;" : "", name);
                 assertEq(types(artifact, entries, ".outputs["), allowedOutputTypes(name), name);
                 if (same(name, "vaultList")) {
                     assertEq(
@@ -897,6 +898,15 @@ contract SietchRootTest is Test {
                     );
                 }
                 ++functions;
+            } else if (same(kind, "event")) {
+                assertEq(name, "DataPosted");
+                assertEq(inputs, "address;uint64;bytes32[];");
+                assertFalse(vm.parseJsonBool(artifact, abiPath(entries, ".anonymous")), "anonymous");
+                for (uint256 place = 0; place < 3; ++place) {
+                    string memory input = string.concat(".inputs[", vm.toString(place), "].indexed");
+                    assertFalse(vm.parseJsonBool(artifact, abiPath(entries, input)), input);
+                }
+                ++events;
             } else {
                 assertEq(kind, "error", name);
                 assertEq(inputs, allowedErrorTypes(name), name);
@@ -905,15 +915,16 @@ contract SietchRootTest is Test {
         }
         // No two entries of one kind have the same name and types, so these counts and the
         // lists below allow exactly one ABI.
-        assertEq(functions, 12);
-        assertEq(errors, 18);
+        assertEq(functions, 13);
+        assertEq(errors, 20);
+        assertEq(events, 1);
         assertEq(constructors, 1);
-        assertEq(entries, 31);
+        assertEq(entries, 35);
     }
 
     // Nothing may move one of these entries or add one without saying so. The lock is not
     // among them: it stands in transient storage.
-    function test_the_storage_layout_is_place_0_the_roots_their_blocks_the_vaults_and_deposit_blocks()
+    function test_the_storage_layout_is_place_0_the_roots_and_blocks_vaults_deposit_blocks_and_uploads()
         public
         view
     {
@@ -957,7 +968,24 @@ contract SietchRootTest is Test {
         assertMember(artifact, value, 1, "time", "0", 8, "t_uint64");
         assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[2]")));
 
-        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[9]"));
+        entry = ".storageLayout.storage[9]";
+        assertEq(vm.parseJsonString(artifact, string.concat(entry, ".label")), "_blobUploads");
+        assertEq(vm.parseJsonString(artifact, string.concat(entry, ".slot")), "6");
+        assertEq(vm.parseJsonUint(artifact, string.concat(entry, ".offset")), 0);
+        string memory bySender = typePath(artifact, string.concat(entry, ".type"));
+        assertEq(vm.parseJsonString(artifact, string.concat(bySender, ".encoding")), "mapping");
+        assertEq(vm.parseJsonString(artifact, string.concat(bySender, ".key")), "t_address");
+        string memory byNumber = typePath(artifact, string.concat(bySender, ".value"));
+        assertEq(vm.parseJsonString(artifact, string.concat(byNumber, ".encoding")), "mapping");
+        assertEq(vm.parseJsonString(artifact, string.concat(byNumber, ".key")), "t_uint64");
+        value = typePath(artifact, string.concat(byNumber, ".value"));
+        assertEq(vm.parseJsonString(artifact, string.concat(value, ".encoding")), "inplace");
+        assertEq(vm.parseJsonString(artifact, string.concat(value, ".numberOfBytes")), "64");
+        assertMember(artifact, value, 0, "value", "0", 0, "t_bytes32");
+        assertMember(artifact, value, 1, "blobs", "1", 0, "t_uint64");
+        assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[2]")));
+
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[10]"));
     }
 
     // ---- What a deployment is given
@@ -1307,11 +1335,12 @@ contract SietchRootTest is Test {
         if (same(name, "takeDepositNumber")) return "nonpayable";
         if (same(name, "lockPayments")) return "nonpayable";
         if (same(name, "unlockPayments")) return "nonpayable";
+        if (same(name, "postData")) return "nonpayable";
         return "view";
     }
 
-    /// The calls of `IRootContract` and the four views of ADR-101 section 10, "Views". Any
-    /// other name gives a text that no function has.
+    /// The calls of `IRootContract`, the four views of ADR-101 section 10, "Views", and
+    /// `postData`. Any other name gives a text that no function has.
     function allowedOutputTypes(string memory name) internal pure returns (string memory) {
         if (same(name, "takeDepositNumber")) return "uint64;";
         if (same(name, "depositsOpen")) return "bool;";
@@ -1325,6 +1354,7 @@ contract SietchRootTest is Test {
         if (same(name, "vaultList")) return "tuple[];";
         if (same(name, "firstValidatorSet")) return "bytes32;";
         if (same(name, "listContract")) return "address;";
+        if (same(name, "postData")) return "";
         return "not allowed";
     }
 
@@ -1350,6 +1380,8 @@ contract SietchRootTest is Test {
         if (same(name, "PaymentsNotLocked")) return "";
         if (same(name, "NotTheLockHolder")) return "address;";
         if (same(name, "NoDepositNumberLeft")) return "";
+        if (same(name, "NoBlob")) return "";
+        if (same(name, "TooManyBlobs")) return "uint256;uint256;";
         return "not allowed";
     }
 

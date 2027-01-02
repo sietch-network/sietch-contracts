@@ -16,6 +16,7 @@ Shared test vectors for the interface version `0x0100`.
 | `validator-approvals.json` | Our own whole approvals by one sample validator set, signed with leanSPHINCS: a root with 14 seats, a Quick batch with 17, and eleven that must be refused |
 | `root-landings.json` | Two whole roots that can land one after the other, each signed with leanSPHINCS by 14 seats of the sample set of `validator-approvals.json` |
 | `reserve-entries.json` | Our own whole entries of two sample SIETCH reserves, signed with SLH-DSA-SHA2-128s: three payments and a list of new keys, and eleven that must be refused |
+| `held-balance-histories.json` | Fixed histories of users' money, with Levels, Peaks and B after every step (ADR-120) |
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
@@ -592,6 +593,29 @@ One object with `reserves`, `keys`, `messages`, `signatures` and `entries`, in t
 `key-count` is a reason of this file alone. It is not among the refusal reasons above and `check.py` does not know it: a case of `inputs.json` is one message alone, and the N of a reserve is no part of it.
 
 `tools/vectors/test_reserve_entries.py` and `test/ReserveEntryVectors.t.sol` check the file. `check.py` and `compare.py` do not read it.
+
+## held-balance-histories.json
+
+One object with `histories`, as JSON with an indent of 2 spaces and a final newline. Its values have the forms above. The contracts and core keep the lists Levels and Peaks of a vault and work B out from them (ADR-120 points 1 and 2), and both have to give the same lists, entry for entry. The file follows the ADR and not the code of either.
+
+Each history has a `name` and its `steps`, and starts from an empty vault.
+
+| Field of a step | Content |
+| --- | --- |
+| `time` | Time of the Ethereum block, in seconds. Never lower than in the step before. Steps of one block have the same time and stand in their order on Ethereum |
+| `kind` | `deposit`, `payment` or `question`. A question changes nothing and asks for B at its time |
+| `amount` | Of a deposit, the amount credited. Of a payment, all that leaves users' money: amount sent, quick fee and tip. `0` in a question |
+| `usersMoney` | Users' money after the step |
+| `levels` | Levels after the step: every entry below its length, place 0 first, each with `time` and `level`. Since `time` users' money was never below `level` |
+| `peaks` | Peaks after the step, in the same form. `level` was held for 24 hours until `time`, the end of the entry |
+| `b` | B at the time of the step: the highest balance held for 24 hours in the last 30 days |
+
+* The length of a list is the number of its entries. What lies above a length in a contract or in a state is not in the file, and neither is what core writes into its state (ADR-120 point 7).
+* A deposit or payment of 0 changes nothing.
+* The histories of the ADR are its example table, once whole and once without the rows after the payment of 950,000, the payment and deposit of 10,000 in one block in both orders, cases A and B, rows 3, 4 and 13 to 15, and the edges: amount 0, a fall to 0 with a deposit after it, and the amount 2^96 - 1.
+* The histories `generated 1` to `generated 4` have 150 steps each. Their steps come from SHA-256 over their number and a counter.
+
+`python3 -B tools/vectors/held_balance.py` checks the file, and with `--write` writes it. It works B out twice, from the lists and from the definition of the ADR, and writes nothing if the two differ at any step. The file is never written by hand. `tools/vectors/test_held_balance.py` and `test/HeldBalanceHistories.t.sol` check the file. `check.py` and `compare.py` do not read it.
 
 ## Labels without a contract test
 

@@ -7,6 +7,7 @@ Shared test vectors for the interface version `0x0100`.
 | `labels.json` | Every label: number, name, hash function, length |
 | `inputs.json` | The inputs of the cases, with no expected bytes and no result |
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
+| `inputs-block-header.json` | Inputs of the cases of `0x0804`, which wait until both programs know them |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
@@ -17,7 +18,7 @@ Shared test vectors for the interface version `0x0100`.
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json`, `inputs-blob-chain.json`, `inputs-payment-events.json`, `inputs-last-events.json`, `inputs-transactions.json` and `inputs-posted-data.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json`, `inputs-blob-chain.json`, `inputs-payment-events.json`, `inputs-last-events.json`, `inputs-transactions.json`, `inputs-posted-data.json` and `inputs-block-header.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -73,7 +74,7 @@ A case of a node label holds either one node or a tree:
 * One node has `child0`, `child1`, `child2` and `child3`.
 * A tree has `leaves` and the fields of the next section.
 
-A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls". A case of `0x0510` with `numberOfKeys` is made in a fourth way, see "Messages of a SIETCH reserve". A case of `0x0802` with `plonky3Length` or `longfellowLength` is made in a fifth way, see "Transactions and the proof part". A case of `0x0701` with `numberOfRows` is made in a sixth way, see "Posted data, order hash and node name".
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls". A case of `0x0510` with `numberOfKeys` is made in a fourth way, see "Messages of a SIETCH reserve". A case of `0x0802` with `plonky3Length` or `longfellowLength` is made in a fifth way, see "Transactions and the proof part". A case of `0x0701` with `numberOfRows` is made in a sixth way, see "Posted data, order hash and node name". A case of `0x0804` with `numberOfDatabases` or `numberOfVaults` is made in a seventh way, see "Block hash".
 
 ### Lines, seats and values that are not given
 
@@ -404,7 +405,7 @@ ADR-113 keeps the numbers 2^40 to 2^40 + 2^39 - 1 free, and a published case can
 * `rowType` and `linePart` are hex of two bytes. `queue` is decimal text, as in `0x0407`: 1 is the normal queue and 2 the reopened one.
 * A case gives no number of rows: the programs count them. Only a refused case has `numberOfRows`, at the top of its input. That number then stands in the header in place of the real one. `extraBytes` holds bytes that follow the last row.
 * `depositNumber` is the number of ADR-113 point 6, see "The number of a note". A row holds no asset.
-* `rows`, `rowType` and `linePart` stand in no case of another label than `0x0701`, and `parentBlockHash` and `transactionHash` in none of another label than `0x0803`.
+* `rows`, `rowType` and `linePart` stand in no case of another label than `0x0701`, `transactionHash` in none of another label than `0x0803`, and `parentBlockHash` in none of another label than `0x0803` and `0x0804`.
 
 The case `posted-data-first-root` is a sample of bytes and no real history: request 3 cannot be reopened before a root has answered it. Two things in it are equal on purpose. The marker of the transfer in block 2 is also that of normal request 1 in block 5, and two lines of one withdrawal have the same asset and the same change note hash. Its two payments stand in the order of their messages and not by number, as ADR-113 point 7 says.
 
@@ -431,6 +432,88 @@ No case has rows in a wrong order, the markers of a merge in a wrong order, or a
 * no row has a `depositNumber` that ADR-113 keeps free, in a good case or in a refused one
 
 `madeFrom` takes `rows` for one field, so `check.py` alone does not see a second change inside the rows. `tools/vectors/test_check.py` compares each case of the three labels with the tables of its issue, value by value, and fails for a case of these labels that the tables do not have.
+
+### Block hash
+
+`0x0804` is the block hash. It is worked out from the header of a Sietch block alone, so a case holds the header and no content: `contentLength` and `contentHash` are values like any other. The words are those of ADR-101 section 13, which alone says how each value is laid out. ADR-113 point 8 changes the content of a block. The header keeps its layout.
+
+| Name | In | Words of the ADR |
+| --- | --- | --- |
+| `interfaceVersion` | Header | Interface version |
+| `generation` | Header | Generation |
+| `restartNumber` | Header | Restart number |
+| `sietchBlockNumber` | Header | Block number (height) |
+| `timeInMilliseconds` | Header | Time in milliseconds |
+| `epoch` | Header | Epoch |
+| `view` | Header | View |
+| `leaderName` | Header | Name of the leader |
+| `parentView` | Header | View of the parent block |
+| `parentBlockHash` | Header | Hash of the parent block |
+| `ethereumBlockNumber` | Header | Named Ethereum block: number |
+| `ethereumBlockHash` | Header | Named Ethereum block: hash |
+| `ethereumBlockTime` | Header | Named Ethereum block: time in seconds |
+| `oldTipNumber` | Header | Old tip: number |
+| `oldTipHash` | Header | Old tip: hash |
+| `lastOldBlockNumber` | Header | Last old block that is carried over up to here |
+| `lastOldBlockRestartNumber` | Header | Restart number of the last old block |
+| `placeInNextOldBlock` | Header | Place in the next old block |
+| `noteTreeRoot` | Header | Note tree root |
+| `spendLabelTreeRoot` | Header | Spend label tree root |
+| `disputedTreeRoot` | Header | Disputed tree root |
+| `depositTreeRoot` | Header | Deposit tree root |
+| `notesInTree` | Header | Notes in the tree |
+| `highestDepositWithNote` | Header | Highest deposit with a note |
+| `lastNormalRequestRead` | Header | Last normal request read |
+| `lastReopenedPlaceRead` | Header | Last place read in the reopened queue |
+| `highestBatchNumber` | Header | Highest batch number |
+| `openProofBytes` | Header | Open proof bytes, U |
+| `gasPrice` | Header | Ethereum gas price for the quote, in wei |
+| `numberOfDatabases` | Header, in a refused case only | Number of databases, d |
+| `numberOfVaults` | Header, in a refused case only | Number of vaults, v |
+| `contentLength` | Header | Length of the content |
+| `contentHash` | Header | Content hash `0x0805` |
+| `databases` | Header | Databases |
+| `root` | Database | Root over its operations |
+| `secondRoot` | Database | Second root or zero |
+| `firstOperationKept` | Database | First operation kept |
+| `numberOfOperations` | Database | Number of operations |
+| `quotes` | Header | Quote, by asset number, lowest first |
+| `asset` | Quote | Asset |
+| `quickUse` | Quote | Quick use after this block |
+| `quickRoom` | Quote | Quick room |
+| `price` | Quote | Price: smallest units of the asset for 10^18 wei |
+
+* `databases` and `quotes` are lists of objects in the order of the header. Each database has its four fields and each quote its four, and no other.
+* A case gives no number of databases and no number of vaults: the programs count the lists. Only a refused case has `numberOfDatabases` or `numberOfVaults`, at the top of its input. That number then stands in the header in place of the real one. `extraBytes` holds bytes that follow the last quote.
+* For a wrong count, the length which both counts give is compared with the bytes before any entry is read (ADR-101 section 0 rule 6): `length` if bytes are missing, `leftover` if some are left. Otherwise a wrong `numberOfDatabases` would move the quotes, and two programs could give two reasons.
+* `timeInMilliseconds`, `epoch`, `view`, `leaderName`, `parentView`, `oldTipNumber`, `oldTipHash`, `lastOldBlockNumber`, `lastOldBlockRestartNumber`, `placeInNextOldBlock`, `highestDepositWithNote`, `lastNormalRequestRead`, `lastReopenedPlaceRead`, `highestBatchNumber`, `openProofBytes`, `gasPrice`, `contentLength`, `contentHash`, `databases`, `root`, `secondRoot`, `firstOperationKept`, `numberOfOperations`, `quotes`, `quickUse`, `quickRoom`, `price`, `numberOfDatabases` and `numberOfVaults` stand in no case of another label than `0x0804`.
+
+Each good case has two databases: the chain keeps QMDB in two databases (SIE-249), and ADR-101 says that a block with another number is invalid. So its sample with one database is in no shared case. A program's own test may use it.
+
+`block-header-all-different` is a carry block with every field filled, two databases and three vaults. Its values differ from each other, and so do the two counts, so a program that swaps two of them gets another hash. `block-header-ordinary` is no carry block, and its second roots are zero. The three cases `block-header-other-view`, `block-header-other-leader` and `block-header-other-restart-number` differ from it in that one value, and ADR-101 asks for other block hashes there. The hex values are patterns, and no case holds a worked-out value: `contentHash` is not the hash of a real content.
+
+The reasons of a refused case:
+
+| Reason | The fault |
+| --- | --- |
+| `length` | One hex field is one byte short or long, or a count is so high that bytes are missing |
+| `leftover` | A count is so low that bytes are left, or a byte follows the last quote |
+| `version` | Another interface version |
+| `position` | The first operation kept is not lower than the number of operations. It is a place in a list of operations, so it has no reason of its own |
+| `order` | Two quotes are swapped |
+
+Some faults are in no case:
+
+* more operations than Commonware allows, because the ADR gives no number for that limit
+* a price of 0, carry fields filled outside a carry block and a wrong number of vaults for the generation, because they need the state, the parent block or the network file, which the header alone does not show
+* the same asset twice in the quotes, because the ADR says "lowest first" and does not name this case, and a published case cannot change
+
+`labels.json` gives `0x0804` no length, and still `check.py` asks for a refused case that is one byte short and one that is long. It also asks that:
+
+* a good case has each `firstOperationKept` below its `numberOfOperations`, and its quotes by asset number
+* one good case has all numbers and all hex values different, over the header and both lists together, and other numbers of databases and vaults
+
+`madeFrom` takes `databases` and `quotes` for one field each, so `check.py` alone does not see a second change inside one of them. `tools/vectors/test_check.py` compares each case of `0x0804` with the tables of SIE-746, value by value, and fails for a case of this label that the tables do not have.
 
 ### Events, the sanctions question and calls
 

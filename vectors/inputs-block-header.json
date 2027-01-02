@@ -1,0 +1,1438 @@
+{
+  "interfaceVersion": "0x0100",
+  "cases": [
+    {
+      "id": "block-header-all-different",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      }
+    },
+    {
+      "id": "block-header-ordinary",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1",
+        "sietchBlockNumber": "1000",
+        "timeInMilliseconds": "1800000000000",
+        "epoch": "2",
+        "view": "12",
+        "leaderName": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "parentView": "11",
+        "parentBlockHash": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+        "ethereumBlockNumber": "5000",
+        "ethereumBlockHash": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "ethereumBlockTime": "1799999000",
+        "oldTipNumber": "0",
+        "oldTipHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "lastOldBlockNumber": "0",
+        "lastOldBlockRestartNumber": "0",
+        "placeInNextOldBlock": "0",
+        "noteTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "spendLabelTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "depositTreeRoot": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "notesInTree": "40",
+        "highestDepositWithNote": "7",
+        "lastNormalRequestRead": "3",
+        "lastReopenedPlaceRead": "1",
+        "highestBatchNumber": "9",
+        "openProofBytes": "450000",
+        "gasPrice": "1100000000",
+        "contentLength": "1000",
+        "contentHash": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+        "databases": [
+          {
+            "root": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "0",
+            "numberOfOperations": "2000"
+          },
+          {
+            "root": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "100",
+            "numberOfOperations": "3000"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "0",
+            "quickRoom": "5000000000000000000",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "2",
+            "quickUse": "250000000",
+            "quickRoom": "750000000",
+            "price": "3000000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "block-header-other-view",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1",
+        "sietchBlockNumber": "1000",
+        "timeInMilliseconds": "1800000000000",
+        "epoch": "2",
+        "view": "13",
+        "leaderName": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "parentView": "11",
+        "parentBlockHash": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+        "ethereumBlockNumber": "5000",
+        "ethereumBlockHash": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "ethereumBlockTime": "1799999000",
+        "oldTipNumber": "0",
+        "oldTipHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "lastOldBlockNumber": "0",
+        "lastOldBlockRestartNumber": "0",
+        "placeInNextOldBlock": "0",
+        "noteTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "spendLabelTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "depositTreeRoot": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "notesInTree": "40",
+        "highestDepositWithNote": "7",
+        "lastNormalRequestRead": "3",
+        "lastReopenedPlaceRead": "1",
+        "highestBatchNumber": "9",
+        "openProofBytes": "450000",
+        "gasPrice": "1100000000",
+        "contentLength": "1000",
+        "contentHash": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+        "databases": [
+          {
+            "root": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "0",
+            "numberOfOperations": "2000"
+          },
+          {
+            "root": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "100",
+            "numberOfOperations": "3000"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "0",
+            "quickRoom": "5000000000000000000",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "2",
+            "quickUse": "250000000",
+            "quickRoom": "750000000",
+            "price": "3000000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "block-header-other-leader",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1",
+        "sietchBlockNumber": "1000",
+        "timeInMilliseconds": "1800000000000",
+        "epoch": "2",
+        "view": "12",
+        "leaderName": "0xa1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+        "parentView": "11",
+        "parentBlockHash": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+        "ethereumBlockNumber": "5000",
+        "ethereumBlockHash": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "ethereumBlockTime": "1799999000",
+        "oldTipNumber": "0",
+        "oldTipHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "lastOldBlockNumber": "0",
+        "lastOldBlockRestartNumber": "0",
+        "placeInNextOldBlock": "0",
+        "noteTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "spendLabelTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "depositTreeRoot": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "notesInTree": "40",
+        "highestDepositWithNote": "7",
+        "lastNormalRequestRead": "3",
+        "lastReopenedPlaceRead": "1",
+        "highestBatchNumber": "9",
+        "openProofBytes": "450000",
+        "gasPrice": "1100000000",
+        "contentLength": "1000",
+        "contentHash": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+        "databases": [
+          {
+            "root": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "0",
+            "numberOfOperations": "2000"
+          },
+          {
+            "root": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "100",
+            "numberOfOperations": "3000"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "0",
+            "quickRoom": "5000000000000000000",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "2",
+            "quickUse": "250000000",
+            "quickRoom": "750000000",
+            "price": "3000000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "block-header-other-restart-number",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "2",
+        "sietchBlockNumber": "1000",
+        "timeInMilliseconds": "1800000000000",
+        "epoch": "2",
+        "view": "12",
+        "leaderName": "0xa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+        "parentView": "11",
+        "parentBlockHash": "0xb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+        "ethereumBlockNumber": "5000",
+        "ethereumBlockHash": "0xc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "ethereumBlockTime": "1799999000",
+        "oldTipNumber": "0",
+        "oldTipHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "lastOldBlockNumber": "0",
+        "lastOldBlockRestartNumber": "0",
+        "placeInNextOldBlock": "0",
+        "noteTreeRoot": "0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "spendLabelTreeRoot": "0x404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "disputedTreeRoot": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "depositTreeRoot": "0x808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+        "notesInTree": "40",
+        "highestDepositWithNote": "7",
+        "lastNormalRequestRead": "3",
+        "lastReopenedPlaceRead": "1",
+        "highestBatchNumber": "9",
+        "openProofBytes": "450000",
+        "gasPrice": "1100000000",
+        "contentLength": "1000",
+        "contentHash": "0xd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeef",
+        "databases": [
+          {
+            "root": "0xe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "0",
+            "numberOfOperations": "2000"
+          },
+          {
+            "root": "0x101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+            "secondRoot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "firstOperationKept": "100",
+            "numberOfOperations": "3000"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "0",
+            "quickRoom": "5000000000000000000",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "2",
+            "quickUse": "250000000",
+            "quickRoom": "750000000",
+            "price": "3000000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "block-header-parent-block-hash-short",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-parent-block-hash-long",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2bff",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-database-root-short",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-database-root-long",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3ff",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-version",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0101",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      },
+      "refused": "version",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-number-of-databases-one-more",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ],
+        "numberOfDatabases": "3"
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-number-of-databases-highest",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ],
+        "numberOfDatabases": "65535"
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-number-of-databases-one-less",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ],
+        "numberOfDatabases": "1"
+      },
+      "refused": "leftover",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-number-of-vaults-one-more",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ],
+        "numberOfVaults": "4"
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-number-of-vaults-highest",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ],
+        "numberOfVaults": "65535"
+      },
+      "refused": "length",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-number-of-vaults-one-less",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ],
+        "numberOfVaults": "2"
+      },
+      "refused": "leftover",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-leftover",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ],
+        "extraBytes": "0xff"
+      },
+      "refused": "leftover",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-first-operation-kept-equal",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "73317684245",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      },
+      "refused": "position",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-first-operation-kept-higher",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "211295614006",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          }
+        ]
+      },
+      "refused": "position",
+      "madeFrom": "block-header-all-different"
+    },
+    {
+      "id": "block-header-quote-order",
+      "label": "0x0804",
+      "input": {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1230066625199609624",
+        "sietchBlockNumber": "72623859790382856",
+        "timeInMilliseconds": "2387509390608836392",
+        "epoch": "3544952156018063160",
+        "view": "5859837686836516696",
+        "leaderName": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "parentView": "4702394921427289928",
+        "parentBlockHash": "0x0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b",
+        "ethereumBlockNumber": "7017280452245743464",
+        "ethereumBlockHash": "0x18191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637",
+        "ethereumBlockTime": "8174723217654970232",
+        "oldTipNumber": "72623859790382859",
+        "oldTipHash": "0x2425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243",
+        "lastOldBlockNumber": "72623859790382854",
+        "lastOldBlockRestartNumber": "1230066625199609622",
+        "placeInNextOldBlock": "16909060",
+        "noteTreeRoot": "0x303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "spendLabelTreeRoot": "0x3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b",
+        "disputedTreeRoot": "0x48494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667",
+        "depositTreeRoot": "0x5455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f70717273",
+        "notesInTree": "8606843652",
+        "highestDepositWithNote": "286397204",
+        "lastNormalRequestRead": "9332165983064197000",
+        "lastReopenedPlaceRead": "10489608748473423768",
+        "highestBatchNumber": "11647051513882650536",
+        "openProofBytes": "12804494279291877304",
+        "gasPrice": "13961937044701104072",
+        "contentLength": "66051",
+        "contentHash": "0x606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+        "databases": [
+          {
+            "root": "0x6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b",
+            "secondRoot": "0x78797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f9091929394959697",
+            "firstOperationKept": "4328719365",
+            "numberOfOperations": "73317684245"
+          },
+          {
+            "root": "0x8485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3",
+            "secondRoot": "0x909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+            "firstOperationKept": "142306649125",
+            "numberOfOperations": "211295614005"
+          }
+        ],
+        "quotes": [
+          {
+            "asset": "1",
+            "quickUse": "311917102708983781990730508",
+            "quickRoom": "5283095927133412807467997980",
+            "price": "1000000000000000000"
+          },
+          {
+            "asset": "197637",
+            "quickUse": "25167811224831128909377067868",
+            "quickRoom": "30138990049255557934854335340",
+            "price": "35110168873679986960331602812"
+          },
+          {
+            "asset": "515",
+            "quickUse": "10254274751557841832945265452",
+            "quickRoom": "15225453575982270858422532924",
+            "price": "20196632400406699883899800396"
+          }
+        ]
+      },
+      "refused": "order",
+      "madeFrom": "block-header-all-different"
+    }
+  ]
+}

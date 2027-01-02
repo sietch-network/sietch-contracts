@@ -24,7 +24,7 @@ def made_up_labels() -> list:
         label("0x0101", "4"),
         label("0x0108", "20"),  # on the list of labels without a hex field
         label("0x0109", None),
-        label("0x0804", "564"),  # on the list of later rounds
+        label("0x0807", "564"),  # on the list of later rounds
     ]
 
 
@@ -274,9 +274,9 @@ class TableOfTheIssue(Made):
 
     def test_a_label_on_the_later_round_list_that_has_a_case(self):
         self.inputs["cases"].append(
-            {"id": "f", "label": "0x0804", "input": {"marker": "0x22"}}
+            {"id": "f", "label": "0x0807", "input": {"marker": "0x22"}}
         )
-        self.assert_only("label 0x0804 has a case, take it off the later-round list")
+        self.assert_only("label 0x0807 has a case, take it off the later-round list")
 
     def test_a_fixed_length_without_its_two_refused_cases(self):
         del self.inputs["cases"][1:3]
@@ -1180,8 +1180,8 @@ class NextFile(Made):
         )
 
     def test_a_label_on_the_later_round_list(self):
-        self.new_cases(self.good("f", "0x0804"))
-        self.assert_only("label 0x0804 has a case, take it off the later-round list")
+        self.new_cases(self.good("f", "0x0807"))
+        self.assert_only("label 0x0807 has a case, take it off the later-round list")
 
     def test_bytes_and_result_in_a_case(self):
         for name in ("bytes", "result", "signed"):
@@ -1329,8 +1329,8 @@ class RoundFile(Made):
         self.assertEqual(self.found(), [])
 
     def test_a_label_on_the_later_round_list(self):
-        self.new_cases(self.good("f", "0x0804"))
-        self.assert_only("label 0x0804 has a case, take it off the later-round list")
+        self.new_cases(self.good("f", "0x0807"))
+        self.assert_only("label 0x0807 has a case, take it off the later-round list")
 
     def test_expected_values_in_a_case(self):
         for name in ("bytes", "result", "signed"):
@@ -6579,7 +6579,7 @@ class FieldsOfPostedDataElsewhere(PostedData):
         "rows": ("0x0701", []),
         "rowType": ("0x0701", "0x0001"),
         "linePart": ("0x0701", "0x0101"),
-        "parentBlockHash": ("0x0803", "0x1011"),
+        "parentBlockHash": ("0x0803 or 0x0804", "0x1011"),
         "transactionHash": ("0x0803", "0x2021"),
     }
 
@@ -7162,6 +7162,825 @@ class TheCommittedPostedDataCases(unittest.TestCase):
         records = [c["input"]["linkKey"] for c in self.cases if c["label"] == "0x050b"]
         self.assertTrue(records)
         self.assertNotIn(link_key, records)
+
+
+class BlockHeaderFile(RoundFile):
+    """inputs-block-header.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-block-header.json"
+
+    def setUp(self):
+        super().setUp()
+        # None: there is no such file.
+        self.blocks = None
+
+    def new_cases(self, *cases) -> dict:
+        self.blocks = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.blocks
+
+    def write(self):
+        super().write()
+        if self.blocks is not None:
+            (self.folder / self.NAME).write_text(json.dumps(self.blocks))
+
+
+# SIE-746, "Fields of 0x0804": the header in its order and what each database and each quote
+# holds, here with made-up values of which no two are equal. "9" and "10" stand the other
+# way round as text than as numbers, and so do the assets "2", "11" and "229".
+MADE_UP_HEADER = {
+    "interfaceVersion": "0x0100",
+    "generation": "32768",
+    "restartNumber": "201",
+    "sietchBlockNumber": "202",
+    "timeInMilliseconds": "203",
+    "epoch": "204",
+    "view": "205",
+    "leaderName": "0xc0c1",
+    "parentView": "206",
+    "parentBlockHash": "0xc2c3",
+    "ethereumBlockNumber": "207",
+    "ethereumBlockHash": "0xc4c5",
+    "ethereumBlockTime": "208",
+    "oldTipNumber": "209",
+    "oldTipHash": "0xc6c7",
+    "lastOldBlockNumber": "210",
+    "lastOldBlockRestartNumber": "211",
+    "placeInNextOldBlock": "212",
+    "noteTreeRoot": "0xc8c9",
+    "spendLabelTreeRoot": "0xcacb",
+    "disputedTreeRoot": "0xcccd",
+    "depositTreeRoot": "0xcecf",
+    "notesInTree": "213",
+    "highestDepositWithNote": "214",
+    "lastNormalRequestRead": "215",
+    "lastReopenedPlaceRead": "216",
+    "highestBatchNumber": "217",
+    "openProofBytes": "218",
+    "gasPrice": "219",
+    "contentLength": "220",
+    "contentHash": "0xd0d1",
+}
+MADE_UP_ENTRIES = {
+    "databases": [
+        {
+            "root": "0xd2d3",
+            "secondRoot": "0xd4d5",
+            "firstOperationKept": "9",
+            "numberOfOperations": "10",
+        },
+        {
+            "root": "0xd6d7",
+            "secondRoot": "0xd8d9",
+            "firstOperationKept": "221",
+            "numberOfOperations": "222",
+        },
+    ],
+    "quotes": [
+        {"asset": "2", "quickUse": "223", "quickRoom": "224", "price": "225"},
+        {"asset": "11", "quickUse": "226", "quickRoom": "227", "price": "228"},
+        {"asset": "229", "quickUse": "230", "quickRoom": "231", "price": "232"},
+    ],
+}
+DATABASE_FIELDS = ["root", "secondRoot", "firstOperationKept", "numberOfOperations"]
+QUOTE_FIELDS = ["asset", "quickUse", "quickRoom", "price"]
+ENTRY_FIELDS = {"databases": DATABASE_FIELDS, "quotes": QUOTE_FIELDS}
+COUNT_FIELDS = ["numberOfDatabases", "numberOfVaults"]
+# The names that no other label has, each with a value of its form.
+NEW_IN_A_BLOCK_HEADER = {
+    **dict.fromkeys(
+        """
+        timeInMilliseconds epoch view parentView oldTipNumber lastOldBlockNumber
+        lastOldBlockRestartNumber placeInNextOldBlock highestDepositWithNote
+        lastNormalRequestRead lastReopenedPlaceRead highestBatchNumber openProofBytes gasPrice
+        contentLength firstOperationKept numberOfOperations quickUse quickRoom price
+        """.split(),
+        "7",
+    ),
+    **dict.fromkeys("leaderName oldTipHash contentHash root secondRoot".split(), "0x7071"),
+    "databases": [],
+    "quotes": [],
+}
+
+
+def block_header() -> dict:
+    """The fields of a good header with two databases and three quotes."""
+    return copy.deepcopy({**MADE_UP_HEADER, **MADE_UP_ENTRIES})
+
+
+def made_up_block_cases() -> list:
+    """What the check asks of 0x0804: a good case, and the same one byte short and one byte
+    long."""
+    good = {"id": "header", "label": "0x0804", "input": block_header()}
+    wrong = [
+        {
+            "id": f"header-{word}",
+            "label": "0x0804",
+            "input": {**block_header(), "parentBlockHash": value},
+            "refused": "length",
+            "madeFrom": "header",
+        }
+        for word, value in (("short", "0xc2"), ("long", "0xc2c3c4"))
+    ]
+    return [good, *wrong]
+
+
+class BlockHeader(Made):
+    """The made-up cases of the block hash, in the file where they wait."""
+
+    NAME = "inputs-block-header.json"
+
+    def setUp(self):
+        super().setUp()
+        self.labels.append(label("0x0804", None))
+        self.blocks = {"interfaceVersion": "0x0100", "cases": made_up_block_cases()}
+
+    def write(self):
+        super().write()
+        (self.folder / self.NAME).write_text(json.dumps(self.blocks))
+
+    def remove(self, identifier: str):
+        self.blocks["cases"] = [
+            case for case in self.blocks["cases"] if case["id"] != identifier
+        ]
+
+    def change(self, alter):
+        """Alters the input of the good case and of the refused cases made from it."""
+        for case in self.blocks["cases"]:
+            alter(case["input"])
+
+    def add(self, fields: dict, number: str = "0x0804"):
+        """A further good case m."""
+        self.blocks["cases"].append({"id": "m", "label": number, "input": fields})
+
+    def refuse(self, alter, reason: str = "length"):
+        """A refused case z: the input of the good case, altered."""
+        fields = block_header()
+        alter(fields)
+        self.blocks["cases"].append(
+            {
+                "id": "z",
+                "label": "0x0804",
+                "input": fields,
+                "refused": reason,
+                "madeFrom": "header",
+            }
+        )
+
+    def assert_both_refused(self, alter, message: str):
+        """The same change in a further good case m and in a refused case z."""
+        fields = block_header()
+        alter(fields)
+        self.setUp()
+        self.add(fields)
+        self.assert_only(f"case m: {message}")
+        self.setUp()
+        self.refuse(alter)
+        self.assert_only(f"case z: {message}")
+
+
+class TheHeaderOfABlock(BlockHeader):
+    def test_the_fields_of_the_check_are_those_of_the_issue(self):
+        self.assertEqual(sorted(check.BLOCK_FIELDS), sorted(block_header()))
+        self.assertEqual(
+            {name: sorted(held) for name, held in check.ENTRY_FIELDS.items()},
+            {name: sorted(held) for name, held in ENTRY_FIELDS.items()},
+        )
+
+    def test_the_made_up_cases_pass(self):
+        self.assertEqual(self.found(), [])
+
+    def test_it_is_not_on_the_later_round_list(self):
+        self.assertNotIn("0x0804", check.LATER_ROUNDS)
+
+    def test_without_a_good_case(self):
+        self.blocks["cases"] = [{"id": "m", "label": "0x0109", "input": {"marker": "0x22"}}]
+        self.assert_only("label 0x0804 has no good case")
+
+    def test_without_its_short_or_its_long_case(self):
+        for word in ("short", "long"):
+            with self.subTest(word):
+                self.setUp()
+                self.remove(f"header-{word}")
+                self.assert_only(
+                    f"label 0x0804 has no refused case that is one byte too {word}"
+                )
+
+    def test_a_length_case_inside_a_database_counts(self):
+        self.remove("header-short")
+        self.refuse(lambda fields: fields["databases"][1].update(root="0xd6"))
+        self.assertEqual(self.found(), [])
+
+
+class FieldsOfABlockHeader(BlockHeader):
+    """The header, each database and each quote have exactly their fields, in a good case
+    and in a refused one."""
+
+    def test_a_header_without_one_of_its_fields(self):
+        for name in block_header():
+            with self.subTest(name):
+                self.assert_both_refused(
+                    lambda fields: fields.pop(name),
+                    f"a case of label 0x0804 has no field {name}",
+                )
+
+    def test_a_header_with_another_field(self):
+        # A field of another label, and one that stands in an entry.
+        for name, value in (
+            ("salt", "0x7071"),
+            ("rootHeight", "9"),
+            ("root", "0x7071"),
+            ("price", "9"),
+        ):
+            with self.subTest(name):
+                self.assert_both_refused(
+                    lambda fields: fields.update({name: value}),
+                    f"a case of label 0x0804 has the field {name}, "
+                    "which that label does not have",
+                )
+
+    def test_databases_or_quotes_that_are_not_a_list(self):
+        for name in ENTRY_FIELDS:
+            with self.subTest(name):
+                self.assert_both_refused(
+                    lambda fields: fields.update({name: fields[name][0]}),
+                    f"field {name} of label 0x0804 is not a list",
+                )
+
+    def test_an_entry_without_one_of_its_fields(self):
+        for name, held in ENTRY_FIELDS.items():
+            for place in (0, 1):
+                for field in held:
+                    with self.subTest(name, place=place, field=field):
+                        self.assert_both_refused(
+                            lambda fields: fields[name][place].pop(field),
+                            f"an entry of {name} has no field {field}",
+                        )
+
+    def test_an_entry_with_another_field(self):
+        # A field of no label, of the header and of the other list.
+        for name, field, value in (
+            ("databases", "salt", "0x7071"),
+            ("databases", "epoch", "9"),
+            ("databases", "price", "9"),
+            ("quotes", "salt", "0x7071"),
+            ("quotes", "gasPrice", "9"),
+            ("quotes", "root", "0x7071"),
+        ):
+            with self.subTest(name, field=field):
+                self.assert_both_refused(
+                    lambda fields: fields[name][1].update({field: value}),
+                    f"an entry of {name} has the field {field}, which such an entry "
+                    "does not have",
+                )
+
+    def test_extra_bytes_in_a_refused_case_pass(self):
+        self.refuse(lambda fields: fields.update(extraBytes="0xff"), "leftover")
+        self.assertEqual(self.found(), [])
+
+    def test_extra_bytes_in_a_good_case(self):
+        self.add({**block_header(), "extraBytes": "0xff"})
+        self.assert_only(
+            "case m: a case of label 0x0804 has the field extraBytes, "
+            "which that label does not have"
+        )
+
+
+class CountsOfABlockHeader(BlockHeader):
+    """The programs count the databases and the vaults. Only a refused case of 0x0804 gives
+    another number, at the top of its input."""
+
+    def only(self, name: str) -> str:
+        return f"field {name} is only for a refused case of label 0x0804"
+
+    def test_in_a_refused_case_passes(self):
+        for name in COUNT_FIELDS:
+            with self.subTest(name):
+                self.setUp()
+                self.refuse(lambda fields: fields.update({name: "9"}))
+                self.assertEqual(self.found(), [])
+
+    def test_in_a_good_case(self):
+        for name in COUNT_FIELDS:
+            with self.subTest(name):
+                self.setUp()
+                self.add({**block_header(), name: "2"})
+                self.assert_only(f"case m: {self.only(name)}")
+
+    def test_in_a_case_of_another_label(self):
+        # Case e is good and case b is refused.
+        for name in COUNT_FIELDS:
+            for identifier in ("e", "b"):
+                with self.subTest(name, case=identifier):
+                    self.setUp()
+                    self.case(identifier)["input"][name] = "2"
+                    self.assert_only(f"case {identifier}: {self.only(name)}")
+
+    def test_in_an_entry(self):
+        for name in COUNT_FIELDS:
+            for held in ENTRY_FIELDS:
+                with self.subTest(name, held=held):
+                    self.setUp()
+                    self.refuse(lambda fields: fields[held][0].update({name: "2"}))
+                    self.assert_only(
+                        f"case z: field {name} does not stand at the top of the input"
+                    )
+
+
+class RulesOfAGoodBlockHeader(BlockHeader):
+    """A good case has each first operation kept below its number of operations, and its
+    quotes by asset number. A refused case may break either."""
+
+    KEPT = "a good case of label 0x0804 has each firstOperationKept below its numberOfOperations"
+    ORDER = "a good case of label 0x0804 has its quotes by asset number, lowest first"
+
+    def assert_only_in_a_refused_case(self, alter, message: str, reason: str):
+        fields = block_header()
+        alter(fields)
+        self.setUp()
+        self.add(fields)
+        self.assert_only(f"case m: {message}")
+        self.setUp()
+        self.refuse(alter, reason)
+        self.assertEqual(self.found(), [])
+
+    def test_a_first_operation_kept_equal_or_higher(self):
+        for place, number in ((0, "10"), (0, "11"), (1, "222"), (1, "223")):
+            with self.subTest(place=place, number=number):
+                self.assert_only_in_a_refused_case(
+                    lambda fields: fields["databases"][place].update(firstOperationKept=number),
+                    self.KEPT,
+                    "position",
+                )
+
+    def test_quotes_swapped(self):
+        for first, second in ((0, 1), (1, 2)):
+
+            def swap(fields):
+                quotes = fields["quotes"]
+                quotes[first], quotes[second] = quotes[second], quotes[first]
+
+            with self.subTest((first, second)):
+                self.assert_only_in_a_refused_case(swap, self.ORDER, "order")
+
+
+class EqualValuesOfABlockHeader(BlockHeader):
+    """One good case has all its values different, over the header and both lists, and
+    another number of databases than of vaults."""
+
+    WORDS = "different and other numbers of databases and vaults"
+    NUMBERS = f"label 0x0804 has no good case with all its number fields {WORDS}"
+    HEX = f"label 0x0804 has no good case with all its hex fields {WORDS}"
+
+    def equal(self, message: str, alter):
+        self.setUp()
+        self.change(alter)
+        self.assert_only(message)
+
+    def test_two_equal_values_in_one_entry(self):
+        self.equal(self.HEX, lambda fields: fields["databases"][0].update(secondRoot="0xd2d3"))
+        self.equal(self.NUMBERS, lambda fields: fields["quotes"][2].update(quickRoom="230"))
+
+    def test_two_equal_values_in_two_entries(self):
+        self.equal(self.HEX, lambda fields: fields["databases"][1].update(root="0xd2d3"))
+        self.equal(self.NUMBERS, lambda fields: fields["quotes"][2].update(price="225"))
+        self.equal(self.NUMBERS, lambda fields: fields["quotes"][0].update(quickUse="222"))
+
+    def test_a_value_of_an_entry_equal_to_one_of_the_header(self):
+        self.equal(self.HEX, lambda fields: fields["databases"][1].update(secondRoot="0xc8c9"))
+        self.equal(self.NUMBERS, lambda fields: fields["quotes"][0].update(price="219"))
+        self.equal(
+            self.NUMBERS,
+            lambda fields: fields["databases"][1].update(numberOfOperations="32768"),
+        )
+
+    def test_as_many_databases_as_vaults(self):
+        self.change(lambda fields: fields["quotes"].pop())
+        self.assertEqual(self.found(), [self.NUMBERS, self.HEX])
+
+    def test_the_different_values_and_numbers_are_asked_of_one_case(self):
+        # The first case has as many databases as vaults, the second has equal values.
+        self.change(lambda fields: fields["quotes"].pop())
+        fields = block_header()
+        fields["view"] = fields["epoch"]
+        fields["leaderName"] = fields["contentHash"]
+        self.add(fields)
+        self.assertEqual(self.found(), [self.NUMBERS, self.HEX])
+
+    def test_one_good_case_with_all_different_is_enough(self):
+        fields = block_header()
+        fields["view"] = fields["epoch"]
+        fields["leaderName"] = fields["contentHash"]
+        fields["quotes"].pop()
+        self.add(fields)
+        self.assertEqual(self.found(), [])
+
+
+class FieldsOfABlockHeaderElsewhere(BlockHeader):
+    """The new fields stand in the cases of 0x0804 only, and the hash of the parent block in
+    those of 0x0803 too."""
+
+    def only(self, name: str) -> str:
+        return f"field {name} is only for a case of label 0x0804"
+
+    def test_in_a_case_of_another_label(self):
+        for name, value in NEW_IN_A_BLOCK_HEADER.items():
+            for where, fields in (
+                ("top", {name: value}),
+                ("below", {"lines": [{"share": "1", name: value}]}),
+            ):
+                # Case e is good and case b is refused.
+                for identifier in ("e", "b"):
+                    with self.subTest(name, where=where, case=identifier):
+                        self.setUp()
+                        self.case(identifier)["input"].update(fields)
+                        self.assert_only(f"case {identifier}: {self.only(name)}")
+
+    def test_in_a_case_of_a_name_or_of_the_order_hash(self):
+        for name, value in NEW_IN_A_BLOCK_HEADER.items():
+            with self.subTest(name):
+                self.setUp()
+                self.events["cases"].append(
+                    {"id": "n", "label": "Deposited", "input": {name: value}}
+                )
+                self.assert_only(f"case n: {self.only(name)}")
+                self.setUp()
+                self.labels.append(label("0x0803", None))
+                self.add({**MADE_UP_ORDER, name: value}, "0x0803")
+                self.assert_only(f"case m: {self.only(name)}")
+
+    def test_the_hash_of_the_parent_block_stands_in_both_labels(self):
+        self.labels.append(label("0x0803", None))
+        self.add(dict(MADE_UP_ORDER), "0x0803")
+        self.assertEqual(self.found(), [])
+
+    def test_the_transaction_hash_in_a_block_header(self):
+        self.assert_both_refused(
+            lambda fields: fields.update(transactionHash="0x2021"),
+            "field transactionHash is only for a case of label 0x0803",
+        )
+
+
+def database(root: int, second: str, kept: int, operations: int) -> dict:
+    return {
+        "root": pattern(root, 32),
+        "secondRoot": second,
+        "firstOperationKept": str(kept),
+        "numberOfOperations": str(operations),
+    }
+
+
+def quote(asset: int, use: int, room: int, price: int) -> dict:
+    return {
+        "asset": str(asset),
+        "quickUse": str(use),
+        "quickRoom": str(room),
+        "price": str(price),
+    }
+
+
+# SIE-746, "Good cases". The values are patterns. In "all different" each number fills its
+# bytes as far as its own rules allow: at most 2^34 notes, deposits below 2^32 and
+# operations below 2^40. It is a carry block, so the old tip and the last old block stand in.
+BLOCK_ALL_DIFFERENT = {
+    "interfaceVersion": "0x0100",
+    "generation": "32768",
+    "restartNumber": str(0x1112131415161718),
+    "sietchBlockNumber": str(0x0102030405060708),
+    "timeInMilliseconds": str(0x2122232425262728),
+    "epoch": str(0x3132333435363738),
+    "view": str(0x5152535455565758),
+    "leaderName": pattern(0x00, 32),
+    "parentView": str(0x4142434445464748),
+    "parentBlockHash": pattern(0x0C, 32),
+    "ethereumBlockNumber": str(0x6162636465666768),
+    "ethereumBlockHash": pattern(0x18, 32),
+    "ethereumBlockTime": str(0x7172737475767778),
+    "oldTipNumber": str(0x010203040506070B),
+    "oldTipHash": pattern(0x24, 32),
+    "lastOldBlockNumber": str(0x0102030405060706),
+    "lastOldBlockRestartNumber": str(0x1112131415161716),
+    "placeInNextOldBlock": str(0x01020304),
+    "noteTreeRoot": pattern(0x30, 32),
+    "spendLabelTreeRoot": pattern(0x3C, 32),
+    "disputedTreeRoot": pattern(0x48, 32),
+    "depositTreeRoot": pattern(0x54, 32),
+    "notesInTree": str(0x0201020304),
+    "highestDepositWithNote": str(0x11121314),
+    "lastNormalRequestRead": str(0x8182838485868788),
+    "lastReopenedPlaceRead": str(0x9192939495969798),
+    "highestBatchNumber": str(0xA1A2A3A4A5A6A7A8),
+    "openProofBytes": str(0xB1B2B3B4B5B6B7B8),
+    "gasPrice": str(0xC1C2C3C4C5C6C7C8),
+    "contentLength": str(0x00010203),
+    "contentHash": pattern(0x60, 32),
+    "databases": [
+        database(0x6C, pattern(0x78, 32), 0x0102030405, 0x1112131415),
+        database(0x84, pattern(0x90, 32), 0x2122232425, 0x3132333435),
+    ],
+    "quotes": [
+        quote(1, 0x0102030405060708090A0B0C, 0x1112131415161718191A1B1C, 10**18),
+        quote(
+            0x0203,
+            0x2122232425262728292A2B2C,
+            0x3132333435363738393A3B3C,
+            0x4142434445464748494A4B4C,
+        ),
+        quote(
+            0x030405,
+            0x5152535455565758595A5B5C,
+            0x6162636465666768696A6B6C,
+            0x7172737475767778797A7B7C,
+        ),
+    ],
+}
+BLOCK_ORDINARY = {
+    "interfaceVersion": "0x0100",
+    "generation": "32768",
+    "restartNumber": "1",
+    "sietchBlockNumber": "1000",
+    "timeInMilliseconds": "1800000000000",
+    "epoch": "2",
+    "view": "12",
+    "leaderName": pattern(0xA0, 32),
+    "parentView": "11",
+    "parentBlockHash": pattern(0xB0, 32),
+    "ethereumBlockNumber": "5000",
+    "ethereumBlockHash": pattern(0xC0, 32),
+    "ethereumBlockTime": "1799999000",
+    "oldTipNumber": "0",
+    "oldTipHash": ZERO_HASH,
+    "lastOldBlockNumber": "0",
+    "lastOldBlockRestartNumber": "0",
+    "placeInNextOldBlock": "0",
+    "noteTreeRoot": pattern(0x20, 32),
+    "spendLabelTreeRoot": pattern(0x40, 32),
+    "disputedTreeRoot": pattern(0x60, 32),
+    "depositTreeRoot": pattern(0x80, 32),
+    "notesInTree": "40",
+    "highestDepositWithNote": "7",
+    "lastNormalRequestRead": "3",
+    "lastReopenedPlaceRead": "1",
+    "highestBatchNumber": "9",
+    "openProofBytes": "450000",
+    "gasPrice": "1100000000",
+    "contentLength": "1000",
+    "contentHash": pattern(0xD0, 32),
+    "databases": [
+        database(0xE0, ZERO_HASH, 0, 2000),
+        database(0x10, ZERO_HASH, 100, 3000),
+    ],
+    "quotes": [
+        quote(1, 0, 5 * 10**18, 10**18),
+        quote(2, 250000000, 750000000, 3000000000),
+    ],
+}
+# The one change of each further good case, by the end of its id.
+BLOCK_OTHERS = {
+    "other-view": {"view": "13"},
+    "other-leader": {"leaderName": pattern(0xA1, 32)},
+    "other-restart-number": {"restartNumber": "2"},
+}
+# The fields of the carry at the offsets 164 to 223, which are zero outside a carry block.
+CARRY_FIELDS = (
+    "oldTipNumber",
+    "oldTipHash",
+    "lastOldBlockNumber",
+    "lastOldBlockRestartNumber",
+    "placeInNextOldBlock",
+)
+# ADR-101 section 13: the bytes of each value of the header and of both lists.
+BLOCK_BYTES = {
+    "interfaceVersion": 2,
+    "generation": 2,
+    "restartNumber": 8,
+    "sietchBlockNumber": 8,
+    "timeInMilliseconds": 8,
+    "epoch": 8,
+    "view": 8,
+    "leaderName": 32,
+    "parentView": 8,
+    "parentBlockHash": 32,
+    "ethereumBlockNumber": 8,
+    "ethereumBlockHash": 32,
+    "ethereumBlockTime": 8,
+    "oldTipNumber": 8,
+    "oldTipHash": 32,
+    "lastOldBlockNumber": 8,
+    "lastOldBlockRestartNumber": 8,
+    "placeInNextOldBlock": 4,
+    "noteTreeRoot": 32,
+    "spendLabelTreeRoot": 32,
+    "disputedTreeRoot": 32,
+    "depositTreeRoot": 32,
+    "notesInTree": 8,
+    "highestDepositWithNote": 8,
+    "lastNormalRequestRead": 8,
+    "lastReopenedPlaceRead": 8,
+    "highestBatchNumber": 8,
+    "openProofBytes": 8,
+    "gasPrice": 8,
+    "contentLength": 4,
+    "contentHash": 32,
+    "root": 32,
+    "secondRoot": 32,
+    "firstOperationKept": 8,
+    "numberOfOperations": 8,
+    "asset": 8,
+    "quickUse": 12,
+    "quickRoom": 12,
+    "price": 12,
+}
+
+
+def good_cases_of_block_header() -> dict:
+    """The input of each good case of the issue by its id."""
+    found = {
+        "block-header-all-different": BLOCK_ALL_DIFFERENT,
+        "block-header-ordinary": BLOCK_ORDINARY,
+    }
+    for word, change in BLOCK_OTHERS.items():
+        found[f"block-header-{word}"] = {**BLOCK_ORDINARY, **change}
+    return copy.deepcopy(found)
+
+
+def refused_cases_of_block_header() -> dict:
+    """Each refused case of the issue by its id, as its reason and its one change to "all
+    different"."""
+    fields = copy.deepcopy(BLOCK_ALL_DIFFERENT)
+    databases, quotes = fields["databases"], fields["quotes"]
+
+    def in_database(place: int, name: str, value: str) -> dict:
+        changed = copy.deepcopy(databases)
+        changed[place][name] = value
+        return {"databases": changed}
+
+    def lengths(value: str) -> tuple:
+        return ("short", value[:-2]), ("long", value + "ff")
+
+    found = {}
+    for word, value in lengths(fields["parentBlockHash"]):
+        found[f"block-header-parent-block-hash-{word}"] = ("length", {"parentBlockHash": value})
+    for word, value in lengths(databases[1]["root"]):
+        found[f"block-header-database-root-{word}"] = ("length", in_database(1, "root", value))
+    found["block-header-version"] = ("version", {"interfaceVersion": "0x0101"})
+    for name, word, reason, number in (
+        ("databases", "one-more", "length", "3"),
+        ("databases", "highest", "length", "65535"),
+        ("databases", "one-less", "leftover", "1"),
+        ("vaults", "one-more", "length", "4"),
+        ("vaults", "highest", "length", "65535"),
+        ("vaults", "one-less", "leftover", "2"),
+    ):
+        field = f"numberOf{name.capitalize()}"
+        found[f"block-header-number-of-{name}-{word}"] = (reason, {field: number})
+    found["block-header-leftover"] = ("leftover", {"extraBytes": "0xff"})
+    for word, place, more in (("equal", 0, 0), ("higher", 1, 1)):
+        number = str(int(databases[place]["numberOfOperations"]) + more)
+        found[f"block-header-first-operation-kept-{word}"] = (
+            "position",
+            in_database(place, "firstOperationKept", number),
+        )
+    found["block-header-quote-order"] = ("order", {"quotes": [quotes[0], quotes[2], quotes[1]]})
+    return found
+
+
+class TheCommittedBlockHeaderCases(unittest.TestCase):
+    """The cases of SIE-746, while they wait and once they stand in inputs.json."""
+
+    ORIGIN = "block-header-all-different"
+
+    def setUp(self):
+        self.cases = []
+        for name in ("inputs.json", "inputs-block-header.json"):
+            if (check.VECTORS / name).exists():
+                self.cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.by_id = {case["id"]: case for case in self.cases}
+        self.good = good_cases_of_block_header()
+        self.refused = refused_cases_of_block_header()
+
+    def held(self, identifier: str) -> dict:
+        """The input of a good case, as the files hold it."""
+        return self.by_id[identifier]["input"]
+
+    def test_there_are_5_good_and_15_refused_cases(self):
+        self.assertEqual((len(self.good), len(self.refused)), (5, 15))
+        self.assertEqual(
+            Counter(reason for reason, _ in self.refused.values()),
+            {"length": 8, "leftover": 3, "version": 1, "position": 2, "order": 1},
+        )
+
+    def test_the_good_cases(self):
+        for identifier, fields in self.good.items():
+            with self.subTest(identifier):
+                self.assertEqual(
+                    self.by_id[identifier],
+                    {"id": identifier, "label": "0x0804", "input": fields},
+                )
+
+    def test_the_refused_cases(self):
+        for identifier, (reason, change) in self.refused.items():
+            with self.subTest(identifier):
+                self.assertEqual(
+                    self.by_id[identifier],
+                    {
+                        "id": identifier,
+                        "label": "0x0804",
+                        "input": {**self.good[self.ORIGIN], **change},
+                        "refused": reason,
+                        "madeFrom": self.ORIGIN,
+                    },
+                )
+
+    def test_no_other_case_of_the_label(self):
+        self.assertEqual(
+            sorted(case["id"] for case in self.cases if case["label"] == "0x0804"),
+            sorted([*self.good, *self.refused]),
+        )
+
+    def test_each_value_has_its_bytes(self):
+        for identifier in self.good:
+            fields = self.held(identifier)
+            for name, value in values_in(fields):
+                with self.subTest(identifier, name=name, value=value):
+                    if value.startswith("0x"):
+                        self.assertEqual(len(value), 2 + 2 * BLOCK_BYTES[name])
+                    else:
+                        self.assertLess(int(value), 256 ** BLOCK_BYTES[name])
+
+    def test_the_headers_have_740_and_696_bytes(self):
+        # The two numbers of entries have 2 bytes each and stand in no case.
+        for identifier, total in (
+            ("block-header-all-different", 740),
+            ("block-header-ordinary", 696),
+        ):
+            with self.subTest(identifier):
+                held = values_in(self.held(identifier))
+                self.assertEqual(sum(BLOCK_BYTES[name] for name, _ in held) + 2 + 2, total)
+
+    def test_every_good_case_keeps_the_plain_rules_of_the_issue(self):
+        # A refused case is a good case with its one fault, see test_the_refused_cases.
+        for identifier in self.good:
+            with self.subTest(identifier):
+                fields = self.held(identifier)
+                self.assertLessEqual(int(fields["notesInTree"]), 2**34)
+                self.assertLess(int(fields["highestDepositWithNote"]), 2**32)
+                for entry in fields["databases"]:
+                    kept = int(entry["firstOperationKept"])
+                    operations = int(entry["numberOfOperations"])
+                    self.assertLess(kept, operations)
+                    self.assertLess(operations, 2**40)
+                prices = [int(entry["price"]) for entry in fields["quotes"]]
+                self.assertEqual(prices.count(10**18), 1)
+                self.assertNotIn(0, prices)
+                header = 448 + 80 * len(fields["databases"]) + 44 * len(fields["quotes"])
+                self.assertLessEqual(header + int(fields["contentLength"]), 4_194_304)
+                assets = [int(entry["asset"]) for entry in fields["quotes"]]
+                self.assertEqual(assets, sorted(set(assets)))
+
+    def test_all_different_is_a_carry_block_with_every_field_filled(self):
+        fields = self.held("block-header-all-different")
+        self.assertEqual((len(fields["databases"]), len(fields["quotes"])), (2, 3))
+        values = values_in(fields)
+        self.assertEqual(len(values), 31 + 2 * 4 + 3 * 4)
+        self.assertEqual(len({value for _, value in values}), len(values))
+        for name in ("epoch", "view", "parentView", "openProofBytes"):
+            with self.subTest(name):
+                self.assertGreater(int(fields[name]), 2**53)
+        for entry in fields["quotes"]:
+            self.assertGreater(int(entry["quickUse"]), 2**64)
+            self.assertGreater(int(entry["quickRoom"]), 2**64)
+        for name, value in values:
+            with self.subTest(name):
+                if value.startswith("0x"):
+                    held = bytes.fromhex(value[2:])
+                else:
+                    held = int(value).to_bytes(BLOCK_BYTES[name], "big")
+                self.assertTrue(any(held))
+                self.assertNotEqual(held, held[::-1])
+
+    def test_ordinary_has_no_carry_and_no_second_root(self):
+        fields = self.held("block-header-ordinary")
+        self.assertEqual((len(fields["databases"]), len(fields["quotes"])), (2, 2))
+        self.assertEqual(
+            [fields[name] for name in CARRY_FIELDS], ["0", ZERO_HASH, "0", "0", "0"]
+        )
+        self.assertEqual(
+            [entry["secondRoot"] for entry in fields["databases"]], [ZERO_HASH] * 2
+        )
+
+    def test_the_others_are_ordinary_with_one_field_changed(self):
+        ordinary = self.held("block-header-ordinary")
+        for word, name in (
+            ("other-view", "view"),
+            ("other-leader", "leaderName"),
+            ("other-restart-number", "restartNumber"),
+        ):
+            with self.subTest(word):
+                fields = self.held(f"block-header-{word}")
+                self.assertEqual(
+                    [key for key in fields if fields[key] != ordinary[key]], [name]
+                )
+                self.assertEqual(fields.keys(), ordinary.keys())
 
 
 if __name__ == "__main__":

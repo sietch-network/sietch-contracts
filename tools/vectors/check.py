@@ -29,6 +29,7 @@ WAITING_INPUTS = (
     "inputs-last-events.json",
     "inputs-transactions.json",
     "inputs-posted-data.json",
+    "inputs-block-header.json",
 )
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
@@ -41,7 +42,7 @@ LOWEST_GENERATION = 0x8000
 LATER_ROUNDS = frozenset(
     """
     0x0203 0x0204
-    0x0804 0x0805 0x0807
+    0x0805 0x0807
     0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
     0x090c 0x090d 0x090e 0x090f 0x0910 0x0911 0x0912 0x0913
     """.split()
@@ -63,7 +64,7 @@ ACTION_CODES = tuple(
 )
 # Labels whose length varies and that still need a case one byte short and one long.
 VARYING_WITH_LENGTH_CASES = frozenset(
-    {"0x0303", "0x050d", "0x050e", "0x0510", "0x0701", "0xff03"}
+    {"0x0303", "0x050d", "0x050e", "0x0510", "0x0701", "0x0804", "0xff03"}
 )
 # Hex fields that may have any length, so one byte less or more in them is no wrong length.
 VARYING_HEX_FIELDS = frozenset({"networkName"})
@@ -252,13 +253,43 @@ CODES_OF_A_ROW = {
 }
 # Codes say how a row is read, so they are not asked to differ from the other values.
 MAY_BE_EQUAL_IN_ROWS = frozenset({"rowType", "linePart"})
-# Fields that stand in the cases of one label only.
+# The header of a Sietch block (ADR-101 section 13), without its content. A case has exactly
+# the fields of the header, and each database and each quote exactly those of its list. The
+# programs count both lists, and only a refused case gives another count or bytes behind the
+# last quote.
+BLOCK_HEADER = "0x0804"
+BLOCK_FIELDS = frozenset(
+    """
+    interfaceVersion generation restartNumber sietchBlockNumber timeInMilliseconds epoch view
+    leaderName parentView parentBlockHash ethereumBlockNumber ethereumBlockHash
+    ethereumBlockTime oldTipNumber oldTipHash lastOldBlockNumber lastOldBlockRestartNumber
+    placeInNextOldBlock noteTreeRoot spendLabelTreeRoot disputedTreeRoot depositTreeRoot
+    notesInTree highestDepositWithNote lastNormalRequestRead lastReopenedPlaceRead
+    highestBatchNumber openProofBytes gasPrice contentLength contentHash databases quotes
+    """.split()
+)
+COUNTS_OF_A_BLOCK_HEADER = ("numberOfDatabases", "numberOfVaults")
+FAULTS_OF_A_BLOCK_HEADER = frozenset({*COUNTS_OF_A_BLOCK_HEADER, "extraBytes"})
+ENTRY_FIELDS = {
+    "databases": frozenset({"root", "secondRoot", "firstOperationKept", "numberOfOperations"}),
+    "quotes": frozenset({"asset", "quickUse", "quickRoom", "price"}),
+}
+# The names that no other label has: fields of the header and of its two lists.
+ONLY_IN_A_BLOCK_HEADER = """
+    timeInMilliseconds epoch view leaderName parentView oldTipNumber oldTipHash
+    lastOldBlockNumber lastOldBlockRestartNumber placeInNextOldBlock highestDepositWithNote
+    lastNormalRequestRead lastReopenedPlaceRead highestBatchNumber openProofBytes gasPrice
+    contentLength contentHash databases root secondRoot firstOperationKept numberOfOperations
+    quotes quickUse quickRoom price
+    """.split()
+# Fields that stand in the cases of these labels only.
 ONLY_IN_LABEL = {
-    "rows": POSTED_DATA,
-    "rowType": POSTED_DATA,
-    "linePart": POSTED_DATA,
-    "parentBlockHash": "0x0803",
-    "transactionHash": "0x0803",
+    "rows": (POSTED_DATA,),
+    "rowType": (POSTED_DATA,),
+    "linePart": (POSTED_DATA,),
+    "parentBlockHash": ("0x0803", BLOCK_HEADER),
+    "transactionHash": ("0x0803",),
+    **dict.fromkeys(ONLY_IN_A_BLOCK_HEADER, (BLOCK_HEADER,)),
 }
 
 REASONS = frozenset(
@@ -323,17 +354,18 @@ ONLY_IN_A_NAME = frozenset(FAULT_FIELDS) - {"extraBytes"}
 HEX_FIELDS = frozenset(
     """
     actionCode address backupBridgeKey backupKey blobChain bridgeKey caller
-    cancelledActionCode changeNoteHash child0 child1 child2 child3 codeHash contract
+    cancelledActionCode changeNoteHash child0 child1 child2 child3 codeHash contentHash contract
     dataHash depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash
     extraBytes feePot firstMarker firstNewKey higherMarker interfaceVersion key keyPath keyRoot
-    lander lastSietchBlockHash leaf leanSphincsKey leftOut lineId linePart linkKey listContract
+    lander lastSietchBlockHash leaderName leaf leanSphincsKey leftOut lineId linePart linkKey listContract
     longfellowProof lowerMarker marker message message0 message1
     nameAndKeysHash networkHash networkName newAddress newOracleContract newRootContract
     newSetHash nextSetHash node noteHash noteHash0 noteHash1 noteLeaf noteTreeRoot number
-    oldKey oldMarker1 oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap
+    oldKey oldMarker1 oldMarker2 oldSpend1 oldSpend2 oldTipHash oneTimeKey owner ownerSeats paidSeatsMap
     parentBlockHash parentRootHash payAddress payHash payerSecret plonky3Proof previousMessageHash
     previousValue publicKey randomNumber
-    randomness receiver requestAnswersRoot rootContract rootHash rowType salt seal secondMarker secondNewKey seed
+    randomness receiver requestAnswersRoot root rootContract rootHash rowType salt seal secondMarker
+    secondNewKey secondRoot seed
     sender sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
     spendSecretHash stateHashBefore taggingBlockHash token transactionHash typeCode uploader
     validatorSeats value
@@ -348,7 +380,8 @@ NUMBER_FIELDS = frozenset(
     depositNumber endDate endsAt endTime entryKind ethereumBlockNumber ethereumBlockTime
     feeCharged feeCredits fileDate filedAt firstSeat firstSietchBlockNumber gasDeposit generation highestDepositCovered
     highestFeeAccepted holdActionNumber index keyIndex keyType kind landerPart landingPart
-    landingTime lapsesAt lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
+    landingTime lapsesAt lastNormalRequestAnswered lastNormalRequestRead lastOldBlockNumber
+    lastOldBlockRestartNumber lastReopenedPlaceAnswered lastReopenedPlaceRead lastSietchBlockNumber
     lengthInSeconds level lineEWeiADay lineIndex longfellowLength messageNumber missingBytes
     newCap newFee newGeneration notesInTree numberOfKeys numberOfLines numberOfRows outputIndex payoutTip
     place plonky3Length
@@ -357,6 +390,9 @@ NUMBER_FIELDS = frozenset(
     sequenceNumber share sibling sietchBlockNumber startTime taggingBlockNumber takesEffectAt
     time tip tokenAmount unitsPerCredit updateNumber uploadNumber validatorWeiADay vault
     version voteResult watcherWeiADay weiPerCredit withdrawalAge
+    contentLength epoch firstOperationKept gasPrice highestBatchNumber highestDepositWithNote
+    numberOfDatabases numberOfOperations numberOfVaults oldTipNumber openProofBytes parentView
+    placeInNextOldBlock price quickRoom quickUse timeInMilliseconds view
     """.split()
 )
 # The fields that change a path by key, each with the one key that it holds.
@@ -371,7 +407,7 @@ TREES_BY_KEY = frozenset({"0x0402", "0x0404"})
 TOP_ONLY = (
     KEY_PATH_FIELDS.keys()
     | ONLY_IN_A_NAME
-    | {"numberOfKeys", "numberOfRows", *PROOF_LENGTHS}
+    | {"numberOfKeys", "numberOfRows", *COUNTS_OF_A_BLOCK_HEADER, *PROOF_LENGTHS}
 )
 GROUP_FIELDS = frozenset(
     {
@@ -379,11 +415,13 @@ GROUP_FIELDS = frozenset(
         "addresses",
         "blobs",
         "changedSibling",
+        "databases",
         "leaves",
         "lines",
         "newKeys",
         "nodes",
         "pathOf",
+        "quotes",
         "removals",
         "rows",
         "seats",
@@ -610,6 +648,41 @@ def check_row(row: dict, refused: bool):
     check_not_reserved(row)
 
 
+def check_block_header(case: dict):
+    fields, refused = case["input"], "refused" in case
+    where = f"a case of label {BLOCK_HEADER}"
+    if missing := BLOCK_FIELDS - fields.keys():
+        raise Refused(f"{where} has no field {min(missing)}")
+    known = BLOCK_FIELDS | FAULTS_OF_A_BLOCK_HEADER if refused else BLOCK_FIELDS
+    if extra := fields.keys() - known:
+        raise Refused(f"{where} has the field {min(extra)}, which that label does not have")
+    for name, wanted in ENTRY_FIELDS.items():
+        if not isinstance(fields[name], list):
+            raise Refused(f"field {name} of label {BLOCK_HEADER} is not a list")
+        for entry in fields[name]:
+            if missing := wanted - entry.keys():
+                raise Refused(f"an entry of {name} has no field {min(missing)}")
+            if extra := entry.keys() - wanted:
+                raise Refused(
+                    f"an entry of {name} has the field {min(extra)}, "
+                    "which such an entry does not have"
+                )
+    if not refused:
+        check_good_block_header(fields)
+
+
+def check_good_block_header(fields: dict):
+    where = f"a good case of label {BLOCK_HEADER}"
+    if any(
+        int(database["firstOperationKept"]) >= int(database["numberOfOperations"])
+        for database in fields["databases"]
+    ):
+        raise Refused(f"{where} has each firstOperationKept below its numberOfOperations")
+    assets = [int(quote["asset"]) for quote in fields["quotes"]]
+    if assets != sorted(assets):
+        raise Refused(f"{where} has its quotes by asset number, lowest first")
+
+
 def check_not_reserved(fields: dict):
     number = fields.get("depositNumber")
     if number is not None and int(number) in RESERVED_NUMBERS:
@@ -821,13 +894,19 @@ def check_case(case: dict, lengths: dict, file: str):
             raise Refused(f"field {name} is only for a refused case of label {PROOF}")
     if "numberOfRows" in case["input"] and not (label == POSTED_DATA and "refused" in case):
         raise Refused(f"field numberOfRows is only for a refused case of label {POSTED_DATA}")
+    for name in COUNTS_OF_A_BLOCK_HEADER:
+        if name in case["input"] and not (label == BLOCK_HEADER and "refused" in case):
+            raise Refused(f"field {name} is only for a refused case of label {BLOCK_HEADER}")
     for name in sorted(names_in(case["input"]) & ONLY_IN_LABEL.keys()):
-        if label != ONLY_IN_LABEL[name]:
-            raise Refused(f"field {name} is only for a case of label {ONLY_IN_LABEL[name]}")
+        if label not in ONLY_IN_LABEL[name]:
+            labels = " or ".join(ONLY_IN_LABEL[name])
+            raise Refused(f"field {name} is only for a case of label {labels}")
     if label == TRANSACTION:
         check_transaction(case)
     if label == POSTED_DATA:
         check_posted_data(case)
+    if label == BLOCK_HEADER:
+        check_block_header(case)
     if label == NOTE_NUMBER:
         check_not_reserved(case["input"])
     check_key_path_fields(case)
@@ -1103,6 +1182,22 @@ def row_values(fields: dict, known: frozenset) -> list:
     return [row[name] for row in fields.get("rows", ()) for name in names & row.keys()]
 
 
+def entry_values(fields: dict, known: frozenset) -> list:
+    """The values of these fields in the databases and quotes of a block header."""
+    return [
+        entry[name]
+        for field in ENTRY_FIELDS
+        for entry in fields.get(field, ())
+        for name in known & entry.keys()
+    ]
+
+
+def shows_both_counts(label: str, fields: dict) -> bool:
+    """A block header with as many databases as vaults does not show a program that swaps
+    the two counts."""
+    return label != BLOCK_HEADER or len(fields["databases"]) != len(fields["quotes"])
+
+
 def equal_value_problems(cases: list, lengths: dict) -> list[str]:
     """Layouts where a program could swap two fields and no good case would show it."""
     found = []
@@ -1126,17 +1221,24 @@ def equal_value_problems(cases: list, lengths: dict) -> list[str]:
             if not any(
                 names <= fields.keys()
                 and in_rows <= row_types(fields)
+                and shows_both_counts(label, fields)
                 and len(
                     set(
                         values := values_of(fields, names)
                         + line_values(fields, in_lines)
                         + row_values(fields, known)
+                        + entry_values(fields, known)
                     )
                 )
                 == len(values)
                 for fields in good
             ):
-                found.append(f"{name} has no good case with all its {kind} fields different")
+                words = (
+                    " and other numbers of databases and vaults" if label == BLOCK_HEADER else ""
+                )
+                found.append(
+                    f"{name} has no good case with all its {kind} fields different{words}"
+                )
     return found
 
 

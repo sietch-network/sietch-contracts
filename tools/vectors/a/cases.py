@@ -20,7 +20,6 @@ from table import (
     FIELDS,
     FIXED,
     FORCED_DEBT,
-    INNER,
     INTERFACE_VERSION,
     LABELS,
     LINE_LABELS,
@@ -31,9 +30,11 @@ from table import (
     NEW_KEYS,
     NEW_KEYS_AT,
     NO_SEAT,
+    NUMBER_OF_ROWS,
     OWN_FORM,
     OWN_VALUES,
     PAY_EXIT,
+    POSTED_HEAD,
     PROOFS,
     QUICK_LINES_AT,
     RATE,
@@ -43,6 +44,8 @@ from table import (
     REVEALED_RECORD_AT,
     ROOT_MESSAGE_AT,
     ROUTES_WITHOUT_LINE,
+    ROW_TYPE,
+    ROWS,
     SANCTIONS_QUESTION,
     SANCTIONS_QUESTION_LENGTH,
     SEATS,
@@ -149,6 +152,8 @@ def _case(case) -> dict:
                 return head | _tree(label, TREES[label], fields)
             if label == "0x0702" and "blobs" in _object(fields, "input"):
                 return head | _chain(fields)
+            if label == "0x0701":
+                return head | _posted_data(fields)
             if label == "0x0801":
                 return head | _transaction(fields)
             if label == "0x0802":
@@ -348,8 +353,6 @@ def _check_seats(fields: dict) -> None:
 
 def _layout(label: str, fields: dict) -> tuple:
     """The fields after the label. Of an action, its code says which."""
-    if label in INNER:
-        return INNER[label]
     if label != "0x0508":
         return FIELDS[label]
     action = _object(fields, "input").get("actionCode")
@@ -567,6 +570,62 @@ def _proof_part(fields) -> dict:
             raise Stop("extraBytes is empty")
         raise Refused("leftover")
     return {"bytes": _hex(data), "result": _hex(_hash("0x0802", data))}
+
+
+def _check_row_names(row) -> None:
+    """A row has the names of its type. One of an unknown type has those of
+    the row that it was made from, so those of one of the eight.
+    """
+    kind = _object(row, "a row").get("rowType")
+    known = isinstance(kind, str) and kind in ROWS
+    layouts = [ROWS[kind]] if known else ROWS.values()
+    allowed = [{"rowType", *(field.name for field in each)} for each in layouts]
+    if known:
+        _names(row, "a row", allowed[0])
+    elif set(row) not in allowed:
+        raise Stop("a row of no known type has the fields of no row")
+
+
+def _row(row: dict) -> bytes:
+    kind = _value(ROW_TYPE, row["rowType"])
+    fields = ROWS[row["rowType"]]
+    return kind + b"".join(_field(field, row) for field in fields)
+
+
+def _posted_data(fields) -> dict:
+    """The header of the data posted for a root, then its rows as given
+    (ADR-101 section 8). The order of the rows, of the markers of a merge and
+    the share and fees of a line are not checked: the ADR does not say who
+    refuses them here.
+
+    A refused case names another number of rows, or has bytes after the last.
+    """
+    faults = {NUMBER_OF_ROWS.name, "extraBytes"}
+    required = {field.name for field in POSTED_HEAD} | {"rows"}
+    _names(fields, "input", required, faults)
+    rows = _list(fields["rows"], "rows")
+    for row in rows:
+        _check_row_names(row)
+    found = sorted(faults & fields.keys())
+    if len(found) > 1:
+        raise Stop(f"more than one of {', '.join(found)}")
+
+    data = bytes.fromhex("0701")
+    data += b"".join(_field(field, fields) for field in POSTED_HEAD)
+    data += len(rows).to_bytes(NUMBER_OF_ROWS.size, "big")
+    data += b"".join(_row(row) for row in rows)
+    if NUMBER_OF_ROWS.name in fields:
+        value = _value(NUMBER_OF_ROWS, fields[NUMBER_OF_ROWS.name])
+        named = int.from_bytes(value, "big")
+        if named == len(rows):
+            raise Stop("numberOfRows is the number of the rows")
+        # Too high: rows are missing. Too low: a row is left over.
+        raise Refused("length" if named > len(rows) else "leftover")
+    if "extraBytes" in fields:
+        if not _data("extraBytes", fields["extraBytes"]):
+            raise Stop("extraBytes is empty")
+        raise Refused("leftover")
+    return {"bytes": _hex(data), "result": _hex(_hash("0x0701", data))}
 
 
 def _word(data: bytes) -> bytes:

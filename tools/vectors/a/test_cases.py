@@ -35,6 +35,7 @@ ROUND_LABELS = NODE_LABELS + (
     "0x0201", "0x0401", "0x0403", "0x0405", "0x0407", "0x0409",
     "0x0901", "0x0902", "0x0903", "0x0911",
     "0x0702",
+    "0x0701", "0x0803", "0x0806",
     "0x0801", "0x0802",
     "0x0301", "0x0302", "0x0303", "0x0304", "0x0501", "0x0502", "0x0503",
     "0x0504", "0x0505", "0x0506", "0x0507", "0x0509", "0x0601", "0x0602",
@@ -44,6 +45,8 @@ ROUND_LABELS = NODE_LABELS + (
 )
 # Their layouts are typed in test_transactions.py, and not in LAYOUTS.
 TRANSACTION_LABELS = ("0x0801", "0x0802")
+# Their layouts are typed in test_posted_data.py.
+POSTED_DATA_LABELS = ("0x0701", "0x0803", "0x0806")
 # ADR-113 point 3: the three messages of a SIETCH reserve.
 RESERVE_LABELS = ("0x050f", "0x0510", "0x0511")
 # ADR-101 section 9: the messages that are signed.
@@ -113,6 +116,7 @@ def real_cases() -> list[dict]:
         "inputs-root-vote-events.json",
         "inputs-payment-events.json",
         "inputs-last-events.json",
+        "inputs-posted-data.json",
     ):
         if (VECTORS / name).exists():
             cases += read(name)["cases"]
@@ -906,7 +910,7 @@ SHAKE_OUTPUT = {"0x0901": 32, "0x0902": 32, "0x0903": 34, "0x0911": 32}
 
 class Layouts(unittest.TestCase):
     def test_every_label_of_the_round_has_its_layout_and_hash(self):
-        typed = sorted([*LAYOUTS, *TRANSACTION_LABELS])
+        typed = sorted([*LAYOUTS, *TRANSACTION_LABELS, *POSTED_DATA_LABELS])
         self.assertEqual(typed, sorted(ROUND_LABELS))
         cases = [
             make_case(label, fields, label)
@@ -984,6 +988,14 @@ class Layouts(unittest.TestCase):
 
 # The labels without one length, as ADR-101 gives it from the input.
 VARYING_LENGTHS = {
+    # The header, then each row by its type.
+    "0x0701": lambda fields: 78 + sum(
+        {
+            "0x0001": 50, "0x0002": 98, "0x0003": 98, "0x0004": 164,
+            "0x0005": 172, "0x0006": 42, "0x0007": 44, "0x0008": 52,
+        }[row["rowType"]]
+        for row in fields["rows"]
+    ),
     "0x0801": lambda fields: {
         "0x0001": 392, "0x0002": 264, "0x0003": 328, "0x0004": 488,
     }[fields["typeCode"]],
@@ -1616,7 +1628,7 @@ class Stops(unittest.TestCase):
         )
 
     def test_at_a_label_it_does_not_know(self):
-        for label in ("0x9999", "0x040A", "0x0701"):
+        for label in ("0x9999", "0x040A", "0x0804"):
             with self.subTest(label):
                 self.assert_case_stops(label, {"spendSecret": ONE})
 

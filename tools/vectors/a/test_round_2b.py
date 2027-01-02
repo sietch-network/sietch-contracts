@@ -571,10 +571,10 @@ class Names(Messages):
                 with self.subTest(f"{label} {name} {what}"):
                     self.assert_stops(label, fields)
 
-    def test_at_a_label_that_is_only_hashed_inside_a_message(self):
+    def test_at_a_label_of_labels_json_that_has_no_fields(self):
         self.assert_good("0x050b", sample("0x050b"))
 
-        self.assert_stops("0x0806", {"linkKey": sample("0x050b")["linkKey"]})
+        self.assert_stops("0x0804", {"linkKey": sample("0x050b")["linkKey"]})
 
 
 if __name__ == "__main__":

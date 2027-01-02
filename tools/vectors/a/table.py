@@ -356,9 +356,6 @@ SIGNED = (
     "0xff02",
 )
 
-# Hashed inside another message. A case with one of these is not worked out.
-INNER = {"0x0806": (Bytes("linkKey", 2592),)}
-
 VOTING_AND_LINK_KEYS = (
     Bytes("votingKeyMlDsa", 2592),
     Bytes("votingKeySlhDsa", 64),
@@ -610,6 +607,9 @@ FIELDS = {
     ),
     # One step of the blob chain.
     "0x0702": (Bytes("previousValue"), Bytes("versionedHash")),
+    "0x0803": (Bytes("parentBlockHash"), Bytes("transactionHash")),
+    # The node name.
+    "0x0806": (Bytes("linkKey", 2592),),
     "0x0901": (
         Bytes("seed"),
         GENERATION,
@@ -702,10 +702,71 @@ TRANSACTION_HEAD = (VERSION, TYPE_CODE, GENERATION, Bytes("noteTreeRoot"))
 # The rate that the state keeps beside the note tree root. It is in no body.
 RATE = Number("unitsPerCredit", 12, range(10**22 + 1))
 
+# ADR-101 section 8: the header of the data posted for a root. The number of
+# rows stands behind it.
+POSTED_HEAD = (
+    VERSION,
+    GENERATION,
+    Number("restartNumber", 8),
+    Number("rootHeight", 8),
+    Bytes("parentRootHash"),
+    Number("firstSietchBlockNumber", 8),
+    Number("lastSietchBlockNumber", 8),
+)
+# Not given: the rows are counted. A refused case may name another number.
+NUMBER_OF_ROWS = Number("numberOfRows", 8)
+
+_LINE_PART = Bytes(
+    "linePart",
+    2,
+    # The one line of a one-note withdrawal, then the two of a two-note one.
+    only=(b"\x01\x01", b"\x01\x02", b"\x02\x02"),
+    reason="unknown-code",
+)
+# A line in a row is that of section 5 without its label.
+_LINE_IN_A_ROW = (Bytes("withdrawalTag"), *LINE)
+# The fields of each row after its type (ADR-101 section 8).
+ROWS = {
+    # Block.
+    "0x0001": (
+        Number("sietchBlockNumber", 8),
+        Bytes("sietchBlockHash"),
+        Number("ethereumBlockNumber", 8),
+    ),
+    # Transfer.
+    "0x0002": (Bytes("marker"), Bytes("noteHash0"), Bytes("noteHash1")),
+    # Merge.
+    "0x0003": (Bytes("lowerMarker"), Bytes("higherMarker"), Bytes("noteHash")),
+    # Slow and Quick line.
+    "0x0004": (_LINE_PART, *_LINE_IN_A_ROW),
+    "0x0005": (_LINE_PART, Number("batchNumber", 8), *_LINE_IN_A_ROW),
+    # Deposit note, with the numbers of ADR-113 point 6.
+    "0x0006": (NOTE_NUMBER, Bytes("noteHash")),
+    # Forced request.
+    "0x0007": (
+        code("queue", 1, 2),
+        Number("requestNumber", 8),
+        Bytes("marker"),
+    ),
+    # Disputed Quick line.
+    "0x0008": (
+        Number("restartNumber", 8),
+        Number("batchNumber", 8),
+        Number("lineIndex", 2),
+        Bytes("lineId"),
+    ),
+}
+ROW_TYPE = Bytes(
+    "rowType",
+    2,
+    only=tuple(bytes.fromhex(kind[2:]) for kind in ROWS),
+    reason="unknown-code",
+)
+
 # The two proofs of a proof part, in their order.
 PROOFS = ("plonky3", "longfellow")
 # Worked out in a way of their own, so they have no entry in FIELDS.
-OWN_FORM = ("0x0801", "0x0802")
+OWN_FORM = ("0x0701", "0x0801", "0x0802")
 
 
 # ADR-101 section 10, ADR-118, ADR-119 and ADR-122. These have cases and no

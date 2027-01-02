@@ -35,6 +35,9 @@ python3 tools/check-direct-withdraws.py
 step "Packages of vector program B"
 npm ci --ignore-scripts --prefix tools/vectors/b
 
+step "Vector file matches both programs"
+python3 -B tools/vectors/compare.py
+
 step "Test vectors"
 python3 -B tools/vectors/check.py
 python3 -B tools/vectors/label_tests.py
@@ -46,9 +49,6 @@ if ! compgen -G 'tools/vectors/b/*.test.ts' >/dev/null; then
     exit 1
 fi
 node --test tools/vectors/b/*.test.ts
-
-step "Vector file matches both programs"
-python3 -B tools/vectors/compare.py
 
 step "Contract build"
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then

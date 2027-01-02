@@ -28,6 +28,7 @@ WAITING_INPUTS = (
     "inputs-payment-events.json",
     "inputs-last-events.json",
     "inputs-transactions.json",
+    "inputs-posted-data.json",
 )
 PUBLISHED = "sietch-vectors.json"
 PUBLISHED_KEYS = ["interfaceVersion", "counts", "cases"]
@@ -40,8 +41,7 @@ LOWEST_GENERATION = 0x8000
 LATER_ROUNDS = frozenset(
     """
     0x0203 0x0204
-    0x0701
-    0x0803 0x0804 0x0805 0x0806 0x0807
+    0x0804 0x0805 0x0807
     0x0904 0x0905 0x0906 0x0907 0x0908 0x0909 0x090a 0x090b
     0x090c 0x090d 0x090e 0x090f 0x0910 0x0911 0x0912 0x0913
     """.split()
@@ -62,7 +62,9 @@ ACTION_CODES = tuple(
     """.split()
 )
 # Labels whose length varies and that still need a case one byte short and one long.
-VARYING_WITH_LENGTH_CASES = frozenset({"0x0303", "0x050d", "0x050e", "0x0510", "0xff03"})
+VARYING_WITH_LENGTH_CASES = frozenset(
+    {"0x0303", "0x050d", "0x050e", "0x0510", "0x0701", "0xff03"}
+)
 # Hex fields that may have any length, so one byte less or more in them is no wrong length.
 VARYING_HEX_FIELDS = frozenset({"networkName"})
 
@@ -217,9 +219,47 @@ SAME_IN_BOTH_LINES = frozenset({"asset", "changeNoteHash"})
 PROOF = "0x0802"
 PROOF_LENGTHS = ("plonky3Length", "longfellowLength")
 # The number of a note. ADR-113 point 6 keeps these numbers free for pay, and a published
-# case cannot change, so no case has one.
+# case cannot change, so no case has one, here or in a row of the posted data.
 NOTE_NUMBER = "0x0108"
 RESERVED_NUMBERS = range(2**40, 2**40 + 2**39)
+
+# The data posted for each root (ADR-101 section 8): a header, then a list of rows. A case
+# has exactly the fields of the header, and each row those of its row type. The programs
+# count the rows, and only a refused case gives another number or bytes behind the last row.
+POSTED_DATA = "0x0701"
+HEADER_FIELDS = frozenset(
+    """
+    interfaceVersion generation restartNumber rootHeight parentRootHash
+    firstSietchBlockNumber lastSietchBlockNumber rows
+    """.split()
+)
+FAULTS_OF_POSTED_DATA = frozenset({"numberOfRows", "extraBytes"})
+ROW_FIELDS = {
+    "0x0001": {"rowType", "sietchBlockNumber", "sietchBlockHash", "ethereumBlockNumber"},
+    "0x0002": {"rowType", "marker", "noteHash0", "noteHash1"},
+    "0x0003": {"rowType", "lowerMarker", "higherMarker", "noteHash"},
+    "0x0004": {"rowType", "linePart", *LINE_FIELDS},
+    "0x0005": {"rowType", "linePart", "batchNumber", *LINE_FIELDS},
+    "0x0006": {"rowType", "depositNumber", "noteHash"},
+    "0x0007": {"rowType", "queue", "requestNumber", "marker"},
+    "0x0008": {"rowType", "restartNumber", "batchNumber", "lineIndex", "lineId"},
+}
+# The codes of ADR-101 in a row, by field. A good case has no other.
+CODES_OF_A_ROW = {
+    "rowType": ROW_FIELDS.keys(),
+    "linePart": ("0x0101", "0x0102", "0x0202"),
+    "queue": ("1", "2"),
+}
+# Codes say how a row is read, so they are not asked to differ from the other values.
+MAY_BE_EQUAL_IN_ROWS = frozenset({"rowType", "linePart"})
+# Fields that stand in the cases of one label only.
+ONLY_IN_LABEL = {
+    "rows": POSTED_DATA,
+    "rowType": POSTED_DATA,
+    "linePart": POSTED_DATA,
+    "parentBlockHash": "0x0803",
+    "transactionHash": "0x0803",
+}
 
 REASONS = frozenset(
     """
@@ -286,16 +326,17 @@ HEX_FIELDS = frozenset(
     cancelledActionCode changeNoteHash child0 child1 child2 child3 codeHash contract
     dataHash depositTreeRoot disputedTreeRoot ethereumAccount ethereumBlockHash
     extraBytes feePot firstMarker firstNewKey higherMarker interfaceVersion key keyPath keyRoot
-    lander lastSietchBlockHash leaf leanSphincsKey leftOut lineId linkKey listContract
+    lander lastSietchBlockHash leaf leanSphincsKey leftOut lineId linePart linkKey listContract
     longfellowProof lowerMarker marker message message0 message1
     nameAndKeysHash networkHash networkName newAddress newOracleContract newRootContract
     newSetHash nextSetHash node noteHash noteHash0 noteHash1 noteLeaf noteTreeRoot number
     oldKey oldMarker1 oldMarker2 oldSpend1 oldSpend2 oneTimeKey owner ownerSeats paidSeatsMap
-    parentRootHash payAddress payHash payerSecret plonky3Proof previousMessageHash
+    parentBlockHash parentRootHash payAddress payHash payerSecret plonky3Proof previousMessageHash
     previousValue publicKey randomNumber
-    randomness receiver requestAnswersRoot rootContract rootHash salt seal secondMarker secondNewKey seed
+    randomness receiver requestAnswersRoot rootContract rootHash rowType salt seal secondMarker secondNewKey seed
     sender sietchBlockHash signingSetHash slhDsaKey spendLabelTreeRoot spendSecret
-    spendSecretHash stateHashBefore taggingBlockHash token typeCode uploader validatorSeats value
+    spendSecretHash stateHashBefore taggingBlockHash token transactionHash typeCode uploader
+    validatorSeats value
     versionedHash votingKeyMlDsa votingKeySlhDsa watcherSeats withdrawalLinesRoot withdrawalTag
     """.split()
 )
@@ -305,11 +346,11 @@ NUMBER_FIELDS = frozenset(
     amountReceived amountSent answer archiveWeiADay asset batchNumber cancelledActionNumber chainId
     currentQuickNumber currentRestartNumber dataLength date dayMade deadline
     depositNumber endDate endsAt endTime entryKind ethereumBlockNumber ethereumBlockTime
-    feeCharged feeCredits fileDate filedAt firstSeat gasDeposit generation highestDepositCovered
+    feeCharged feeCredits fileDate filedAt firstSeat firstSietchBlockNumber gasDeposit generation highestDepositCovered
     highestFeeAccepted holdActionNumber index keyIndex keyType kind landerPart landingPart
     landingTime lapsesAt lastNormalRequestAnswered lastReopenedPlaceAnswered lastSietchBlockNumber
     lengthInSeconds level lineEWeiADay lineIndex longfellowLength messageNumber missingBytes
-    newCap newFee newGeneration notesInTree numberOfKeys numberOfLines outputIndex payoutTip
+    newCap newFee newGeneration notesInTree numberOfKeys numberOfLines numberOfRows outputIndex payoutTip
     place plonky3Length
     position queue quickFee quickNumber recordLength recordNumber reference requestNumber reserve
     restartNumber revealBlock revealTime rootHeight route sealTime seat secondSeat
@@ -327,7 +368,11 @@ KEY_PATH_FIELDS = {
 }
 TREES_BY_KEY = frozenset({"0x0402", "0x0404"})
 # Fields that stand at the top of an input and in no object below it.
-TOP_ONLY = KEY_PATH_FIELDS.keys() | ONLY_IN_A_NAME | {"numberOfKeys", *PROOF_LENGTHS}
+TOP_ONLY = (
+    KEY_PATH_FIELDS.keys()
+    | ONLY_IN_A_NAME
+    | {"numberOfKeys", "numberOfRows", *PROOF_LENGTHS}
+)
 GROUP_FIELDS = frozenset(
     {
         "additions",
@@ -340,6 +385,7 @@ GROUP_FIELDS = frozenset(
         "nodes",
         "pathOf",
         "removals",
+        "rows",
         "seats",
         "shownFor",
         *KEY_PATH_FIELDS,
@@ -348,6 +394,7 @@ GROUP_FIELDS = frozenset(
 
 HEX = re.compile(r"0x(?:[0-9a-f]{2})*")
 ONE_BYTE = re.compile(r"0x[0-9a-f]{2}")
+TWO_BYTES = re.compile(r"0x[0-9a-f]{4}")
 DECIMAL = re.compile(r"0|[1-9][0-9]*")
 LABEL_NUMBER = re.compile(r"0x[0-9a-f]{4}")
 
@@ -521,6 +568,54 @@ def check_transaction(case: dict):
     if any(line.keys() != LINE_FIELDS for line in lines):
         raise Refused(
             "each line of a withdrawal holds the eight fields of a line 0x0302 and nothing else"
+        )
+
+
+def check_posted_data(case: dict):
+    fields, refused = case["input"], "refused" in case
+    where = f"a case of label {POSTED_DATA}"
+    if missing := HEADER_FIELDS - fields.keys():
+        raise Refused(f"{where} has no field {min(missing)}")
+    known = HEADER_FIELDS | FAULTS_OF_POSTED_DATA if refused else HEADER_FIELDS
+    if extra := fields.keys() - known:
+        raise Refused(f"{where} has the field {min(extra)}, which that label does not have")
+    if not isinstance(fields["rows"], list):
+        raise Refused(f"field rows of label {POSTED_DATA} is not a list")
+    for row in fields["rows"]:
+        check_row(row, refused)
+
+
+def check_row(row: dict, refused: bool):
+    """A row whose type is on the list has exactly the fields of its type. In a refused case
+    a row may have another type. check_origin compares its fields with those of the row it
+    is made from."""
+    if "rowType" not in row:
+        raise Refused(f"a row of label {POSTED_DATA} has no field rowType")
+    for name in ("rowType", "linePart"):
+        if name in row and not matches(TWO_BYTES, row[name]):
+            raise Refused(f"field {name} of a row is not two bytes")
+    for name, codes in CODES_OF_A_ROW.items():
+        if not refused and name in row and row[name] not in codes:
+            raise Refused(
+                f"a good case of label {POSTED_DATA} has a {name} of the list, "
+                f"not {row[name]!r}"
+            )
+    code = row["rowType"]
+    if code in ROW_FIELDS:
+        where = f"a row of type {code}"
+        if missing := ROW_FIELDS[code] - row.keys():
+            raise Refused(f"{where} has no field {min(missing)}")
+        if extra := row.keys() - ROW_FIELDS[code]:
+            raise Refused(f"{where} has the field {min(extra)}, which that row does not have")
+    check_not_reserved(row)
+
+
+def check_not_reserved(fields: dict):
+    number = fields.get("depositNumber")
+    if number is not None and int(number) in RESERVED_NUMBERS:
+        raise Refused(
+            f"depositNumber {number} is in the range 2^40 to 2^40 + 2^39 - 1, "
+            "which ADR-113 keeps free"
         )
 
 
@@ -724,14 +819,17 @@ def check_case(case: dict, lengths: dict, file: str):
     for name in PROOF_LENGTHS:
         if name in case["input"] and not (label == PROOF and "refused" in case):
             raise Refused(f"field {name} is only for a refused case of label {PROOF}")
+    if "numberOfRows" in case["input"] and not (label == POSTED_DATA and "refused" in case):
+        raise Refused(f"field numberOfRows is only for a refused case of label {POSTED_DATA}")
+    for name in sorted(names_in(case["input"]) & ONLY_IN_LABEL.keys()):
+        if label != ONLY_IN_LABEL[name]:
+            raise Refused(f"field {name} is only for a case of label {ONLY_IN_LABEL[name]}")
     if label == TRANSACTION:
         check_transaction(case)
-    number = case["input"].get("depositNumber")
-    if label == NOTE_NUMBER and number is not None and int(number) in RESERVED_NUMBERS:
-        raise Refused(
-            f"depositNumber {number} is in the range 2^40 to 2^40 + 2^39 - 1, "
-            "which ADR-113 keeps free"
-        )
+    if label == POSTED_DATA:
+        check_posted_data(case)
+    if label == NOTE_NUMBER:
+        check_not_reserved(case["input"])
     check_key_path_fields(case)
     code = case["input"].get("actionCode")
     coded = label in (ACTION, VOTE_PASSED)
@@ -901,7 +999,18 @@ def coverage_problems(cases: list, lengths: dict) -> list[str]:
         # One step alone does not show how the running value is carried to the next blob.
         if label == BLOB_CHAIN and all(len(fields.get("blobs", ())) < 2 for fields in good):
             found.append(f"{name} has no good chain of two blobs or more")
+        if label == POSTED_DATA and good:
+            shown = set().union(*map(row_types, good))
+            found += [
+                f"{name} has no good case with a row of type {code}"
+                for code in ROW_FIELDS
+                if code not in shown
+            ]
     return found
+
+
+def row_types(fields: dict) -> set[str]:
+    return {row["rowType"] for row in fields.get("rows", ())}
 
 
 def is_moved_place(good: dict, other: dict) -> bool:
@@ -948,6 +1057,11 @@ def check_origin(case: dict, by_id: dict):
         raise Refused(f"madeFrom names {origin!r}, which has another label")
     if not is_one_change(good["input"], case["input"]):
         raise Refused(f"the input is not that of {origin!r} with one change")
+    if case["label"] == POSTED_DATA:
+        # A row of an unknown type has no fields of its own to be compared with.
+        before, after = good["input"]["rows"], case["input"]["rows"]
+        if [row.keys() for row in before] != [row.keys() for row in after]:
+            raise Refused(f"the rows do not have the fields of the rows of {origin!r}")
 
 
 def origin_problems(cases: list) -> list[str]:
@@ -983,6 +1097,12 @@ def line_values(fields: dict, names: frozenset) -> list:
     return found
 
 
+def row_values(fields: dict, known: frozenset) -> list:
+    """The values of these fields in the rows of the posted data."""
+    names = known - MAY_BE_EQUAL_IN_ROWS
+    return [row[name] for row in fields.get("rows", ()) for name in names & row.keys()]
+
+
 def equal_value_problems(cases: list, lengths: dict) -> list[str]:
     """Layouts where a program could swap two fields and no good case would show it."""
     found = []
@@ -1001,9 +1121,18 @@ def equal_value_problems(cases: list, lengths: dict) -> list[str]:
             in_lines = known & LINE_FIELDS if label == TRANSACTION else frozenset()
             if len(names) < 2 and not in_lines:
                 continue
+            # Posted data is asked over its rows too, in one case with a row of every type.
+            in_rows = ROW_FIELDS.keys() if label == POSTED_DATA else set()
             if not any(
                 names <= fields.keys()
-                and len(set(values := values_of(fields, names) + line_values(fields, in_lines)))
+                and in_rows <= row_types(fields)
+                and len(
+                    set(
+                        values := values_of(fields, names)
+                        + line_values(fields, in_lines)
+                        + row_values(fields, known)
+                    )
+                )
                 == len(values)
                 for fields in good
             ):

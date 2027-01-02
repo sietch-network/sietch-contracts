@@ -9,6 +9,7 @@ Shared test vectors for the interface version `0x0100`.
 | `inputs-next.json` | Inputs of cases that wait to be published. The tests of both programs work them out. It need not be there |
 | `inputs-payment-events.json` | Inputs of the cases of the seven events of ADR-119, which wait until both programs know them |
 | `inputs-last-events.json` | Inputs of the cases of the eleven events of ADR-122, which wait until both programs know them |
+| `inputs-posted-data.json` | Inputs of the cases of `0x0701`, `0x0803` and `0x0806`, which wait until both programs know them |
 | `sietch-vectors.json` | The published cases, with their bytes and results or the refusal reason |
 | `own-signatures.json` | Our own signatures over 40 signed bytes: one of leanSPHINCS, one of SLH-DSA-SHA2-128s, and three that the SLH-DSA verifier must refuse |
 | `backup-approval.json` | Our own SLH-DSA-SHA2-128s signatures of 14 seats, each with its own key, for the tests of the backup approval |
@@ -19,7 +20,7 @@ Shared test vectors for the interface version `0x0100`.
 | `SOURCES.md` | The interface version and the outside sources |
 | `CORRECTIONS.md` | The published cases that were wrong, with what took their place |
 
-`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json`, `inputs-blob-chain.json`, `inputs-payment-events.json`, `inputs-last-events.json` and `inputs-transactions.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
+`python3 -B tools/vectors/check.py` checks `labels.json`, `inputs.json`, the waiting files `inputs-next.json`, `inputs-round-2b.json`, `inputs-events-calls.json`, `inputs-strict-events.json`, `inputs-reserves.json`, `inputs-root-vote-events.json`, `inputs-blob-chain.json`, `inputs-payment-events.json`, `inputs-last-events.json`, `inputs-transactions.json` and `inputs-posted-data.json` if they are there, and `sietch-vectors.json`. The last must be there, its `counts` must be right, its cases must be those of `inputs.json` in the same order with the same `id`, `label` and `input`, and it must name the same refusal reasons and the same `failure`. It is compared with `inputs.json` alone. `check.py` does not work out any bytes or result.
 
 `python3 -B tools/vectors/compare.py` runs both programs, compares their outputs byte by byte and compares `sietch-vectors.json` with what follows from them. It changes no file. `python3 -B tools/vectors/compare.py --write` writes `sietch-vectors.json`, and only if `labels.json` and the files of inputs pass their check, both programs succeed with equal outputs, and the cases are those of `inputs.json` with its refusal reasons. The file is never written by hand. Both commands need the packages of program B: `npm ci --ignore-scripts --prefix tools/vectors/b`, with the Node version that `tools/vectors/b/package.json` names. Where two texts differ, it names the position of the first differing byte, counted from 0, with the case and field that hold it. No value is printed.
 
@@ -75,7 +76,7 @@ A case of a node label holds either one node or a tree:
 * One node has `child0`, `child1`, `child2` and `child3`.
 * A tree has `leaves` and the fields of the next section.
 
-A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls". A case of `0x0510` with `numberOfKeys` is made in a fourth way, see "Messages of a SIETCH reserve". A case of `0x0802` with `plonky3Length` or `longfellowLength` is made in a fifth way, see "Transactions and the proof part".
+A case with reason `length` is a copy of a good case of the same label in which one hex field is one byte shorter or longer. That field may stand in one object of a list. Two kinds of case with this reason are made in another way: an action in an old form, which has `extraBytes`, and a network name of 0 or of 256 bytes. A case of a name is made in a third way: a field of its own names the fault, see "Events, the sanctions question and calls". A case of `0x0510` with `numberOfKeys` is made in a fourth way, see "Messages of a SIETCH reserve". A case of `0x0802` with `plonky3Length` or `longfellowLength` is made in a fifth way, see "Transactions and the proof part". A case of `0x0701` with `numberOfRows` is made in a sixth way, see "Posted data, order hash and node name".
 
 ### Lines, seats and values that are not given
 
@@ -365,6 +366,74 @@ The numbers 2^48 + 2^32 x r with r from 1 on are in no range, because they would
 0 and 2^32 are in no range of the ADR and have the reason `deposit-number`, whatever the asset is. An asset that does not fit its number has the reason `asset`, which is a reason of `0x0108` only: asset 0 with a deposit number, or another asset with a number from 2^32 + 1 on.
 
 ADR-113 keeps the numbers 2^40 to 2^40 + 2^39 - 1 free, and a published case cannot change. So `check.py` refuses a case of `0x0108` with such a number, good or refused.
+
+### Posted data, order hash and node name
+
+`0x0701` is the data posted for each root, `0x0803` the order hash and `0x0806` the node name. The words are those of ADR-101: section 8 for the posted data, section 13 for the order hash and section 9 for the node name. They alone say how each value is laid out. ADR-113 points 6 and 7 change the numbers in a row `0x0006` and the order of the rows in a block.
+
+| Name | In | Words of the ADR |
+| --- | --- | --- |
+| `interfaceVersion` | Header of `0x0701` | Interface version |
+| `generation` | Header of `0x0701` | Generation |
+| `restartNumber` | Header of `0x0701`, row `0x0008` | Restart number. In the row: restart |
+| `rootHeight` | Header of `0x0701` | Root height |
+| `parentRootHash` | Header of `0x0701` | Parent root hash |
+| `firstSietchBlockNumber` | Header of `0x0701` | First Sietch block |
+| `lastSietchBlockNumber` | Header of `0x0701` | Last Sietch block |
+| `rows` | `0x0701` | Rows |
+| `numberOfRows` | `0x0701`, in a refused case only | Number of rows |
+| `rowType` | Every row | Row type |
+| `sietchBlockNumber` | Row `0x0001` | Number |
+| `sietchBlockHash` | Row `0x0001` | Hash |
+| `ethereumBlockNumber` | Row `0x0001` | Ethereum block it names |
+| `marker` | Rows `0x0002`, `0x0004`, `0x0005` and `0x0007` | Marker |
+| `noteHash0` | Row `0x0002` | Output 0 |
+| `noteHash1` | Row `0x0002` | Output 1 |
+| `lowerMarker` | Row `0x0003` | Lower marker |
+| `higherMarker` | Row `0x0003` | Higher marker |
+| `noteHash` | Rows `0x0003` and `0x0006` | New note. In `0x0006`: note hash |
+| `linePart` | Rows `0x0004` and `0x0005` | Part |
+| `batchNumber` | Rows `0x0005` and `0x0008` | Batch number. In `0x0008`: batch |
+| `depositNumber` | Row `0x0006` | Deposit number |
+| `queue` | Row `0x0007` | Queue |
+| `requestNumber` | Row `0x0007` | Request number |
+| `lineIndex` | Row `0x0008` | Line index |
+| `lineId` | Row `0x0008` | Line ID |
+| `parentBlockHash` | `0x0803` | Hash of the parent block |
+| `transactionHash` | `0x0803` | Transaction hash |
+| `linkKey` | `0x0806` | Link key |
+
+* `rows` is a list of objects in the order of the posted data. It may be empty. Each row has `rowType` and the fields of its type, and no other field. Rows `0x0004` and `0x0005` also have the eight fields of a line `0x0302`, in the same object.
+* `rowType` and `linePart` are hex of two bytes. `queue` is decimal text, as in `0x0407`: 1 is the normal queue and 2 the reopened one.
+* A case gives no number of rows: the programs count them. Only a refused case has `numberOfRows`, at the top of its input. That number then stands in the header in place of the real one. `extraBytes` holds bytes that follow the last row.
+* `depositNumber` is the number of ADR-113 point 6, see "The number of a note". A row holds no asset.
+* `rows`, `rowType` and `linePart` stand in no case of another label than `0x0701`, and `parentBlockHash` and `transactionHash` in none of another label than `0x0803`.
+
+The case `posted-data-first-root` is a sample of bytes and no real history: request 3 cannot be reopened before a root has answered it. Two things in it are equal on purpose. The marker of the transfer in block 2 is also that of normal request 1 in block 5, and two lines of one withdrawal have the same asset and the same change note hash. Its two payments stand in the order of their messages and not by number, as ADR-113 point 7 says.
+
+**How the order of transactions is read.** The six good cases of `0x0803` are the same three transaction hashes under two parent blocks. In a Sietch block the transactions stand by their order hash, lowest first (ADR-101 section 13). So they stand by the `result` of their cases, and no case has a field for the order. The three stand in another order under each parent, and neither is the order of the transaction hashes themselves, forwards or backwards. So a program that sorts by the wrong value is found.
+
+The reasons of a refused case:
+
+| Reason | In | The fault |
+| --- | --- | --- |
+| `length` | All three | One hex field is one byte short or long |
+| `length` | `0x0701` | `numberOfRows` is above the real number, so bytes are missing |
+| `leftover` | `0x0701` | `numberOfRows` is below the real number, or a byte follows the last row |
+| `version` | `0x0701` | Another interface version |
+| `unknown-code` | `0x0701` | A row type, a part or a queue that the ADR does not have |
+| `deposit-number` | `0x0701` | A number of a row `0x0006` that is in no range of ADR-113 point 6 |
+
+No case has rows in a wrong order, the markers of a merge in a wrong order, or a line with share 0 or a wrong fee. ADR-101 does not say who refuses these in posted data, and a published case cannot change.
+
+`labels.json` gives `0x0701` no length, and still `check.py` asks for a refused case that is one byte short and one that is long. It also asks that:
+
+* each row type stands in a good case
+* a good case has only the row types, parts and queues of the ADR. A refused case may have another. A row of an unknown type has the fields of the row that it is made from
+* one good case has a row of every type, and in it all numbers and all hex values differ, over the header and all rows together. `rowType` and `linePart` are exempt
+* no row has a `depositNumber` that ADR-113 keeps free, in a good case or in a refused one
+
+`madeFrom` takes `rows` for one field, so `check.py` alone does not see a second change inside the rows. `tools/vectors/test_check.py` compares each case of the three labels with the tables of its issue, value by value, and fails for a case of these labels that the tables do not have.
 
 ### Events, the sanctions question and calls
 

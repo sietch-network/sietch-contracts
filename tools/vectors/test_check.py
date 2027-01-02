@@ -1,4 +1,5 @@
 import copy
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -6025,6 +6026,1142 @@ class TheCommittedTransactionCases(unittest.TestCase):
                 if name == "depositNumber":
                     with self.subTest(identifier):
                         self.assertNotIn(int(value), PAY_RANGE)
+
+
+class PostedDataFile(RoundFile):
+    """inputs-posted-data.json, with every test that the other waiting files have."""
+
+    NAME = "inputs-posted-data.json"
+
+    def setUp(self):
+        super().setUp()
+        # None: there is no such file.
+        self.posted = None
+
+    def new_cases(self, *cases) -> dict:
+        self.posted = {"interfaceVersion": "0x0100", "cases": list(cases)}
+        return self.posted
+
+    def write(self):
+        super().write()
+        if self.posted is not None:
+            (self.folder / self.NAME).write_text(json.dumps(self.posted))
+
+
+# SIE-734, "Fields": the header of 0x0701 and what a row holds for each of the eight row
+# types of ADR-101 section 8, here with made-up values. No two of them are equal, except
+# the row types and the parts of a line, which the issue leaves out of that question.
+POSTED_HEADER = {
+    "interfaceVersion": "0x0100",
+    "generation": "32768",
+    "restartNumber": "101",
+    "rootHeight": "102",
+    "parentRootHash": "0xb0b1",
+    "firstSietchBlockNumber": "103",
+    "lastSietchBlockNumber": "105",
+}
+POSTED_OWN = {
+    "0x0001": {
+        "sietchBlockNumber": "104",
+        "sietchBlockHash": "0x1011",
+        "ethereumBlockNumber": "106",
+    },
+    "0x0002": {"marker": "0x1213", "noteHash0": "0x1415", "noteHash1": "0x1617"},
+    "0x0003": {"lowerMarker": "0x1819", "higherMarker": "0x1a1b", "noteHash": "0x1c1d"},
+    "0x0004": {
+        "linePart": "0x0101",
+        "withdrawalTag": "0x2021",
+        "marker": "0x2223",
+        "share": "500",
+        "asset": "107",
+        "receiver": "0x2425",
+        "quickFee": "12",
+        "payoutTip": "34",
+        "changeNoteHash": "0x2627",
+    },
+    "0x0005": {
+        "linePart": "0x0101",
+        "batchNumber": "108",
+        "withdrawalTag": "0x3031",
+        "marker": "0x3233",
+        "share": "700",
+        "asset": "109",
+        "receiver": "0x3435",
+        "quickFee": "56",
+        "payoutTip": "78",
+        "changeNoteHash": "0x3637",
+    },
+    "0x0006": {"depositNumber": "110", "noteHash": "0x4041"},
+    "0x0007": {"queue": "1", "requestNumber": "111", "marker": "0x4243"},
+    "0x0008": {
+        "restartNumber": "112",
+        "batchNumber": "113",
+        "lineIndex": "3",
+        "lineId": "0x4445",
+    },
+}
+ROW_TYPES = [f"0x000{number}" for number in range(1, 9)]
+LINE_PARTS = ["0x0101", "0x0102", "0x0202"]
+MADE_UP_ORDER = {"parentBlockHash": "0x1011", "transactionHash": "0x2021"}
+
+
+def posted_row(code: str) -> dict:
+    return {"rowType": code, **POSTED_OWN[code]}
+
+
+def posted_data(*codes: str) -> dict:
+    """The fields of good posted data with a row of each of these types."""
+    return {**POSTED_HEADER, "rows": [posted_row(code) for code in codes]}
+
+
+def made_up_posted_cases() -> list:
+    """What the check asks of 0x0701: a good case with a row of every type, and the same
+    one byte short and one byte long."""
+    good = {"id": "rows", "label": "0x0701", "input": posted_data(*ROW_TYPES)}
+    wrong = [
+        {
+            "id": f"rows-{word}",
+            "label": "0x0701",
+            "input": {**posted_data(*ROW_TYPES), "parentRootHash": value},
+            "refused": "length",
+            "madeFrom": "rows",
+        }
+        for word, value in (("short", "0xb0"), ("long", "0xb0b1b2"))
+    ]
+    return [good, *wrong]
+
+
+class PostedData(Made):
+    """The made-up cases of the posted data, in the file where they wait. The good case
+    `rows` has the row of type n at place n - 1."""
+
+    NAME = "inputs-posted-data.json"
+
+    def setUp(self):
+        super().setUp()
+        self.labels.append(label("0x0701", None))
+        self.posted = {"interfaceVersion": "0x0100", "cases": made_up_posted_cases()}
+
+    def write(self):
+        super().write()
+        (self.folder / self.NAME).write_text(json.dumps(self.posted))
+
+    def remove(self, *identifiers: str):
+        self.posted["cases"] = [
+            case for case in self.posted["cases"] if case["id"] not in identifiers
+        ]
+
+    def change(self, alter):
+        """Alters the input of the good case and of the refused cases made from it."""
+        for case in self.posted["cases"]:
+            alter(case["input"])
+
+    def change_row(self, code: str, **change: str):
+        self.change(lambda fields: fields["rows"][ROW_TYPES.index(code)].update(change))
+
+    def add(self, fields: dict, number: str = "0x0701"):
+        """A further good case m."""
+        self.posted["cases"].append({"id": "m", "label": number, "input": fields})
+
+    def refuse(self, alter, reason: str = "unknown-code"):
+        """A refused case z: the input of the good case, altered."""
+        fields = posted_data(*ROW_TYPES)
+        alter(fields)
+        self.posted["cases"].append(
+            {
+                "id": "z",
+                "label": "0x0701",
+                "input": fields,
+                "refused": reason,
+                "madeFrom": "rows",
+            }
+        )
+
+    def refuse_row(self, code: str, **change: str):
+        self.refuse(lambda fields: fields["rows"][ROW_TYPES.index(code)].update(change))
+
+
+class TheThreeLabelsOfPostedData(PostedData):
+    def test_the_fields_and_codes_of_the_check_are_those_of_the_issue(self):
+        self.assertEqual(sorted(check.HEADER_FIELDS), sorted([*POSTED_HEADER, "rows"]))
+        self.assertEqual(list(check.ROW_FIELDS), ROW_TYPES)
+        for code in ROW_TYPES:
+            with self.subTest(code):
+                self.assertEqual(sorted(check.ROW_FIELDS[code]), sorted(posted_row(code)))
+        self.assertEqual(sorted(check.CODES_OF_A_ROW["rowType"]), ROW_TYPES)
+        self.assertEqual(sorted(check.CODES_OF_A_ROW["linePart"]), LINE_PARTS)
+        self.assertEqual(sorted(check.CODES_OF_A_ROW["queue"]), ["1", "2"])
+
+    def test_the_made_up_cases_pass(self):
+        self.assertEqual(self.found(), [])
+
+    def test_none_of_them_is_on_the_later_round_list(self):
+        for number in ("0x0701", "0x0803", "0x0806"):
+            self.assertNotIn(number, check.LATER_ROUNDS)
+
+    def test_posted_data_without_a_good_case(self):
+        self.posted["cases"] = [
+            {"id": "m", "label": "0x0109", "input": {"marker": "0x22"}}
+        ]
+        self.assert_only("label 0x0701 has no good case")
+
+    def test_posted_data_without_its_short_or_its_long_case(self):
+        for word in ("short", "long"):
+            with self.subTest(word):
+                self.setUp()
+                self.remove(f"rows-{word}")
+                self.assert_only(
+                    f"label 0x0701 has no refused case that is one byte too {word}"
+                )
+
+    def test_a_length_case_inside_a_row_counts(self):
+        self.remove("rows-short")
+        self.refuse_row("0x0008", lineId="0x44")
+        self.posted["cases"][-1]["refused"] = "length"
+        self.assertEqual(self.found(), [])
+
+
+class FieldsOfPostedData(PostedData):
+    """The header and each row have exactly their fields, in a good case and in a refused
+    one. Only a refused case has `numberOfRows` or `extraBytes` too, at the top."""
+
+    NOT_A_LIST = "field rows of label 0x0701 is not a list"
+
+    def lacks(self, code: str, name: str) -> str:
+        return f"a row of type {code} has no field {name}"
+
+    def extra(self, code: str, name: str) -> str:
+        return f"a row of type {code} has the field {name}, which that row does not have"
+
+    def assert_both_refused(self, alter, message: str):
+        """The same change in a further good case m and in a refused case z."""
+        fields = posted_data(*ROW_TYPES)
+        alter(fields)
+        self.setUp()
+        self.add(fields)
+        self.assert_only(f"case m: {message}")
+        self.setUp()
+        self.refuse(alter)
+        self.assert_only(f"case z: {message}")
+
+    def test_a_header_without_one_of_its_fields(self):
+        for name in (*POSTED_HEADER, "rows"):
+            with self.subTest(name):
+                self.assert_both_refused(
+                    lambda fields: fields.pop(name),
+                    f"a case of label 0x0701 has no field {name}",
+                )
+
+    def test_a_header_with_another_field(self):
+        for name, value in (("salt", "0x7071"), ("sietchBlockNumber", "9")):
+            with self.subTest(name):
+                self.assert_both_refused(
+                    lambda fields: fields.update({name: value}),
+                    f"a case of label 0x0701 has the field {name}, "
+                    "which that label does not have",
+                )
+
+    def test_no_rows_pass(self):
+        self.add(posted_data())
+        self.assertEqual(self.found(), [])
+
+    def test_rows_that_are_not_a_list(self):
+        self.assert_both_refused(
+            lambda fields: fields.update(rows=posted_row("0x0001")), self.NOT_A_LIST
+        )
+
+    def test_a_row_that_is_no_object(self):
+        for row in ("0x0001", None, [posted_row("0x0001")]):
+            with self.subTest(row=row):
+                self.setUp()
+                self.add({**POSTED_HEADER, "rows": [row]})
+                self.assert_only(
+                    "case m: field rows is not an object or a list of objects"
+                )
+
+    def test_a_row_without_one_of_its_fields(self):
+        for place, code in enumerate(ROW_TYPES):
+            for name in POSTED_OWN[code]:
+                with self.subTest(code, field=name):
+                    self.assert_both_refused(
+                        lambda fields: fields["rows"][place].pop(name),
+                        self.lacks(code, name),
+                    )
+
+    def test_a_row_without_a_row_type(self):
+        self.assert_both_refused(
+            lambda fields: fields["rows"][3].pop("rowType"),
+            "a row of label 0x0701 has no field rowType",
+        )
+
+    def test_a_row_with_another_field(self):
+        for place, code in enumerate(ROW_TYPES):
+            with self.subTest(code):
+                self.assert_both_refused(
+                    lambda fields: fields["rows"][place].update(salt="0x7071"),
+                    self.extra(code, "salt"),
+                )
+
+    def test_a_row_with_a_field_of_another_row_or_of_the_header(self):
+        for code, name, value in (
+            ("0x0001", "marker", "0x7071"),
+            ("0x0002", "noteHash", "0x7071"),
+            ("0x0003", "marker", "0x7071"),
+            ("0x0004", "batchNumber", "9"),
+            ("0x0005", "lineIndex", "9"),
+            ("0x0006", "asset", "9"),
+            ("0x0007", "linePart", "0x0101"),
+            ("0x0008", "parentRootHash", "0x7071"),
+            ("0x0008", "extraBytes", "0xff"),
+        ):
+            with self.subTest(code, field=name):
+                self.assert_both_refused(
+                    lambda fields: fields["rows"][ROW_TYPES.index(code)].update({name: value}),
+                    self.extra(code, name),
+                )
+
+    def test_a_row_with_the_type_of_another_row(self):
+        # The code is on the list, so the fields must be those of that type.
+        self.assert_both_refused(
+            lambda fields: fields["rows"][1].update(rowType="0x0003"),
+            self.lacks("0x0003", "higherMarker"),
+        )
+
+    def test_extra_bytes_in_a_refused_case_pass(self):
+        self.refuse(lambda fields: fields.update(extraBytes="0xff"), "leftover")
+        self.assertEqual(self.found(), [])
+
+    def test_extra_bytes_in_a_good_case(self):
+        self.add({**posted_data(*ROW_TYPES), "extraBytes": "0xff"})
+        self.assert_only(
+            "case m: a case of label 0x0701 has the field extraBytes, "
+            "which that label does not have"
+        )
+
+
+class NumberOfRows(PostedData):
+    """The programs count the rows. Only a refused case of 0x0701 gives another number, at
+    the top of its input."""
+
+    ONLY = "field numberOfRows is only for a refused case of label 0x0701"
+
+    def test_in_a_refused_case_passes(self):
+        self.refuse(lambda fields: fields.update(numberOfRows="9"), "length")
+        self.assertEqual(self.found(), [])
+
+    def test_in_a_good_case(self):
+        self.add({**posted_data(*ROW_TYPES), "numberOfRows": "8"})
+        self.assert_only(f"case m: {self.ONLY}")
+
+    def test_in_a_case_of_another_label(self):
+        # Case e is good and case b is refused.
+        for identifier in ("e", "b"):
+            with self.subTest(identifier):
+                self.setUp()
+                self.case(identifier)["input"]["numberOfRows"] = "8"
+                self.assert_only(f"case {identifier}: {self.ONLY}")
+
+    def test_in_a_row(self):
+        self.refuse_row("0x0001", numberOfRows="9")
+        self.assert_only(
+            "case z: field numberOfRows does not stand at the top of the input"
+        )
+
+
+class CodesOfARow(PostedData):
+    """A good case has only the row types, the parts of a line and the queues of ADR-101
+    sections 2, 5 and 8. A refused case may have another."""
+
+    SHAPE = "the rows do not have the fields of the rows of 'rows'"
+
+    def assert_outside_the_list(self, code: str, name: str, value: str):
+        with self.subTest(code, field=name, value=value):
+            self.setUp()
+            fields = posted_data(*ROW_TYPES)
+            fields["rows"][ROW_TYPES.index(code)][name] = value
+            self.add(fields)
+            self.assert_only(
+                f"case m: a good case of label 0x0701 has a {name} of the list, not {value!r}"
+            )
+            self.setUp()
+            self.refuse_row(code, **{name: value})
+            self.assertEqual(self.found(), [])
+
+    def test_a_row_type_outside_the_list(self):
+        for value in ("0x0000", "0x0009"):
+            self.assert_outside_the_list("0x0008", "rowType", value)
+
+    def test_a_part_of_a_line_outside_the_list(self):
+        for code in ("0x0004", "0x0005"):
+            for value in ("0x0000", "0x0103", "0x0201", "0x0303"):
+                self.assert_outside_the_list(code, "linePart", value)
+
+    def test_a_queue_outside_the_list(self):
+        for value in ("0", "3", "256"):
+            self.assert_outside_the_list("0x0007", "queue", value)
+
+    def test_every_code_of_the_lists_passes_in_a_good_case(self):
+        for code, name, values in (
+            ("0x0004", "linePart", LINE_PARTS),
+            ("0x0005", "linePart", LINE_PARTS),
+            ("0x0007", "queue", ["1", "2"]),
+        ):
+            for value in values:
+                with self.subTest(code, field=name, value=value):
+                    self.setUp()
+                    self.change_row(code, **{name: value})
+                    self.assertEqual(self.found(), [])
+
+    def test_a_row_type_or_a_part_that_is_not_two_bytes(self):
+        for name in ("rowType", "linePart"):
+            for value in ("0x", "0x01", "0x000101"):
+                with self.subTest(name, value=value):
+                    self.setUp()
+                    self.refuse_row("0x0004", **{name: value})
+                    self.assert_only(f"case z: field {name} of a row is not two bytes")
+
+    def test_a_row_of_an_unknown_type_with_other_fields_than_the_row_it_is_made_from(self):
+        last = ROW_TYPES.index("0x0008")
+        for word, alter in (
+            ("missing", lambda row: row.pop("lineIndex")),
+            ("extra", lambda row: row.update(salt="0x7071")),
+            ("of another row", lambda row: (row.clear(), row.update(posted_row("0x0006")))),
+        ):
+            with self.subTest(word):
+                self.setUp()
+
+                def both(fields):
+                    alter(fields["rows"][last])
+                    fields["rows"][last]["rowType"] = "0x0009"
+
+                self.refuse(both)
+                self.assert_only(f"case z: {self.SHAPE}")
+
+    def test_an_added_row_of_an_unknown_type(self):
+        self.refuse(lambda fields: fields["rows"].append({"rowType": "0x0009"}))
+        self.assert_only(f"case z: {self.SHAPE}")
+
+
+class EveryRowType(PostedData):
+    """Each of the eight row types stands in a good case."""
+
+    def lacks(self, code: str) -> str:
+        return f"label 0x0701 has no good case with a row of type {code}"
+
+    def test_a_row_type_in_no_case(self):
+        for place, code in enumerate(ROW_TYPES):
+            with self.subTest(code):
+                self.setUp()
+                self.change(lambda fields: fields["rows"].pop(place))
+                self.assert_only(self.lacks(code))
+
+    def test_a_row_type_in_a_refused_case_only(self):
+        self.change(lambda fields: fields["rows"].pop(0))
+        # It is no copy of the good case either, which is asked only after this.
+        self.refuse(lambda fields: None)
+        self.assert_only(self.lacks("0x0001"))
+
+    def test_two_row_types_in_no_case(self):
+        self.change(lambda fields: fields["rows"].__delitem__(slice(0, 2)))
+        self.assertEqual(self.found(), [self.lacks("0x0001"), self.lacks("0x0002")])
+
+
+class EqualValuesOfPostedData(PostedData):
+    """One good case has a row of every type and all its values different, over the header
+    and every row. The row types and the parts of a line are exempt."""
+
+    NUMBERS = "label 0x0701 has no good case with all its number fields different"
+    HEX = "label 0x0701 has no good case with all its hex fields different"
+
+    def equal(self, code: str, message: str, **change: str):
+        with self.subTest(code, change=change):
+            self.setUp()
+            self.change_row(code, **change)
+            self.assert_only(message)
+
+    def test_two_equal_values_in_the_header(self):
+        self.change(lambda fields: fields.update(rootHeight="101"))
+        self.assert_only(self.NUMBERS)
+
+    def test_two_equal_numbers_in_one_row(self):
+        self.equal("0x0001", self.NUMBERS, ethereumBlockNumber="104")
+        self.equal("0x0004", self.NUMBERS, payoutTip="12")
+        self.equal("0x0005", self.NUMBERS, batchNumber="109")
+        self.equal("0x0007", self.NUMBERS, requestNumber="1")
+        self.equal("0x0008", self.NUMBERS, batchNumber="112")
+
+    def test_two_equal_byte_strings_in_one_row(self):
+        self.equal("0x0002", self.HEX, noteHash1="0x1415")
+        self.equal("0x0003", self.HEX, higherMarker="0x1819")
+        self.equal("0x0004", self.HEX, marker="0x2021")
+        self.equal("0x0005", self.HEX, changeNoteHash="0x3435")
+
+    def test_two_equal_numbers_in_two_rows(self):
+        # The Slow and the Quick line hold the same eight fields.
+        for name in ("share", "asset", "quickFee", "payoutTip"):
+            self.equal("0x0005", self.NUMBERS, **{name: POSTED_OWN["0x0004"][name]})
+        self.equal("0x0008", self.NUMBERS, batchNumber="108")
+        self.equal("0x0008", self.NUMBERS, lineIndex="1")
+        self.equal("0x0006", self.NUMBERS, depositNumber="111")
+
+    def test_two_equal_byte_strings_in_two_rows(self):
+        for name in ("withdrawalTag", "marker", "receiver", "changeNoteHash"):
+            self.equal("0x0005", self.HEX, **{name: POSTED_OWN["0x0004"][name]})
+        self.equal("0x0007", self.HEX, marker="0x1213")
+        self.equal("0x0006", self.HEX, noteHash="0x1c1d")
+        self.equal("0x0008", self.HEX, lineId="0x1011")
+
+    def test_a_value_of_a_row_equal_to_one_of_the_header(self):
+        self.equal("0x0008", self.NUMBERS, restartNumber="101")
+        self.equal("0x0001", self.NUMBERS, sietchBlockNumber="103")
+        self.equal("0x0001", self.HEX, sietchBlockHash="0xb0b1")
+        self.equal("0x0008", self.HEX, lineId="0x0100")
+
+    def test_the_row_types_and_the_parts_of_a_line_are_exempt(self):
+        rows = self.posted["cases"][0]["input"]["rows"]
+        self.assertEqual(rows[3]["linePart"], rows[4]["linePart"])
+        self.change(lambda fields: fields["rows"][3].update(marker="0x0101"))
+        self.change(lambda fields: fields["rows"][4].update(marker="0x0004"))
+        self.assertEqual(self.found(), [])
+
+    def test_a_case_without_a_row_of_every_type_does_not_count(self):
+        # Each of the two has all its values different, and no case shows all rows together.
+        self.change(lambda fields: fields["rows"].pop())
+        self.add(posted_data("0x0008"))
+        self.assertEqual(self.found(), [self.NUMBERS, self.HEX])
+
+    def test_one_good_case_with_all_different_is_enough(self):
+        fields = posted_data(*ROW_TYPES)
+        fields["rows"][1]["noteHash1"] = "0x1415"
+        fields["rows"][3]["payoutTip"] = "12"
+        self.add(fields)
+        self.assertEqual(self.found(), [])
+
+
+class ReservedNumbersOfARow(PostedData):
+    """ADR-113 point 6: no row 0x0006 has a number of the range that is kept free for pay,
+    in a good case or in a refused one."""
+
+    FIRST, LAST = 1099511627776, 1649267441663
+
+    def good(self, number: int):
+        fields = posted_data("0x0006")
+        fields["rows"][0]["depositNumber"] = str(number)
+        self.add(fields)
+
+    def refused(self, number: int):
+        self.refuse_row("0x0006", depositNumber=str(number))
+
+    def test_both_ends(self):
+        for number in (self.FIRST, self.LAST):
+            for put, identifier in ((self.good, "m"), (self.refused, "z")):
+                with self.subTest(number, case=identifier):
+                    self.setUp()
+                    put(number)
+                    self.assert_only(
+                        f"case {identifier}: depositNumber {number} is in the range 2^40 to "
+                        "2^40 + 2^39 - 1, which ADR-113 keeps free"
+                    )
+
+    def test_the_numbers_beside_the_range_pass(self):
+        for number in (self.FIRST - 1, self.LAST + 1):
+            for put in (self.good, self.refused):
+                with self.subTest(number, put=put.__name__):
+                    self.setUp()
+                    put(number)
+                    self.assertEqual(self.found(), [])
+
+
+class FieldsOfPostedDataElsewhere(PostedData):
+    """Five fields stand only in the cases of their label, at the top of an input or below."""
+
+    VALUES = {
+        "rows": ("0x0701", []),
+        "rowType": ("0x0701", "0x0001"),
+        "linePart": ("0x0701", "0x0101"),
+        "parentBlockHash": ("0x0803", "0x1011"),
+        "transactionHash": ("0x0803", "0x2021"),
+    }
+
+    def only(self, name: str) -> str:
+        return f"field {name} is only for a case of label {self.VALUES[name][0]}"
+
+    def test_in_a_case_of_another_label(self):
+        for name, (_, value) in self.VALUES.items():
+            for where, fields in (
+                ("top", {name: value}),
+                ("below", {"lines": [{"share": "1", name: value}]}),
+            ):
+                # Case e is good and case b is refused.
+                for identifier in ("e", "b"):
+                    with self.subTest(name, where=where, case=identifier):
+                        self.setUp()
+                        self.case(identifier)["input"].update(fields)
+                        self.assert_only(f"case {identifier}: {self.only(name)}")
+
+    def test_in_a_case_of_a_name(self):
+        for name, (_, value) in self.VALUES.items():
+            with self.subTest(name):
+                self.setUp()
+                self.events["cases"].append(
+                    {"id": "n", "label": "Deposited", "input": {name: value}}
+                )
+                self.assert_only(f"case n: {self.only(name)}")
+
+    def test_the_fields_of_one_label_in_the_other(self):
+        self.labels.append(label("0x0803", None))
+        self.add(dict(MADE_UP_ORDER), "0x0803")
+        self.assertEqual(self.found(), [])
+        for name in ("rows", "rowType", "linePart"):
+            with self.subTest(name):
+                self.posted["cases"][-1]["input"] = {
+                    **MADE_UP_ORDER,
+                    name: self.VALUES[name][1],
+                }
+                self.assert_only(f"case m: {self.only(name)}")
+        for name, value in MADE_UP_ORDER.items():
+            with self.subTest(name):
+                self.setUp()
+                self.add({**posted_data(), name: value})
+                self.assert_only(f"case m: {self.only(name)}")
+
+
+# SIE-734, "Good cases" and "Refused cases". The values are patterns. In "all different"
+# each number fills its bytes as far as its own rules allow.
+POSTED_ALL_DIFFERENT = {
+    "interfaceVersion": "0x0100",
+    "generation": "32768",
+    "restartNumber": str(0x1112131415161718),
+    "rootHeight": str(0x2122232425262728),
+    "parentRootHash": pattern(0x00, 32),
+    "firstSietchBlockNumber": str(0x0102030405060708),
+    "lastSietchBlockNumber": str(0x010203040506070A),
+    "rows": [
+        {
+            "rowType": "0x0001",
+            "sietchBlockNumber": str(0x0102030405060709),
+            "sietchBlockHash": pattern(0x0C, 32),
+            "ethereumBlockNumber": str(0x3132333435363738),
+        },
+        {
+            "rowType": "0x0006",
+            "depositNumber": str(0x01020304),
+            "noteHash": pattern(0x18, 32),
+        },
+        {
+            "rowType": "0x0007",
+            "queue": "2",
+            "requestNumber": str(0x4142434445464748),
+            "marker": pattern(0x24, 32),
+        },
+        {
+            "rowType": "0x0002",
+            "marker": pattern(0x30, 32),
+            "noteHash0": pattern(0x3C, 32),
+            "noteHash1": pattern(0x48, 32),
+        },
+        {
+            "rowType": "0x0003",
+            "lowerMarker": pattern(0x54, 32),
+            "higherMarker": pattern(0x60, 32),
+            "noteHash": pattern(0x6C, 32),
+        },
+        {
+            "rowType": "0x0004",
+            "linePart": "0x0101",
+            "withdrawalTag": pattern(0x78, 32),
+            "marker": pattern(0x84, 32),
+            "share": str(0x5152535455565758595A5B5C),
+            "asset": str(0x5152535455565758),
+            "receiver": pattern(0x90, 20),
+            "quickFee": "12000",
+            "payoutTip": "3400",
+            "changeNoteHash": pattern(0x9C, 32),
+        },
+        {
+            "rowType": "0x0005",
+            "linePart": "0x0101",
+            "batchNumber": str(0x7172737475767778),
+            "withdrawalTag": pattern(0xA8, 32),
+            "marker": pattern(0xB4, 32),
+            "share": str(0x6162636465666768696A6B6C),
+            "asset": str(0x6162636465666768),
+            "receiver": pattern(0xC0, 20),
+            "quickFee": "560000",
+            "payoutTip": "7800",
+            "changeNoteHash": pattern(0xCC, 32),
+        },
+        {
+            "rowType": "0x0008",
+            "restartNumber": str(0x1112131415161710),
+            "batchNumber": str(0x7172737475767770),
+            "lineIndex": "7",
+            "lineId": pattern(0xD8, 32),
+        },
+    ],
+}
+
+
+def nth(number: int, length: int = 32) -> str:
+    """The pattern with this number in the case "first root"."""
+    return pattern(5 * number, length)
+
+
+def nth_line(numbers: tuple, asset: str, share: str, fee: str, tip: str) -> dict:
+    """The eight fields of a line. `numbers` are those of the tag, the marker, the receiver
+    and the change note."""
+    tag, marker, receiver, change = numbers
+    return {
+        "withdrawalTag": nth(tag),
+        "marker": nth(marker),
+        "share": share,
+        "asset": asset,
+        "receiver": nth(receiver, 20),
+        "quickFee": fee,
+        "payoutTip": tip,
+        "changeNoteHash": nth(change),
+    }
+
+
+def block_row(number: int, block_hash: int, ethereum: int) -> dict:
+    return {
+        "rowType": "0x0001",
+        "sietchBlockNumber": str(number),
+        "sietchBlockHash": nth(block_hash),
+        "ethereumBlockNumber": str(ethereum),
+    }
+
+
+def note_row(number: int, note: int) -> dict:
+    return {"rowType": "0x0006", "depositNumber": str(number), "noteHash": nth(note)}
+
+
+def request_row(queue: str, number: str, marker: int) -> dict:
+    return {
+        "rowType": "0x0007",
+        "queue": queue,
+        "requestNumber": number,
+        "marker": nth(marker),
+    }
+
+
+def disputed_row(batch: str, index: str, line: int) -> dict:
+    return {
+        "rowType": "0x0008",
+        "restartNumber": "1",
+        "batchNumber": batch,
+        "lineIndex": index,
+        "lineId": nth(line),
+    }
+
+
+# The number of the marker that stands twice: in the transfer of block 2 and in normal
+# request 1 of block 5.
+TWICE = 7
+FIRST_ROOT_BLOCK_2 = [
+    block_row(2, 0, 1000),
+    note_row(1, 1),
+    note_row(2, 2),
+    note_row(2**32 + 1, 3),
+    note_row(2**32 + 2, 4),
+    # ADR-113 point 6: 2^48 + 2^32 x reserve + sequence number. Point 7 does not sort them.
+    note_row(2**48 + 2**32 * 3 + 1, 5),
+    note_row(2**48 + 1, 6),
+    {
+        "rowType": "0x0002",
+        "marker": nth(TWICE),
+        "noteHash0": nth(8),
+        "noteHash1": nth(9),
+    },
+    {
+        "rowType": "0x0003",
+        "lowerMarker": nth(10),
+        "higherMarker": nth(11),
+        "noteHash": nth(12),
+    },
+    {
+        "rowType": "0x0004",
+        "linePart": "0x0101",
+        **nth_line((13, 14, 15, 16), "1", "5000000", "0", "3400"),
+    },
+    {
+        "rowType": "0x0004",
+        "linePart": "0x0102",
+        **nth_line((17, 18, 19, 20), "2", "6000000", "12000", "0"),
+    },
+    {
+        "rowType": "0x0004",
+        "linePart": "0x0202",
+        **nth_line((21, 22, 23, 20), "2", "7000000", "560000", "7800"),
+    },
+    {
+        "rowType": "0x0005",
+        "linePart": "0x0101",
+        "batchNumber": "5",
+        **nth_line((24, 25, 26, 27), "1", "8000000", "90000", "100"),
+    },
+    disputed_row("3", "2", 28),
+]
+FIRST_ROOT_BLOCK_5 = [
+    block_row(5, 29, 1001),
+    note_row(3, 30),
+    request_row("2", "3", 31),
+    request_row("1", "1", TWICE),
+    request_row("1", "2", 32),
+    {
+        "rowType": "0x0005",
+        "linePart": "0x0102",
+        "batchNumber": "6",
+        **nth_line((33, 34, 35, 36), "3", "9000000", "15000", "2000"),
+    },
+    {
+        "rowType": "0x0005",
+        "linePart": "0x0202",
+        "batchNumber": "6",
+        **nth_line((37, 38, 39, 36), "3", "10000000", "250000", "4700"),
+    },
+    disputed_row("4", "0", 40),
+    disputed_row("4", "3", 41),
+]
+# ADR-101 sections 5 and 8: the bytes of each value of a header or a row.
+POSTED_BYTES = {
+    "interfaceVersion": 2,
+    "generation": 2,
+    "restartNumber": 8,
+    "rootHeight": 8,
+    "parentRootHash": 32,
+    "firstSietchBlockNumber": 8,
+    "lastSietchBlockNumber": 8,
+    "rowType": 2,
+    "sietchBlockNumber": 8,
+    "sietchBlockHash": 32,
+    "ethereumBlockNumber": 8,
+    "marker": 32,
+    "noteHash0": 32,
+    "noteHash1": 32,
+    "lowerMarker": 32,
+    "higherMarker": 32,
+    "noteHash": 32,
+    "linePart": 2,
+    "withdrawalTag": 32,
+    "share": 12,
+    "asset": 8,
+    "receiver": 20,
+    "quickFee": 12,
+    "payoutTip": 12,
+    "changeNoteHash": 32,
+    "batchNumber": 8,
+    "depositNumber": 8,
+    "queue": 2,
+    "requestNumber": 8,
+    "lineIndex": 2,
+    "lineId": 32,
+}
+# The totals of ADR-101 section 8. The header has a label and a number of rows too.
+HEADER_BYTES = 78 - 2 - 8
+ROW_BYTES = dict(zip(ROW_TYPES, (50, 98, 98, 164, 172, 42, 44, 52)))
+
+ORDER_PARENTS = [pattern(0x00, 32), pattern(0x20, 32)]
+ORDER_TRANSACTIONS = [pattern(0x40, 32), pattern(0x60, 32), pattern(0x80, 32)]
+NODE_LINK_KEY = "0x" + bytes((0x30 + place) % 256 for place in range(2592)).hex()
+
+
+def good_cases_of_posted_data() -> dict:
+    """Each good case of the issue by its id, as its label and its input."""
+    first_root = {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1",
+        "rootHeight": "1",
+        "parentRootHash": ZERO_HASH,
+        "firstSietchBlockNumber": "1",
+        "lastSietchBlockNumber": "7",
+        "rows": FIRST_ROOT_BLOCK_2 + FIRST_ROOT_BLOCK_5,
+    }
+    no_rows = {
+        "interfaceVersion": "0x0100",
+        "generation": "32768",
+        "restartNumber": "1",
+        "rootHeight": "2",
+        "parentRootHash": pattern(0xE0, 32),
+        "firstSietchBlockNumber": "8",
+        "lastSietchBlockNumber": "9",
+        "rows": [],
+    }
+    found = {
+        "posted-data-all-different": ("0x0701", POSTED_ALL_DIFFERENT),
+        "posted-data-first-root": ("0x0701", first_root),
+        "posted-data-no-rows": ("0x0701", no_rows),
+    }
+    for parent, parent_hash in enumerate(ORDER_PARENTS, 1):
+        for place, transaction_hash in enumerate(ORDER_TRANSACTIONS, 1):
+            found[f"order-hash-parent-{parent}-transaction-{place}"] = (
+                "0x0803",
+                {"parentBlockHash": parent_hash, "transactionHash": transaction_hash},
+            )
+    found["node-name"] = ("0x0806", {"linkKey": NODE_LINK_KEY})
+    return copy.deepcopy(found)
+
+
+def refused_cases_of_posted_data(good: dict) -> dict:
+    """Each refused case of the issue by its id, as its reason, the case it is made from
+    and its one change."""
+    origin = "posted-data-all-different"
+    fields = good[origin][1]
+
+    def in_row(code: str, **change: str) -> dict:
+        """The one change, in the row of this type."""
+        rows = copy.deepcopy(fields["rows"])
+        [row] = [row for row in rows if row["rowType"] == code]
+        row.update(change)
+        return {"rows": rows}
+
+    def lengths(value: str) -> tuple:
+        return ("short", value[:-2]), ("long", value + "ff")
+
+    found = {}
+    for word, value in lengths(fields["parentRootHash"]):
+        found[f"posted-data-parent-root-hash-{word}"] = ("length", {"parentRootHash": value})
+    for word, value in lengths(fields["rows"][-1]["lineId"]):
+        found[f"posted-data-line-id-{word}"] = ("length", in_row("0x0008", lineId=value))
+    for word, reason, number in (
+        ("one-more", "length", "9"),
+        ("highest", "length", "18446744073709551615"),
+        ("one-less", "leftover", "7"),
+    ):
+        found[f"posted-data-number-of-rows-{word}"] = (reason, {"numberOfRows": number})
+    found["posted-data-leftover"] = ("leftover", {"extraBytes": "0xff"})
+    found["posted-data-version"] = ("version", {"interfaceVersion": "0x0101"})
+    for word, code, change in (
+        ("row-type-0", "0x0008", {"rowType": "0x0000"}),
+        ("row-type-9", "0x0008", {"rowType": "0x0009"}),
+        ("slow-line-part-0201", "0x0004", {"linePart": "0x0201"}),
+        ("quick-line-part-0103", "0x0005", {"linePart": "0x0103"}),
+        ("queue-0", "0x0007", {"queue": "0"}),
+        ("queue-3", "0x0007", {"queue": "3"}),
+    ):
+        found[f"posted-data-{word}"] = ("unknown-code", in_row(code, **change))
+    for word, number in (("0", "0"), ("2-32", "4294967296")):
+        found[f"posted-data-deposit-number-{word}"] = (
+            "deposit-number",
+            in_row("0x0006", depositNumber=number),
+        )
+    made = {name: (reason, origin, change) for name, (reason, change) in found.items()}
+    for name, source, field in (
+        ("order-hash", "order-hash-parent-1-transaction-1", "transactionHash"),
+        ("node-name", "node-name", "linkKey"),
+    ):
+        for word, value in lengths(good[source][1][field]):
+            made[f"{name}-{word}"] = ("length", source, {field: value})
+    return made
+
+
+class TheCommittedPostedDataCases(unittest.TestCase):
+    """The cases of SIE-734, while they wait and once they stand in inputs.json."""
+
+    LABELS = ("0x0701", "0x0803", "0x0806")
+    # The codes of a row, which are exempt where values must differ.
+    CODES = ("rowType", "linePart")
+
+    def setUp(self):
+        self.cases = []
+        for name in ("inputs.json", "inputs-posted-data.json"):
+            if (check.VECTORS / name).exists():
+                self.cases += json.loads((check.VECTORS / name).read_text())["cases"]
+        self.by_id = {case["id"]: case for case in self.cases}
+        self.good = good_cases_of_posted_data()
+        self.refused = refused_cases_of_posted_data(self.good)
+
+    def posted(self) -> dict:
+        """The inputs of the good cases of 0x0701, as the files hold them."""
+        return {
+            identifier: self.by_id[identifier]["input"]
+            for identifier, (number, _) in self.good.items()
+            if number == "0x0701"
+        }
+
+    def test_there_are_10_good_and_21_refused_cases(self):
+        self.assertEqual(
+            Counter(number for number, _ in self.good.values()),
+            {"0x0701": 3, "0x0803": 6, "0x0806": 1},
+        )
+        self.assertEqual(
+            Counter(
+                (self.good[origin][0], reason)
+                for reason, origin, _ in self.refused.values()
+            ),
+            {
+                ("0x0701", "length"): 6,
+                ("0x0701", "leftover"): 2,
+                ("0x0701", "version"): 1,
+                ("0x0701", "unknown-code"): 6,
+                ("0x0701", "deposit-number"): 2,
+                ("0x0803", "length"): 2,
+                ("0x0806", "length"): 2,
+            },
+        )
+        self.assertEqual((len(self.good), len(self.refused)), (10, 21))
+
+    def test_the_good_cases(self):
+        for identifier, (number, fields) in self.good.items():
+            with self.subTest(identifier):
+                self.assertEqual(
+                    self.by_id[identifier],
+                    {"id": identifier, "label": number, "input": fields},
+                )
+
+    def test_the_refused_cases(self):
+        for identifier, (reason, origin, change) in self.refused.items():
+            number, fields = self.good[origin]
+            with self.subTest(identifier):
+                self.assertEqual(
+                    self.by_id[identifier],
+                    {
+                        "id": identifier,
+                        "label": number,
+                        "input": {**fields, **change},
+                        "refused": reason,
+                        "madeFrom": origin,
+                    },
+                )
+
+    def test_no_other_case_of_the_three_labels(self):
+        self.assertEqual(
+            sorted(c["id"] for c in self.cases if c["label"] in self.LABELS),
+            sorted([*self.good, *self.refused]),
+        )
+
+    def test_each_value_of_the_posted_data_has_its_bytes(self):
+        for identifier, fields in self.posted().items():
+            header = {name: value for name, value in fields.items() if name != "rows"}
+            parts = [(HEADER_BYTES, header)]
+            parts += [(ROW_BYTES[row["rowType"]], row) for row in fields["rows"]]
+            for total, part in parts:
+                with self.subTest(identifier, part=part):
+                    self.assertEqual(sum(POSTED_BYTES[name] for name in part), total)
+                    for name, value in part.items():
+                        if value.startswith("0x"):
+                            self.assertEqual(len(value), 2 + 2 * POSTED_BYTES[name], name)
+                        else:
+                            self.assertLess(int(value), 256 ** POSTED_BYTES[name], name)
+
+    def test_every_row_keeps_the_plain_rules_of_the_adr(self):
+        for identifier, fields in self.posted().items():
+            first = int(fields["firstSietchBlockNumber"])
+            last = int(fields["lastSietchBlockNumber"])
+            for row in fields["rows"]:
+                with self.subTest(identifier, row=row):
+                    if "sietchBlockNumber" in row:
+                        self.assertIn(int(row["sietchBlockNumber"]), range(first, last + 1))
+                    if "lowerMarker" in row:
+                        self.assertLess(
+                            int(row["lowerMarker"], 16), int(row["higherMarker"], 16)
+                        )
+                    if "depositNumber" in row:
+                        self.assertNotIn(int(row["depositNumber"]), PAY_RANGE)
+                    if "share" in row:
+                        fee, tip = row["quickFee"], row["payoutTip"]
+                        self.assertGreaterEqual(int(row["share"]), 1)
+                        self.assertLessEqual(int(fee) + int(tip), int(row["share"]))
+                        self.assertLessEqual(len(fee.rstrip("0")), 2)
+                        self.assertLessEqual(len(tip.rstrip("0")), 2)
+                    if row["rowType"] == "0x0005":
+                        self.assertGreater(int(row["quickFee"]), 0)
+
+    def test_all_different_has_one_row_of_each_type_in_the_order_of_adr_113(self):
+        rows = self.posted()["posted-data-all-different"]["rows"]
+        self.assertEqual(
+            [row["rowType"] for row in rows],
+            [
+                "0x0001",
+                "0x0006",
+                "0x0007",
+                "0x0002",
+                "0x0003",
+                "0x0004",
+                "0x0005",
+                "0x0008",
+            ],
+        )
+
+    def test_all_different_is_different_and_reads_differently_in_the_other_byte_order(self):
+        values = [
+            (name, value)
+            for name, value in values_in(self.posted()["posted-data-all-different"])
+            if name not in self.CODES
+        ]
+        # The seven values of the header, then those of the rows in the order of their types.
+        self.assertEqual(len(values), 7 + 3 + 3 + 3 + 8 + 9 + 2 + 3 + 4)
+        self.assertEqual(len({value for _, value in values}), len(values))
+        for name, value in values:
+            with self.subTest(name):
+                if value.startswith("0x"):
+                    held = bytes.fromhex(value[2:])
+                else:
+                    held = int(value).to_bytes(POSTED_BYTES[name], "big")
+                self.assertNotEqual(held, held[::-1])
+
+    def test_only_the_values_that_the_issue_names_stand_twice_in_the_first_root(self):
+        rows = self.posted()["posted-data-first-root"]["rows"]
+        held = Counter(
+            value
+            for name, value in values_in(rows)
+            if value.startswith("0x") and name not in self.CODES
+        )
+        by_type = {}
+        for row in rows:
+            by_type.setdefault((row["rowType"], row.get("linePart")), []).append(row)
+        [transfer] = by_type["0x0002", None]
+        requests = by_type["0x0007", None]
+        self.assertEqual(
+            [(row["queue"], row["requestNumber"]) for row in requests],
+            [("2", "3"), ("1", "1"), ("1", "2")],
+        )
+        self.assertEqual(requests[1]["marker"], transfer["marker"])
+        wanted = {transfer["marker"]: 2}
+        for code in ("0x0004", "0x0005"):
+            [first], [second] = by_type[code, "0x0102"], by_type[code, "0x0202"]
+            self.assertEqual(rows.index(second), rows.index(first) + 1)
+            self.assertEqual(first["asset"], second["asset"])
+            self.assertEqual(first["changeNoteHash"], second["changeNoteHash"])
+            self.assertLess(int(first["marker"], 16), int(second["marker"], 16))
+            wanted[first["changeNoteHash"]] = 2
+        self.assertEqual({value: n for value, n in held.items() if n > 1}, wanted)
+
+    def test_the_transactions_stand_in_another_order_under_each_parent(self):
+        # The file with Keccak-256 imports nothing, so its folder is not put on the path.
+        source = CHECK.parent / "a" / "keccak.py"
+        spec = importlib.util.spec_from_file_location("keccak_of_program_a", source)
+        keccak = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(keccak)
+        orders = {}
+        for case in self.cases:
+            if case["label"] != "0x0803" or "refused" in case:
+                continue
+            parent = case["input"]["parentBlockHash"]
+            transaction_hash = case["input"]["transactionHash"]
+            data = bytes.fromhex("0803" + parent[2:] + transaction_hash[2:])
+            self.assertEqual(len(data), 66)
+            orders.setdefault(parent, []).append((keccak.keccak256(data), transaction_hash))
+        self.assertEqual([len(held) for held in orders.values()], [3, 3])
+        first, second = (
+            [transaction_hash for _, transaction_hash in sorted(held)]
+            for held in orders.values()
+        )
+        by_themselves = sorted(first)
+        self.assertEqual(sorted(second), by_themselves)
+        # assertTrue and not assertNotEqual, so that a failure prints no order.
+        self.assertTrue(first != second, "the same order under both parents")
+        for order in (first, second):
+            self.assertTrue(order != by_themselves, "the order of the transaction hashes")
+            self.assertTrue(order != by_themselves[::-1], "that order, backwards")
+
+    def test_the_link_key_is_2592_bytes_and_not_one_of_a_key_record(self):
+        link_key = self.by_id["node-name"]["input"]["linkKey"]
+        self.assertEqual(len(link_key), 2 + 2 * 2592)
+        records = [c["input"]["linkKey"] for c in self.cases if c["label"] == "0x050b"]
+        self.assertTrue(records)
+        self.assertNotIn(link_key, records)
 
 
 if __name__ == "__main__":

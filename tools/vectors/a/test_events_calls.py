@@ -1,5 +1,5 @@
 """Tests of the names: six events of ADR-101 section 10, four of ADR-118, seven
-of ADR-119, the sanctions question and three calls.
+of ADR-119, eleven of ADR-122, the sanctions question and three calls.
 
 As in test_cases.py, expected bytes are typed from the ADRs, and no failure
 prints worked-out bytes. The fault fields are those of vectors/README.md.
@@ -26,9 +26,11 @@ from test_cases import (
     b,
     batch_body,
     deposit_body,
+    first_list_body,
     flip,
     h,
     line_body,
+    list_update_body,
     make_case,
     number,
     raw,
@@ -72,6 +74,17 @@ SIGNATURES = {
         "ValidatorChangeScheduled(bytes32,bytes,uint64)"
     ),
     "ClosingStarted": "ClosingStarted(uint64)",
+    "DataPosted": "DataPosted(address,uint64,bytes32[])",
+    "RootFinished": "RootFinished(bytes32,uint64)",
+    "QuickRejected": "QuickRejected(uint64)",
+    "PaymentFailed": "PaymentFailed(bytes32,address)",
+    "Sealed": "Sealed(bytes32,uint64)",
+    "KeyTakenOver": "KeyTakenOver(bytes32,address)",
+    "VoteEnded": "VoteEnded(uint64,uint8)",
+    "ExitOpened": "ExitOpened(bytes32,uint64)",
+    "PayAddressSet": "PayAddressSet(bytes32,address,uint64)",
+    "ListCreated": "ListCreated(uint64,bytes32,bytes)",
+    "ListUpdated": "ListUpdated(bytes32,bytes)",
 }
 LENGTHS = {
     "Deposited": 320,
@@ -94,6 +107,26 @@ LENGTHS = {
     "RequestReopened": 64,
     "ValidatorChangeScheduled": 1568,
     "ClosingStarted": 32,
+    # ADR-122 point 1. DataPosted, by its number of hashes.
+    "DataPosted": {0: 128, 1: 160, 2: 192, 6: 320, 7: 352, 100: 3328},
+    "RootFinished": 64,
+    "QuickRejected": 32,
+    "PaymentFailed": 64,
+    "Sealed": 64,
+    "KeyTakenOver": 64,
+    "VoteEnded": 64,
+    "ExitOpened": 64,
+    "PayAddressSet": 96,
+    # By the number of addresses.
+    "ListCreated": {
+        1: 160, 2: 192, 3: 192, 4: 224, 5: 256, 6: 256, 7: 288, 8: 288,
+        9: 320, 127: 2688,
+    },
+    # By the additions and removals together.
+    "ListUpdated": {
+        1: 256, 2: 256, 3: 288, 4: 320, 5: 320, 6: 352, 7: 352, 8: 384,
+        9: 416,
+    },
 }
 # ADR-118 point 1: the length of the event data of VotePassed, by that of its
 # action.
@@ -151,6 +184,24 @@ ZEROS = {
     "RequestReopened": ((0, 23), (32, 55)),
     "ValidatorChangeScheduled": ((32, 62), (64, 87), (96, 125)),
     "ClosingStarted": ((0, 23),),
+    # ADR-122 point 3. DataPosted with 2 hashes, ListCreated with 3
+    # addresses, ListUpdated with a message of 156 bytes.
+    "DataPosted": ((0, 11), (32, 55), (64, 94)),
+    "RootFinished": ((32, 55),),
+    "QuickRejected": ((0, 23),),
+    "PaymentFailed": ((32, 43),),
+    "Sealed": ((32, 55),),
+    "KeyTakenOver": ((32, 43),),
+    "VoteEnded": ((0, 23), (32, 62)),
+    "ExitOpened": ((32, 55),),
+    "PayAddressSet": ((32, 43), (64, 87)),
+    "ListCreated": ((0, 23), (64, 94), (188, 191)),
+    "ListUpdated": ((32, 62), (252, 255)),
+}
+# The bytes of a state hash, and the bytes that it is over, in the samples.
+HASHED = {
+    "ListCreated": (range(32, 64), range(128, 188)),
+    "ListUpdated": (range(0, 32), range(96, 252)),
 }
 # Where the 20 pairs of keys stand in ValidatorChangeScheduled.
 KEYS_AT = range(128, 1568)
@@ -316,7 +367,86 @@ def closing_started(fields: dict) -> bytes:
     return number(fields["startTime"], 32)
 
 
+def data_posted(fields: dict) -> bytes:
+    hashes = [raw(blob["versionedHash"]) for blob in fields["blobs"]]
+    return (
+        word(raw(fields["uploader"])) + number(fields["uploadNumber"], 32)
+        + number(96, 32) + number(len(hashes), 32) + b"".join(hashes)
+    )
+
+
+def root_finished(fields: dict) -> bytes:
+    return raw(fields["rootHash"]) + number(fields["rootHeight"], 32)
+
+
+def quick_rejected(fields: dict) -> bytes:
+    return number(fields["quickNumber"], 32)
+
+
+def payment_failed(fields: dict) -> bytes:
+    return raw(fields["lineId"]) + word(raw(fields["receiver"]))
+
+
+def sealed(fields: dict) -> bytes:
+    return raw(fields["seal"]) + number(fields["time"], 32)
+
+
+def key_taken_over(fields: dict) -> bytes:
+    return raw(fields["marker"]) + word(raw(fields["sender"]))
+
+
+def vote_ended(fields: dict) -> bytes:
+    return (
+        number(fields["actionNumber"], 32) + number(fields["voteResult"], 32)
+    )
+
+
+def exit_opened(fields: dict) -> bytes:
+    return raw(fields["rootHash"]) + number(fields["time"], 32)
+
+
+def pay_address_set(fields: dict) -> bytes:
+    return (
+        raw(fields["slhDsaKey"]) + word(raw(fields["payAddress"]))
+        + number(fields["messageNumber"], 32)
+    )
+
+
+def list_created_of(file_date: str, listed: bytes) -> bytes:
+    return (
+        number(file_date, 32) + keccak256(raw("0x050d") + listed)
+        + number(96, 32) + number(len(listed), 32) + listed
+        + bytes((32 - len(listed) % 32) % 32)
+    )
+
+
+def list_created(fields: dict) -> bytes:
+    return list_created_of(fields["fileDate"], first_list_body(fields))
+
+
+def list_updated_of(message: bytes) -> bytes:
+    return (
+        keccak256(message) + number(64, 32) + number(len(message), 32)
+        + message + bytes((32 - len(message) % 32) % 32)
+    )
+
+
+def list_updated(fields: dict) -> bytes:
+    return list_updated_of(raw("0x050e") + list_update_body(fields))
+
+
 EXPECTED = {
+    "DataPosted": data_posted,
+    "RootFinished": root_finished,
+    "QuickRejected": quick_rejected,
+    "PaymentFailed": payment_failed,
+    "Sealed": sealed,
+    "KeyTakenOver": key_taken_over,
+    "VoteEnded": vote_ended,
+    "ExitOpened": exit_opened,
+    "PayAddressSet": pay_address_set,
+    "ListCreated": list_created,
+    "ListUpdated": list_updated,
     "QuickLanded": quick_landed,
     "Paid": paid,
     "ForcedRevealed": revealed,
@@ -348,6 +478,13 @@ def length_of(name: str, fields: dict) -> int:
         return VOTE_LENGTHS[ACTIONS[fields["actionCode"]][0]]
     if name == "QuickLanded":
         return LENGTHS[name][len(fields["lines"])]
+    if name == "DataPosted":
+        return LENGTHS[name][len(fields["blobs"])]
+    if name == "ListCreated":
+        return LENGTHS[name][len(fields["addresses"])]
+    if name == "ListUpdated":
+        listed = len(fields["additions"]) + len(fields["removals"])
+        return LENGTHS[name][listed]
     return LENGTHS[name]
 
 
@@ -428,6 +565,28 @@ PAID = {
 }
 SCHEDULED = {"seats": SEATS, "startTime": "1800163200"}
 
+def listed(*bytes_: int) -> list:
+    """Addresses as the inputs give them, each of one byte 20 times."""
+    return [{"address": b(byte, 20)} for byte in bytes_]
+
+
+def hashes(*bytes_: int) -> list:
+    return [{"versionedHash": h(byte)} for byte in bytes_]
+
+
+# Neither ascending nor descending, so a program that sorts them is seen.
+POSTED = {
+    "uploader": b(0x81, 20), "uploadNumber": WIDE, "blobs": hashes(0x83, 0x82),
+}
+CREATED = {"fileDate": "1798848000", "addresses": listed(0x10, 0x30, 0x50)}
+UPDATED = {
+    "interfaceVersion": "0x0100", "chainId": "31337",
+    "listContract": b(0x8B, 20), "updateNumber": "2",
+    "fileDate": "1798848000", "dayMade": "1798934400",
+    "stateHashBefore": h(0x8C), "additions": listed(0x20),
+    "removals": listed(0x40),
+}
+
 # A name of the probe and the fields of one good case.
 SAMPLES = {
     "Deposited": ("Deposited", {**DEPOSIT, "caller": b(0x11, 20)}),
@@ -479,6 +638,31 @@ SAMPLES = {
     ),
     "ValidatorChangeScheduled": ("ValidatorChangeScheduled", SCHEDULED),
     "ClosingStarted": ("ClosingStarted", {"startTime": "1798003600"}),
+    "DataPosted": ("DataPosted", POSTED),
+    "RootFinished": (
+        "RootFinished", {"rootHash": ONE, "rootHeight": WIDE},
+    ),
+    "QuickRejected": ("QuickRejected", {"quickNumber": WIDE}),
+    "PaymentFailed": (
+        "PaymentFailed", {"lineId": h(0x84), "receiver": b(0x85, 20)},
+    ),
+    "Sealed": ("Sealed", {"seal": h(0x86), "time": "1798003600"}),
+    "KeyTakenOver": (
+        "KeyTakenOver", {"marker": h(0x87), "sender": b(0x88, 20)},
+    ),
+    "VoteEnded": (
+        "VoteEnded", {"actionNumber": WIDE, "voteResult": "2"},
+    ),
+    "ExitOpened": ("ExitOpened", {"rootHash": ONE, "time": "1798003600"}),
+    "PayAddressSet": (
+        "PayAddressSet",
+        {
+            "slhDsaKey": h(0x89), "payAddress": b(0x8A, 20),
+            "messageNumber": "3",
+        },
+    ),
+    "ListCreated": ("ListCreated", CREATED),
+    "ListUpdated": ("ListUpdated", UPDATED),
 }
 
 
@@ -608,8 +792,34 @@ class EveryFieldIsInTheBytes(Probes):
         self.assert_each_field_counts("QuickLanded", ("lines",))
         self.assert_each_field_counts("ValidatorChangeScheduled", ("seats",))
 
+    def test_in_each_event_of_adr_122(self):
+        for probe in (
+            "RootFinished", "QuickRejected", "PaymentFailed", "Sealed",
+            "KeyTakenOver", "VoteEnded", "ExitOpened", "PayAddressSet",
+        ):
+            self.assert_each_field_counts(probe)
+        self.assert_each_field_counts("DataPosted", ("blobs",))
+        self.assert_each_field_counts("ListCreated", ("addresses",))
+        # The two dates of 0x050e are starts of days, so another day is typed.
+        name, fields = sample("ListUpdated")
+        before = self.assert_good(name, fields)
+        for field in ("fileDate", "dayMade"):
+            with self.subTest(field):
+                after = self.assert_good(name, {**fields, field: "1799020800"})
+
+                self.assertTrue(before != after, field)
+        self.assert_each_field_counts(
+            "ListUpdated",
+            ("interfaceVersion", "fileDate", "dayMade", "additions",
+             "removals"),
+        )
+
     def test_a_value_inside_the_first_and_the_last_entry_of_a_list(self):
         for probe, items, field in (
+            ("DataPosted", "blobs", "versionedHash"),
+            ("ListCreated", "addresses", "address"),
+            ("ListUpdated", "additions", "address"),
+            ("ListUpdated", "removals", "address"),
             ("QuickLanded", "lines", "marker"),
             ("ValidatorChangeScheduled", "seats", "slhDsaKey"),
         ):
@@ -643,8 +853,10 @@ class Lengths(Probes):
     def test_bytes_missing_and_more_in_each_name(self):
         for probe, (name, fields) in SAMPLES.items():
             data = EXPECTED[name](fields)
-            # These two have only 32 bytes.
-            short = ("BackupSwitched", "ClosingStarted")
+            # These three have only 32 bytes.
+            short = (
+                "BackupSwitched", "ClosingStarted", "QuickRejected",
+            )
             most = 32 if name in short else 33
             for missing in (1, 2, most):
                 with self.subTest(f"{probe} without {missing}"):
@@ -875,6 +1087,17 @@ class EveryByte(Probes):
         ("RequestReopened", {}),
         ("ValidatorChangeScheduled", {}),
         ("ClosingStarted", {}),
+        ("DataPosted", {}),
+        ("RootFinished", {}),
+        ("QuickRejected", {}),
+        ("PaymentFailed", {}),
+        ("Sealed", {}),
+        ("KeyTakenOver", {}),
+        ("VoteEnded", {}),
+        ("ExitOpened", {}),
+        ("PayAddressSet", {}),
+        ("ListCreated", {}),
+        ("ListUpdated", {}),
     )
     # The bytes of a code or a number: values chosen by hand, and the reason.
     CHOSEN = {
@@ -968,6 +1191,27 @@ class EveryByte(Probes):
             126: dict.fromkeys((0x00, 0x04, 0x85), "length"),
             127: dict.fromkeys((0x01, 0xA1), "length"),
         },
+        "DataPosted": {
+            95: dict.fromkeys((0x00, 0x41, 0xE0), "padding"),
+            # The number of hashes, 2: no other number fits the data.
+            **{at: {0x01: "length", 0x80: "length"} for at in range(96, 127)},
+            127: dict.fromkeys((0x00, 0x01, 0x03), "length"),
+        },
+        "VoteEnded": {
+            63: {0: CODE, 4: CODE, 0x82: CODE, 1: None, 3: None},
+        },
+        # Lengths that are no 20 x n and no 116 + 20 x k: the program stops
+        # at the others, which ListChoices tries.
+        "ListCreated": {
+            95: dict.fromkeys((0x00, 0x41), "padding"),
+            **{at: {0x01: "length", 0x80: "length"} for at in range(96, 127)},
+            127: dict.fromkeys((0x3B, 0x3D, 0xBC), "length"),
+        },
+        "ListUpdated": {
+            63: dict.fromkeys((0x00, 0x41, 0xC0), "padding"),
+            **{at: {0x01: "length", 0x80: "length"} for at in range(64, 95)},
+            95: dict.fromkeys((0x00, 0x9B, 0x9D), "length"),
+        },
     }
 
     def changes(self, probe: str, name: str, data: bytes):
@@ -994,6 +1238,13 @@ class EveryByte(Probes):
             elif name == "ValidatorChangeScheduled" and at in KEYS_AT:
                 # One value: each costs a hash of the 1,442 bytes.
                 values = {data[at] ^ 0x01: "set-hash"}
+            elif name in HASHED and at in HASHED[name][0]:
+                values = {
+                    data[at] ^ 0x01: "state-hash",
+                    data[at] ^ 0x80: "state-hash",
+                }
+            elif name in HASHED and at in HASHED[name][1]:
+                values = {data[at] ^ 0x01: "state-hash"}
             elif at in zeros:
                 values = {0x01: "padding", 0x80: "padding"}
             else:
@@ -1540,10 +1791,10 @@ class PaymentEvents(Probes):
         refused = [
             case
             for case in by_id.values()
-            if case["label"] in EVENT_NAMES[-7:] and "refused" in case
+            if case["label"] in EVENT_NAMES[-18:] and "refused" in case
         ]
         self.assertEqual(
-            {case["label"] for case in refused}, set(EVENT_NAMES[-7:])
+            {case["label"] for case in refused}, set(EVENT_NAMES[-18:])
         )
         for case in refused:
             with self.subTest(case["id"]):
@@ -1563,6 +1814,359 @@ class PaymentEvents(Probes):
 
                 self.assertEqual(output.get("refused"), case["refused"])
                 self.assertTrue(raw(output["bytes"]) == data, "bytes")
+
+
+def list_of(count: int) -> list:
+    """Rising addresses."""
+    return listed(*range(1, count + 1))
+
+
+def split(count: int, additions: int) -> dict:
+    """A ListUpdated with this many additions and removals together."""
+    return {
+        **UPDATED,
+        "additions": list_of(additions),
+        "removals": list_of(count - additions),
+    }
+
+
+class LastEvents(Probes):
+    """ADR-122 points 1 to 3."""
+
+    def assert_built(self, name: str, fields: dict, length: int):
+        data = self.assert_good(name, fields)
+
+        self.assertEqual(len(data), length)
+        self.assertTrue(data == EXPECTED[name](fields), "bytes")
+        self.assertIsNone(cases.fault_in(name, data))
+
+    def test_data_posted_with_each_number_of_hashes(self):
+        for count, length in (
+            (0, 128), (1, 160), (2, 192), (6, 320), (7, 352), (100, 3328),
+        ):
+            with self.subTest(count):
+                fields = {**POSTED, "blobs": hashes(*range(count, 0, -1))}
+                self.assert_built("DataPosted", fields, length)
+
+    def test_list_created_with_each_length_of_the_padding(self):
+        for count, length in (
+            (1, 160), (2, 192), (3, 192), (4, 224), (5, 256), (6, 256),
+            (7, 288), (8, 288), (9, 320),
+        ):
+            with self.subTest(count):
+                fields = {**CREATED, "addresses": list_of(count)}
+                self.assert_built("ListCreated", fields, length)
+
+    def test_list_updated_with_each_length_of_the_padding(self):
+        for count, length in (
+            (1, 256), (2, 256), (3, 288), (4, 320), (5, 320), (6, 352),
+            (7, 352), (8, 384), (9, 416),
+        ):
+            for additions in sorted({0, count // 2, count}):
+                with self.subTest(f"{count}, {additions} added"):
+                    fields = split(count, additions)
+                    self.assert_built("ListUpdated", fields, length)
+
+    def test_a_list_with_no_address_at_all(self):
+        # A message of 116 bytes and a list of none: every other byte fits.
+        message = raw("0x050e") + list_update_body(split(0, 0))
+        self.assertEqual(len(message), 116)
+        for name, data in (
+            ("ListCreated", list_created_of("1", b"")),
+            ("ListUpdated", list_updated_of(message)),
+        ):
+            with self.subTest(name):
+                self.assertEqual(cases.fault_in(name, data), "length")
+
+    def test_a_message_of_another_length_with_its_state_hash(self):
+        message = raw("0x050e") + list_update_body(split(1, 1))
+        for size in (96, 115, 117, 135, 137, 155):
+            with self.subTest(size):
+                data = list_updated_of(message.ljust(size, b"\0")[:size])
+
+                found = cases.fault_in("ListUpdated", data)
+
+                self.assertEqual(found, "length")
+
+    def test_data_too_short_to_hold_a_field(self):
+        for probe, sizes in (
+            ("DataPosted", (0, 31, 63, 95, 96, 127)),
+            ("ListCreated", (0, 31, 63, 95, 96, 127)),
+            ("ListUpdated", (0, 31, 63, 64, 95)),
+        ):
+            name, fields = sample(probe)
+            data = EXPECTED[name](fields)
+            for size in sizes:
+                with self.subTest(f"{probe} {size}"):
+                    found = cases.fault_in(name, data[:size])
+
+                    self.assertEqual(found, "length")
+
+    def test_a_length_field_as_large_as_its_word(self):
+        # The last is the largest that has the right form for its list.
+        for probe, at, right in (
+            ("DataPosted", 96, 2**256 - 1),
+            ("ListCreated", 96, 2**256 - 16),
+            ("ListUpdated", 64, 2**256 - 20),
+        ):
+            name, fields = sample(probe)
+            data = EXPECTED[name](fields)
+            for stated in (2**256 - 1, right):
+                with self.subTest(f"{probe} {stated == right}"):
+                    faulty = data[:at] + number(stated, 32) + data[at + 32 :]
+
+                    self.assertEqual(cases.fault_in(name, faulty), "length")
+
+    def test_any_byte_of_the_addresses_with_its_state_hash(self):
+        data = list_created(CREATED)
+        for at in range(128, 188):
+            with self.subTest(at):
+                changed = bytearray(data[128:188])
+                changed[at - 128] ^= 0x01
+                faulty = list_created_of(CREATED["fileDate"], bytes(changed))
+
+                self.assertIsNone(cases.fault_in("ListCreated", faulty))
+
+    def test_any_byte_of_the_message_with_its_state_hash(self):
+        message = list_updated(UPDATED)[96:252]
+        for at in range(156):
+            with self.subTest(at):
+                changed = bytearray(message)
+                changed[at] ^= 0x01
+                faulty = list_updated_of(bytes(changed))
+
+                self.assertIsNone(cases.fault_in("ListUpdated", faulty))
+
+    def test_what_is_inside_a_list_does_not_refuse_the_event(self):
+        falling = raw(b(0x50, 20)) + raw(b(0x10, 20))
+        message = raw("0x050e") + list_update_body(UPDATED)
+        falling_message = message[:116] + falling
+        for what, name, data in (
+            (
+                "addresses that do not rise",
+                "ListCreated",
+                list_created_of("1", falling),
+            ),
+            (
+                "the same address twice",
+                "ListCreated",
+                list_created_of("1", falling[:20] * 2),
+            ),
+            (
+                "removals and additions that do not rise",
+                "ListUpdated",
+                list_updated_of(falling_message),
+            ),
+            (
+                "another label",
+                "ListUpdated",
+                list_updated_of(raw("0x050d") + message[2:]),
+            ),
+            (
+                "another version",
+                "ListUpdated",
+                list_updated_of(message[:2] + b"\x02\x00" + message[4:]),
+            ),
+            (
+                "counts that do not fit",
+                "ListUpdated",
+                list_updated_of(message[:112] + b"\0\7\0\0" + message[116:]),
+            ),
+        ):
+            with self.subTest(what):
+                self.assertIsNone(cases.fault_in(name, data))
+
+    def test_values_that_do_not_fit_together(self):
+        # ADR-122 point 3: accepted by the reader and built by the program.
+        largest = str(2**64 - 1)
+        for probe, changes in (
+            ("DataPosted", {"uploader": b(0, 20), "uploadNumber": "0"}),
+            ("RootFinished", {"rootHeight": "0", "rootHash": h(0)}),
+            ("QuickRejected", {"quickNumber": "0"}),
+            ("PaymentFailed", {"lineId": h(0), "receiver": b(0, 20)}),
+            ("Sealed", {"seal": h(0), "time": "0"}),
+            ("KeyTakenOver", {"marker": h(0), "sender": b(0, 20)}),
+            ("VoteEnded", {"actionNumber": "0"}),
+            ("ExitOpened", {"rootHash": h(0), "time": "0"}),
+            (
+                "PayAddressSet",
+                {
+                    "slhDsaKey": h(0), "payAddress": b(0, 20),
+                    "messageNumber": "0",
+                },
+            ),
+            ("PayAddressSet", {"messageNumber": largest}),
+            ("ListCreated", {"fileDate": "0"}),
+            # No start of a day.
+            ("ListCreated", {"fileDate": "1"}),
+            ("ListCreated", {"fileDate": largest}),
+        ):
+            with self.subTest(f"{probe} {sorted(changes)}"):
+                name, fields = sample(probe, **changes)
+                self.assert_built(name, fields, length_of(name, fields))
+
+
+class ListChoices(Probes):
+    """The choices of SIE-685 where the texts leave room."""
+
+    def assert_length_field(self, probe, at, stops, refused):
+        name, fields = sample(probe)
+        data = EXPECTED[name](fields)
+        for value in stops:
+            with self.subTest(f"{probe} {value} stops"):
+                faulty = data[:at] + bytes([value]) + data[at + 1 :]
+                self.assertIn(
+                    cases.fault_in(name, faulty), ("length", "state-hash")
+                )
+                change = changed_byte(at, value)
+                self.assert_stops(name, {**fields, "changedByte": change})
+        for value in refused:
+            with self.subTest(f"{probe} {value} is refused"):
+                faulty = data[:at] + bytes([value]) + data[at + 1 :]
+                change = changed_byte(at, value)
+                self.assert_refused(
+                    "length", name, {**fields, "changedByte": change}, faulty
+                )
+
+    def test_a_length_field_changed_to_another_length(self):
+        # 60 as it is. 0, 20, 40 and 80 are 20 x n; 19, 21, 59 and 61 are not.
+        self.assert_length_field(
+            "ListCreated", 127, (0, 20, 40, 80), (19, 21, 59, 61)
+        )
+        # 156 as it is. 116, 136 and 176 are 116 + 20 x k; 96 would have a
+        # k below 0.
+        self.assert_length_field(
+            "ListUpdated", 95, (116, 136, 176), (96, 115, 117, 155, 157)
+        )
+
+    def test_a_changed_number_of_hashes(self):
+        name, fields = sample("DataPosted")
+        data = data_posted(fields)
+        for value in (0, 1, 3):
+            with self.subTest(value):
+                faulty = data[:127] + bytes([value]) + data[128:]
+                change = changed_byte(127, value)
+                self.assert_refused(
+                    "length", name, {**fields, "changedByte": change}, faulty
+                )
+
+    def lists(self):
+        for probe, items in (
+            ("ListCreated", "addresses"),
+            ("ListUpdated", "additions"),
+            ("ListUpdated", "removals"),
+        ):
+            name, fields = sample(probe)
+            yield f"{probe} {items}", name, fields, items
+
+    def test_an_address_of_another_length_that_gives_length(self):
+        for what, name, fields, items in self.lists():
+            for at in (0, -1):
+                for size in (19, 21):
+                    with self.subTest(f"{what} {at} of {size} bytes"):
+                        changed = copy.deepcopy(fields)
+                        # The same first byte, so that the list still rises.
+                        address = changed[items][at]["address"]
+                        longer = address[:2] + address[2:4] * size
+                        changed[items][at]["address"] = longer
+                        data = EXPECTED[name](changed)
+
+                        self.assert_refused("length", name, changed, data)
+
+    def test_addresses_of_another_length_that_add_up(self):
+        for what, name, fields, items in self.lists():
+            for size in (0, 40):
+                with self.subTest(f"{what} {size} bytes"):
+                    changed = copy.deepcopy(fields)
+                    changed[items][0]["address"] = b(0x10, size)
+                    self.assert_stops(name, changed)
+        for first, second in ((19, 21), (20, 0)):
+            with self.subTest(f"{first} and {second} bytes"):
+                addresses_ = [
+                    {"address": b(0x10, first)}, {"address": b(0x30, second)},
+                ]
+                self.assert_stops(
+                    "ListCreated", {**CREATED, "addresses": addresses_}
+                )
+
+    def test_the_labels_still_refuse_an_address_of_another_length(self):
+        long = [{"address": b(0x10, 21)}]
+        for label, fields in (
+            ("0x050d", {"addresses": long}),
+            ("0x050e", {**UPDATED, "additions": long}),
+        ):
+            with self.subTest(label):
+                (case,) = work_out([make_case(label, fields)])
+
+                self.assertEqual(case.get("refused"), "length")
+                self.assertNotIn("bytes", case)
+
+    def test_a_fault_field_beside_a_list_that_is_refused_already(self):
+        for probe, changes in (
+            ("ListCreated", {"addresses": []}),
+            ("ListCreated", {"addresses": [{"address": b(1, 21)}]}),
+            ("ListUpdated", {"additions": [], "removals": []}),
+            ("ListUpdated", {"additions": [{"address": b(1, 21)}]}),
+        ):
+            name, fields = sample(probe, **changes)
+            data = EXPECTED[name](fields)
+            with self.subTest(f"{probe} {sorted(changes)}"):
+                self.assert_refused("length", name, fields, data)
+            for fault, value in (
+                ("missingBytes", "1"),
+                ("extraBytes", "0x00"),
+                ("changedByte", changed_byte(0)),
+            ):
+                with self.subTest(f"{probe} {sorted(changes)} {fault}"):
+                    self.assert_stops(name, {**fields, fault: value})
+
+    def test_a_list_in_the_input_that_does_not_rise(self):
+        for what, name, fields, items in self.lists():
+            for second in (0x01, None):
+                with self.subTest(f"{what} {second}"):
+                    changed = copy.deepcopy(fields)
+                    first = changed[items][0]["address"]
+                    after = first if second is None else b(second, 20)
+                    changed[items] = [{"address": first}, {"address": after}]
+                    self.assert_stops(name, changed)
+
+    def test_a_value_that_the_message_refuses_or_stops_at(self):
+        name, fields = sample("ListUpdated")
+        for field, value in (
+            ("interfaceVersion", "0x0101"),
+            ("listContract", b(1, 19)),
+            ("updateNumber", "0"),
+            ("fileDate", "1798848001"),
+            ("dayMade", "1798848001"),
+        ):
+            with self.subTest(f"{field} {value}"):
+                self.assert_stops(name, {**fields, field: value})
+
+    def test_a_result_of_a_vote_that_does_not_exist(self):
+        name, fields = sample("VoteEnded")
+        data = vote_ended(fields)
+        for result in ("1", "2", "3"):
+            with self.subTest(f"{result} is good"):
+                self.assert_good(name, {**fields, "voteResult": result})
+        for result in ("0", "4", "256"):
+            with self.subTest(f"{result} stops"):
+                self.assert_stops(name, {**fields, "voteResult": result})
+        for result in (0, 4):
+            with self.subTest(f"{result} in the bytes"):
+                faulty = data[:63] + bytes([result])
+
+                found = cases.fault_in(name, faulty)
+
+                self.assertEqual(found, CODE)
+
+    def test_a_state_hash_given(self):
+        for probe in ("ListCreated", "ListUpdated"):
+            name, fields = sample(probe)
+            at = 32 if name == "ListCreated" else 0
+            data = self.assert_good(name, fields)
+            given = "0x" + data[at : at + 32].hex()
+            with self.subTest(probe):
+                self.assert_stops(name, {**fields, "stateHash": given})
 
 
 class Stops(Probes):

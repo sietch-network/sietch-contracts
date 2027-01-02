@@ -228,6 +228,8 @@ EVENT_LINES = Items("lines", None, label="0x0302")
 
 # The blobs of a chain of 0x0702: at least one. The ADR names no upper limit.
 BLOBS = Items("blobs", range(1, 2**64), fields=(Bytes("versionedHash"),))
+# The hashes of DataPosted, which may also have none (ADR-122).
+EVENT_BLOBS = Items("blobs", None, fields=BLOBS.fields)
 
 SEATS = Items(
     "seats",
@@ -272,8 +274,12 @@ def _only_validator_seats(data: bytes) -> bool:
     return int.from_bytes(data, "big") < 2**VALIDATOR_SEATS
 
 
+ADDRESS_BYTES = 20
+
+
 def _rising_addresses(name: str, count: range | None) -> Items:
-    return Items(name, count, fields=(Bytes("address", 20),), rising=True)
+    address = Bytes("address", ADDRESS_BYTES)
+    return Items(name, count, fields=(address,), rising=True)
 
 
 # As many as the 2 bytes of their number can say.
@@ -702,8 +708,8 @@ PROOFS = ("plonky3", "longfellow")
 OWN_FORM = ("0x0801", "0x0802")
 
 
-# ADR-101 section 10, ADR-118 and ADR-119. These have cases and no label
-# number, so they are not in LABELS, which is compared with labels.json.
+# ADR-101 section 10, ADR-118, ADR-119 and ADR-122. These have cases and no
+# label number, so they are not in LABELS, which is compared with labels.json.
 
 
 @dataclass(frozen=True)
@@ -716,7 +722,8 @@ class Event:
     # Deposited, ForcedRevealed and ExitRevealed, whose data is laid out around
     # a record. RootLanded and VotePassed have them beside a message or an
     # action, ValidatorChangeScheduled beside the keys. QuickLanded has its
-    # list of lines among them.
+    # list of lines among them and DataPosted its list of hashes. ListCreated
+    # has its date beside the addresses, ListUpdated the message alone.
     words: tuple = ()
 
 
@@ -837,6 +844,56 @@ EVENTS = {
     "ClosingStarted": Event(
         "ClosingStarted(uint64)", 32, (Number("startTime", 8),)
     ),
+    # ADR-122 point 1.
+    "DataPosted": Event(
+        "DataPosted(address,uint64,bytes32[])",
+        None,
+        (Bytes("uploader", 20), Number("uploadNumber", 8), EVENT_BLOBS),
+    ),
+    "RootFinished": Event(
+        "RootFinished(bytes32,uint64)",
+        64,
+        (Bytes("rootHash"), Number("rootHeight", 8)),
+    ),
+    "QuickRejected": Event(
+        "QuickRejected(uint64)", 32, (Number("quickNumber", 8),)
+    ),
+    "PaymentFailed": Event(
+        "PaymentFailed(bytes32,address)",
+        64,
+        (Bytes("lineId"), Bytes("receiver", 20)),
+    ),
+    "Sealed": Event(
+        "Sealed(bytes32,uint64)", 64, (Bytes("seal"), Number("time", 8))
+    ),
+    "KeyTakenOver": Event(
+        "KeyTakenOver(bytes32,address)",
+        64,
+        (Bytes("marker"), Bytes("sender", 20)),
+    ),
+    "VoteEnded": Event(
+        "VoteEnded(uint64,uint8)",
+        64,
+        (Number("actionNumber", 8), Number("voteResult", 1, (1, 2, 3))),
+    ),
+    "ExitOpened": Event(
+        "ExitOpened(bytes32,uint64)",
+        64,
+        (Bytes("rootHash"), Number("time", 8)),
+    ),
+    "PayAddressSet": Event(
+        "PayAddressSet(bytes32,address,uint64)",
+        96,
+        (
+            Bytes("slhDsaKey"),
+            Bytes("payAddress", 20),
+            Number("messageNumber", 8),
+        ),
+    ),
+    "ListCreated": Event(
+        "ListCreated(uint64,bytes32,bytes)", None, (Number("fileDate", 8),)
+    ),
+    "ListUpdated": Event("ListUpdated(bytes32,bytes)", None),
 }
 # The kind of record 0x0602 that each of the two events holds.
 RECORD_KINDS = {"ForcedRevealed": 1, "ExitRevealed": 2}
@@ -846,6 +903,14 @@ RECORD_KINDS = {"ForcedRevealed": 1, "ExitRevealed": 2}
 QUICK_LINES_AT = 352
 REVEALED_RECORD_AT = 64
 CHANGE_KEYS_AT = 128
+# Where versionedHashes, addresses and message start, each after the 32 bytes
+# of its length. That of versionedHashes counts hashes.
+DATA_HASHES_AT = 128
+LIST_ADDRESSES_AT = 128
+LIST_MESSAGE_AT = 96
+# The list events, and the bytes of addresses or message without an address:
+# the message 0x050E has 116 before its first one.
+LIST_HEADS = {"ListCreated": 0, "ListUpdated": 116}
 # The routes of PayoutRefused that have no line ID: exit claim and refund.
 ROUTES_WITHOUT_LINE = ("5", "6")
 
@@ -878,9 +943,10 @@ class Fixed:
 # The byte of an ExitEntry that holds its kind.
 EXIT_ENTRY_KIND_AT = 63
 
-# ADR-117 point 2 and ADR-118 point 3, the whole list for the events and the
-# question. Every other byte may have any value. The lengths are in EVENTS and
-# above. The rows that depend on the bytes are worked out where they are read.
+# ADR-117 point 2, ADR-118 point 3, ADR-119 point 3 and ADR-122 point 3, the
+# whole list for the events and the question. Every other byte may have any
+# value. The lengths are in EVENTS and above. The rows that depend on the bytes
+# are worked out where they are read.
 FIXED = {
     "Deposited": (
         Fixed(0, 31, (DEPOSITED_RECORD_AT,)),
@@ -991,6 +1057,30 @@ FIXED = {
         Fixed(126, 127, (LABELS["0x0503"][1] - 2,), "length"),
     ),
     "ClosingStarted": (Fixed(0, 23),),
+    # ADR-122 point 3.
+    "DataPosted": (
+        Fixed(0, 11),
+        Fixed(32, 55),
+        # Where the word of the hashes says that their number starts.
+        Fixed(64, 95, (DATA_HASHES_AT - 32,)),
+    ),
+    "RootFinished": (Fixed(32, 55),),
+    "QuickRejected": (Fixed(0, 23),),
+    "PaymentFailed": (Fixed(32, 43),),
+    "Sealed": (Fixed(32, 55),),
+    "KeyTakenOver": (Fixed(32, 43),),
+    "VoteEnded": (
+        Fixed(0, 23),
+        Fixed(32, 62),
+        Fixed(63, 63, (1, 2, 3), "unknown-code"),
+    ),
+    "ExitOpened": (Fixed(32, 55),),
+    "PayAddressSet": (Fixed(32, 43), Fixed(64, 87)),
+    "ListCreated": (
+        Fixed(0, 23),
+        Fixed(64, 95, (LIST_ADDRESSES_AT - 32,)),
+    ),
+    "ListUpdated": (Fixed(32, 63, (LIST_MESSAGE_AT - 32,)),),
     "isSanctioned": (
         # The first 4 bytes of Keccak-256 of the text of the question.
         Fixed(0, 3, (0xDF592F7D,), "unknown-code"),

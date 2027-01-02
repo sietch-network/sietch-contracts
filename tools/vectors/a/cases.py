@@ -8,9 +8,11 @@ import re
 
 from keccak import keccak256, shake256
 from table import (
+    ADDRESS_BYTES,
     AT_ONCE,
     BLOBS,
     CHANGE_KEYS_AT,
+    DATA_HASHES_AT,
     DEPOSIT_CALLS,
     DEPOSITED_RECORD_AT,
     EVENTS,
@@ -22,6 +24,9 @@ from table import (
     INTERFACE_VERSION,
     LABELS,
     LINE_LABELS,
+    LIST_ADDRESSES_AT,
+    LIST_HEADS,
+    LIST_MESSAGE_AT,
     NAMES,
     NEW_KEYS,
     NEW_KEYS_AT,
@@ -589,6 +594,10 @@ def _name_layout(name: str, fields) -> tuple:
         return FIELDS["0x0602"]
     if name == "ValidatorChangeScheduled":
         return (SEATS, *EVENTS[name].words)
+    if name == "ListCreated":
+        return (*FIELDS["0x050d"], *EVENTS[name].words)
+    if name == "ListUpdated":
+        return FIELDS["0x050e"]
     if name in EVENTS:
         return EVENTS[name].words
     if name == "isSanctioned":
@@ -658,6 +667,12 @@ def _name_bytes(name: str, fields: dict) -> bytes:
         return _revealed(name, fields)
     if name == "ValidatorChangeScheduled":
         return _change_scheduled(fields)
+    if name == "DataPosted":
+        return _data_posted(fields)
+    if name == "ListCreated":
+        return _list_created(fields)
+    if name == "ListUpdated":
+        return _list_updated(fields)
     if name in EVENTS:
         words = {f.name: _field(f, fields) for f in EVENTS[name].words}
         if name == "PayoutRefused":
@@ -736,6 +751,72 @@ def _change_scheduled(fields: dict) -> bytes:
     )
 
 
+def _data_posted(fields: dict) -> bytes:
+    """(address uploader, uint64 uploadNumber, bytes32[] versionedHashes)."""
+    uploader, number, blobs = EVENTS["DataPosted"].words
+    hashes = _field(blobs, fields)
+    return (
+        _word(_field(uploader, fields))
+        + _word(_field(number, fields))
+        + (DATA_HASHES_AT - 32).to_bytes(32, "big")
+        # Of an array, the number of its items and not of its bytes.
+        + len(fields[blobs.name]).to_bytes(32, "big")
+        + hashes
+    )
+
+
+def _listed_message(label: str, fields: dict) -> bytes:
+    """0x050d or 0x050e as a list event holds it.
+
+    Unlike the label, it takes an address of another length, so that the case
+    that has one can be built. It stops where the lengths then add up again:
+    the reader would take such bytes as other addresses.
+    """
+    data = bytes.fromhex(label[2:])
+    sizes = []
+    for field in FIELDS[label]:
+        if not isinstance(field, Items):
+            data += _field(field, fields)
+            continue
+        entries = _list(fields[field.name], field.name)
+        written = [_data("address", entry["address"]) for entry in entries]
+        if any(a >= b for a, b in zip(written, written[1:])):
+            raise Refused("order")
+        sizes += map(len, written)
+        data += b"".join(written)
+    wrong = any(size != ADDRESS_BYTES for size in sizes)
+    if wrong and not sum(sizes) % ADDRESS_BYTES:
+        raise Stop("addresses of another length add up to whole addresses")
+    return data
+
+
+def _bytes_value(value: bytes) -> bytes:
+    """The length of a bytes value, then the value filled up to whole words."""
+    return len(value).to_bytes(32, "big") + value + bytes(-len(value) % 32)
+
+
+def _list_created(fields: dict) -> bytes:
+    """(uint64 fileDate, bytes32 stateHash, bytes addresses)."""
+    labelled = _listed_message("0x050d", fields)
+    (file_date,) = EVENTS["ListCreated"].words
+    return (
+        _word(_field(file_date, fields))
+        + keccak256(labelled)
+        + (LIST_ADDRESSES_AT - 32).to_bytes(32, "big")
+        + _bytes_value(labelled[2:])
+    )
+
+
+def _list_updated(fields: dict) -> bytes:
+    """(bytes32 stateHash, bytes message)."""
+    message = _listed_message("0x050e", fields)
+    return (
+        keccak256(message)
+        + (LIST_MESSAGE_AT - 32).to_bytes(32, "big")
+        + _bytes_value(message)
+    )
+
+
 def _root_landed(time: bytes, fields: dict) -> bytes:
     """(bytes32 rootHash, bytes message, uint64 time), filled up."""
     message = _preimage("0x0501", fields)
@@ -807,11 +888,48 @@ def _quick_data_length(data: bytes) -> int | None:
     return QUICK_LINES_AT + stated + -stated % 32
 
 
+def _data_posted_length(data: bytes) -> int | None:
+    """None where the data is no head and whole hashes."""
+    after_head = len(data) - DATA_HASHES_AT
+    if after_head < 0 or after_head % 32:
+        return None
+    return len(data)
+
+
+def _stated_list(name: str, data: bytes) -> int:
+    """The length of addresses or message, as the data states it."""
+    at = LIST_ADDRESSES_AT if name == "ListCreated" else LIST_MESSAGE_AT
+    return int.from_bytes(data[at - 32 : at], "big")
+
+
+def _list_form(name: str, stated: int) -> bool:
+    """20 x n, or 116 + 20 x k, with n and k from 0 on."""
+    listed = stated - LIST_HEADS[name]
+    return listed >= 0 and not listed % ADDRESS_BYTES
+
+
+def _list_length(name: str, data: bytes) -> int | None:
+    """None where there is no length field, or it is the length of no list
+    with an address.
+    """
+    at = LIST_ADDRESSES_AT if name == "ListCreated" else LIST_MESSAGE_AT
+    if len(data) < at:
+        return None
+    stated = _stated_list(name, data)
+    if not _list_form(name, stated) or stated == LIST_HEADS[name]:
+        return None
+    return at + stated + -stated % 32
+
+
 def _name_length(name: str, data: bytes, entry_kind: str | None) -> int | None:
     if name == "VotePassed":
         return _vote_data_length(data)
     if name == "QuickLanded":
         return _quick_data_length(data)
+    if name == "DataPosted":
+        return _data_posted_length(data)
+    if name in LIST_HEADS:
+        return _list_length(name, data)
     if name in EVENTS:
         return EVENTS[name].length
     if name == "isSanctioned":
@@ -836,6 +954,25 @@ def _worked_out_rows(name: str, data: bytes) -> tuple:
             Fixed(316, 319, range(2**bits), "line-count"),
             Fixed(320, 351, counts, "line-count"),
             Fixed(QUICK_LINES_AT + stated, len(data) - 1),
+        )
+    if name == "DataPosted":
+        hashes = (len(data) - DATA_HASHES_AT) // 32
+        return (Fixed(96, 127, (hashes,), "length"),)
+    if name == "ListCreated":
+        end = LIST_ADDRESSES_AT + _stated_list(name, data)
+        listed = b"\x05\x0d" + data[LIST_ADDRESSES_AT:end]
+        found = int.from_bytes(keccak256(listed), "big")
+        return (
+            Fixed(32, 63, (found,), "state-hash"),
+            Fixed(end, len(data) - 1),
+        )
+    if name == "ListUpdated":
+        end = LIST_MESSAGE_AT + _stated_list(name, data)
+        message = data[LIST_MESSAGE_AT:end]
+        found = int.from_bytes(keccak256(message), "big")
+        return (
+            Fixed(0, 31, (found,), "state-hash"),
+            Fixed(end, len(data) - 1),
         )
     if name == "ValidatorChangeScheduled":
         keys = data[CHANGE_KEYS_AT:]
@@ -921,9 +1058,11 @@ def _named(name: str, fields) -> dict:
         raise Stop(f"a value that would be refused as {refused}") from None
 
     kind = fields.get("entryKind")
-    # Only a QuickLanded can be built as its fields say and still be refused,
-    # for its number of lines.
-    built = fault_in(name, data, kind) if name == "QuickLanded" else None
+    # Only these can be built as their fields say and still be refused: a
+    # QuickLanded for its number of lines, a list event for its length.
+    built = None
+    if name in ("QuickLanded", *LIST_HEADS):
+        built = fault_in(name, data, kind)
     if not faults:
         if built:
             return {"bytes": _hex(data), "refused": built}
@@ -942,6 +1081,11 @@ def _named(name: str, fields) -> dict:
         # ADR-119 leaves open whether this is length or line-count.
         if stated != _stated_lines(good) and not stated % LABELS["0x0302"][1]:
             raise Stop("changedByte makes the length of another number of lines")
+    if name in LIST_HEADS and fault == "changedByte":
+        stated = _stated_list(name, data)
+        # ADR-122 leaves open whether this is length or state-hash.
+        if stated != _stated_list(name, good) and _list_form(name, stated):
+            raise Stop("changedByte makes the length of another list")
     reason = fault_in(name, data, kind)
     if reason is None:
         raise Stop(f"{fault} makes no fault that has a reason")

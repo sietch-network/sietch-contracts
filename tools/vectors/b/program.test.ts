@@ -25,8 +25,9 @@ const casesOf = (name: string): Case[] => JSON.parse(readFileSync(join(vectors, 
 // The cases of inputs.json and, behind them, those that wait in inputs-next.json, in
 // inputs-transactions.json, in inputs-round-2b.json, in inputs-events-calls.json, in
 // inputs-reserves.json, in inputs-strict-events.json, in inputs-blob-chain.json, in
-// inputs-root-vote-events.json and in inputs-payment-events.json while these files are there.
-const waiting = ["inputs-next.json", "inputs-transactions.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json", "inputs-root-vote-events.json", "inputs-payment-events.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
+// inputs-root-vote-events.json, in inputs-payment-events.json and in inputs-last-events.json
+// while these files are there.
+const waiting = ["inputs-next.json", "inputs-transactions.json", "inputs-round-2b.json", "inputs-events-calls.json", "inputs-reserves.json", "inputs-strict-events.json", "inputs-blob-chain.json", "inputs-root-vote-events.json", "inputs-payment-events.json", "inputs-last-events.json"].flatMap((name) => (existsSync(join(vectors, name)) ? casesOf(name) : []));
 const given: { cases: Case[] } = { cases: [...casesOf("inputs.json"), ...waiting] };
 
 const hex = (bytes: Uint8Array): string => "0x" + Buffer.from(bytes).toString("hex");
@@ -689,7 +690,9 @@ const isName = (label: string): boolean => tenNames.includes(label);
 const fourNames = ["RootLanded", "RootConfirmed", "VotePassed", "BackupSwitched"];
 // The seven events of ADR-119, which stand apart in the same way.
 const sevenNames = ["QuickLanded", "Paid", "ForcedRevealed", "ExitRevealed", "RequestReopened", "ValidatorChangeScheduled", "ClosingStarted"];
-const isAnyName = (label: string): boolean => isName(label) || fourNames.includes(label) || sevenNames.includes(label);
+// The eleven events of ADR-122, which stand apart in the same way.
+const elevenNames = ["DataPosted", "RootFinished", "QuickRejected", "PaymentFailed", "Sealed", "KeyTakenOver", "VoteEnded", "ExitOpened", "PayAddressSet", "ListCreated", "ListUpdated"];
+const isAnyName = (label: string): boolean => isName(label) || fourNames.includes(label) || sevenNames.includes(label) || elevenNames.includes(label);
 
 // The first topic of an event is Keccak-256 of its name and the types of its values, as the ADR
 // declares them. No value is indexed, so an event has no other topic.
@@ -990,6 +993,7 @@ test("the test's own layouts fill each length of this round and cover every labe
   assert.deepEqual(inInputs.filter(isName), [...tenNames].sort());
   assert.deepEqual(inInputs.filter((label) => fourNames.includes(label)), [...fourNames].sort());
   assert.deepEqual(inInputs.filter((label) => sevenNames.includes(label)), [...sevenNames].sort());
+  assert.deepEqual(inInputs.filter((label) => elevenNames.includes(label)), [...elevenNames].sort());
   for (const label of Object.keys(treeOf)) assert.equal(layoutOf[label], node, label);
 });
 
@@ -2728,10 +2732,11 @@ test("the test's own layouts of the ten names fill the lengths that the ADR give
   for (const layout of Object.values(payExitLayouts)) assert.equal(paddingOf(layout).length, 0);
 });
 
-test("the program's table has the twenty-one names, and of the ten names and the five kinds of payExit each has the length and the event text typed here", () => {
+test("the program's table has the thirty-two names, and of the ten names and the five kinds of payExit each has the length and the event text typed here", () => {
   const table: Fields = names;
-  assert.deepEqual(Object.keys(table).sort(), [...tenNames, ...fourNames, ...sevenNames].sort());
-  assert.ok([...tenNames, ...fourNames, ...sevenNames].every((name) => !labels.some((label) => label.number === name)), "no name stands in the table of the labels");
+  assert.equal(new Set([...tenNames, ...fourNames, ...sevenNames, ...elevenNames]).size, 32);
+  assert.deepEqual(Object.keys(table).sort(), [...tenNames, ...fourNames, ...sevenNames, ...elevenNames].sort());
+  assert.ok([...tenNames, ...fourNames, ...sevenNames, ...elevenNames].every((name) => !labels.some((label) => label.number === name)), "no name stands in the table of the labels");
   const rows: [name: string, row: Fields, layout: NameLayout][] = [
     ...Object.keys(nameLayouts).map((name): [string, Fields, NameLayout] => [name, table[name], nameLayouts[name]]),
     ...payExitKinds.map((kind): [string, Fields, NameLayout] => [`payExit ${kind}`, table.payExit.kinds[kind], payExitLayouts[kind]]),
@@ -2814,15 +2819,15 @@ test("every good case of a name has the bytes of its layout with the length of t
   for (const kind of ["0", ...payExitKinds.filter((kind) => kind !== "3")]) assert.ok(has("ExitEntry", "entryKind", kind), `the inputs have a good ExitEntry of kind ${kind}`);
 });
 
-test("the seventeen topics differ, and each is the same for every case of its event", () => {
+test("the twenty-eight topics differ, and each is the same for every case of its event", () => {
   const topics = new Map<string, Set<string>>();
   for (const c of ownCases) {
     if (c.topic === undefined) continue;
     topics.set(c.label, (topics.get(c.label) ?? new Set()).add(c.topic));
   }
-  assert.deepEqual([...topics.keys()].sort(), [...Object.keys(eventText), ...fourNames, ...sevenNames].sort());
+  assert.deepEqual([...topics.keys()].sort(), [...Object.keys(eventText), ...fourNames, ...sevenNames, ...elevenNames].sort());
   for (const [name, found] of topics) assert.equal(found.size, 1, name);
-  assert.equal(new Set([...topics.values()].flatMap((found) => [...found])).size, 17);
+  assert.equal(new Set([...topics.values()].flatMap((found) => [...found])).size, 28);
 });
 
 test("RootRejected and RootVoided with the same values have the same bytes and another topic", (t) => {
@@ -5439,5 +5444,989 @@ test("ForcedRevealed and ExitRevealed have one layout and two topics, and each v
     const other = fromHex((workOut(c.label, c.input) as Fields).bytes);
     const differing = [...bytes.keys()].filter((at) => bytes[at] !== other[at]);
     assert.ok(differing.length > 0 && differing.every((at) => at >= 32 * i && at < 32 * i + 32), `${name} stands in word ${i}`);
+  }
+});
+
+// ---- The eleven events of ADR-122: DataPosted, RootFinished, QuickRejected, PaymentFailed,
+// Sealed, KeyTakenOver, VoteEnded, ExitOpened, PayAddressSet, ListCreated and ListUpdated. What
+// the test expects is typed from points 1 to 3 of ADR-122 and from section 9 of ADR-101, apart
+// from the program's table.
+
+const texts122: Record<string, string> = {
+  DataPosted: "DataPosted(address,uint64,bytes32[])",
+  RootFinished: "RootFinished(bytes32,uint64)",
+  QuickRejected: "QuickRejected(uint64)",
+  PaymentFailed: "PaymentFailed(bytes32,address)",
+  Sealed: "Sealed(bytes32,uint64)",
+  KeyTakenOver: "KeyTakenOver(bytes32,address)",
+  VoteEnded: "VoteEnded(uint64,uint8)",
+  ExitOpened: "ExitOpened(bytes32,uint64)",
+  PayAddressSet: "PayAddressSet(bytes32,address,uint64)",
+  ListCreated: "ListCreated(uint64,bytes32,bytes)",
+  ListUpdated: "ListUpdated(bytes32,bytes)",
+};
+// Point 1: the bytes of the event data of the eight events that have one length.
+const dataOf122: Record<string, number> = { RootFinished: 64, QuickRejected: 32, PaymentFailed: 64, Sealed: 64, KeyTakenOver: 64, VoteEnded: 64, ExitOpened: 64, PayAddressSet: 96 };
+const listNames = ["ListCreated", "ListUpdated"];
+// Point 1: p = (32 - bytes mod 32) mod 32 zero bytes fill the last word behind a bytes value.
+const fill122 = (bytes: number): number => (32 - (bytes % 32)) % 32;
+// With n hashes 128 + 32 x n bytes. With n addresses 128 + 20 x n + p. A message of k additions
+// and removals together has m = 116 + 20 x k bytes, and the event data 96 + m + p.
+const postedData = (n: number): number => 128 + 32 * n;
+const createdData = (n: number): number => 128 + 20 * n + fill122(20 * n);
+const messageBytes = (k: number): number => 116 + 20 * k;
+const updatedData = (k: number): number => 96 + messageBytes(k) + fill122(messageBytes(k));
+// The same by hand: the hashes and the bytes of the data, and for the lists the addresses, p and
+// the bytes of the data. Nine lists in a row meet every p that 20 bytes for each address can give.
+const posted122: [n: number, data: number][] = [[0, 128], [1, 160], [2, 192], [6, 320], [7, 352], [100, 3328]];
+const created122: [n: number, p: number, data: number][] = [[1, 12, 160], [2, 24, 192], [3, 4, 192], [4, 16, 224], [5, 28, 256], [6, 8, 256], [7, 20, 288], [8, 0, 288], [9, 12, 320], [127, 20, 2688]];
+const updated122: [k: number, p: number, data: number][] = [[1, 24, 256], [2, 4, 256], [3, 16, 288], [4, 28, 320], [5, 8, 320], [6, 20, 352], [7, 0, 352], [8, 12, 384], [9, 24, 416]];
+
+// The last bytes of a number of 32 bytes.
+const tail = (value: string | number, bytes: number): Uint8Array => word(value).subarray(32 - bytes);
+const addressBytes = (list: Fields[]): Uint8Array => joined(...list.map((entry) => fromHex(entry.address)));
+// Section 9 of ADR-101: the update 0x050e. Label, interface version, chain ID (32), list contract
+// (20), update number, file date and day made (8 each), the state hash before (32), the numbers
+// of additions and of removals (2 each), the additions and the removals.
+function message050e(input: Fields): Uint8Array {
+  return joined(
+    fromHex("0x050e"),
+    fromHex(input.interfaceVersion),
+    word(input.chainId),
+    fromHex(input.listContract),
+    tail(input.updateNumber, 8),
+    tail(input.fileDate, 8),
+    tail(input.dayMade, 8),
+    fromHex(input.stateHashBefore),
+    tail(input.additions.length, 2),
+    tail(input.removals.length, 2),
+    addressBytes(input.additions),
+    addressBytes(input.removals),
+  );
+}
+
+// Point 1: the event data of a case, from the fields of its input. Point 2: the state hash of
+// ListCreated is Keccak-256 of the label 0x050D and the addresses, and that of ListUpdated is
+// Keccak-256 of the message. An address is taken with the bytes that it has.
+function eventData122(label: string, input: Fields): Uint8Array {
+  if (label === "DataPosted") {
+    const hashes: Uint8Array[] = input.blobs.map((blob: Fields) => fromHex(blob.versionedHash));
+    return joined(word(input.uploader), word(input.uploadNumber), word(96), word(hashes.length), ...hashes);
+  }
+  if (label === "RootFinished") return joined(fromHex(input.rootHash), word(input.rootHeight));
+  if (label === "QuickRejected") return word(input.quickNumber);
+  if (label === "PaymentFailed") return joined(fromHex(input.lineId), word(input.receiver));
+  if (label === "Sealed") return joined(fromHex(input.seal), word(input.time));
+  if (label === "KeyTakenOver") return joined(fromHex(input.marker), word(input.sender));
+  if (label === "VoteEnded") return joined(word(input.actionNumber), word(input.voteResult));
+  if (label === "ExitOpened") return joined(fromHex(input.rootHash), word(input.time));
+  if (label === "PayAddressSet") return joined(fromHex(input.slhDsaKey), word(input.payAddress), word(input.messageNumber));
+  if (label === "ListCreated") {
+    const list = addressBytes(input.addresses);
+    return joined(word(input.fileDate), keccak256(joined(fromHex("0x050d"), list)), word(96), word(list.length), list, new Uint8Array(fill122(list.length)));
+  }
+  assert.equal(label, "ListUpdated");
+  const message = message050e(input);
+  return joined(keccak256(message), word(64), word(message.length), message, new Uint8Array(fill122(message.length)));
+}
+
+// Point 3: the rows of the table, apart from the length of the whole, in the form of the rows of
+// ADR-118 above. `wrong` holds a value for the first and one for the last byte of a row.
+const is = (number: number): ((value: bigint) => boolean) => (value) => value === BigInt(number);
+const rows122: Record<string, Row118[]> = {
+  RootFinished: [zero118(32, 55)],
+  QuickRejected: [zero118(0, 23)],
+  PaymentFailed: [zero118(32, 43)],
+  Sealed: [zero118(32, 55)],
+  KeyTakenOver: [zero118(32, 43)],
+  VoteEnded: [zero118(0, 23), zero118(32, 62), { from: 63, to: 63, reason: "unknown-code", holds: (value) => value >= 1n && value <= 3n, wrong: [0x00, 0x04] }],
+  ExitOpened: [zero118(32, 55)],
+  PayAddressSet: [zero118(32, 43), zero118(64, 87)],
+};
+const rowsOfPosted = (n: number): Row118[] => [
+  zero118(0, 11),
+  zero118(32, 55),
+  { from: 64, to: 95, reason: "padding", holds: is(96), wrong: [0x01, 0x61] },
+  { from: 96, to: 127, reason: "length", holds: is(n), wrong: [0x01, n + 1] },
+];
+// The state hash of n addresses: Keccak-256 of the label 0x050D and bytes 128 to 127 + 20 x n.
+const createdHashHolds = (n: number) => (_: bigint, bytes: Uint8Array): boolean => hex(bytes.subarray(32, 64)) === hex(keccak256(joined(fromHex("0x050d"), bytes.subarray(128, 128 + 20 * n))));
+const rowsOfCreated = (n: number): Row118[] => [
+  zero118(0, 23),
+  { from: 32, to: 63, reason: "state-hash", holds: createdHashHolds(n), wrong: [0x01, 0xff] },
+  { from: 64, to: 95, reason: "padding", holds: is(96), wrong: [0x01, 0x61] },
+  { from: 96, to: 127, reason: "length", holds: is(20 * n), wrong: [0x01, (20 * n + 1) % 256] },
+  ...(fill122(20 * n) === 0 ? [] : [zero118(128 + 20 * n, createdData(n) - 1)]),
+];
+// The state hash of a message of m bytes: Keccak-256 of bytes 96 to 95 + m.
+const updatedHashHolds = (k: number) => (_: bigint, bytes: Uint8Array): boolean => hex(bytes.subarray(0, 32)) === hex(keccak256(bytes.subarray(96, 96 + messageBytes(k))));
+const rowsOfUpdated = (k: number): Row118[] => [
+  { from: 0, to: 31, reason: "state-hash", holds: updatedHashHolds(k), wrong: [0x01, 0xff] },
+  { from: 32, to: 63, reason: "padding", holds: is(64), wrong: [0x01, 0x41] },
+  { from: 64, to: 95, reason: "length", holds: is(messageBytes(k)), wrong: [0x01, (messageBytes(k) + 1) % 256] },
+  ...(fill122(messageBytes(k)) === 0 ? [] : [zero118(96 + messageBytes(k), updatedData(k) - 1)]),
+];
+const addressesOf = (c: Case): number => (c.label === "ListCreated" ? c.input.addresses.length : c.input.additions.length + c.input.removals.length);
+const rowsOf122 = (c: Case): Row118[] =>
+  c.label === "DataPosted" ? rowsOfPosted(c.input.blobs.length) : c.label === "ListCreated" ? rowsOfCreated(addressesOf(c)) : c.label === "ListUpdated" ? rowsOfUpdated(addressesOf(c)) : rows122[c.label];
+const rowAt122 = (c: Case, at: number): Row118 | undefined => rowsOf122(c).find(({ from, to }) => at >= from && at <= to);
+// The bytes that a state hash covers: the addresses of ListCreated and the message of ListUpdated.
+const coveredFrom: Record<string, number> = { ListCreated: 128, ListUpdated: 96 };
+const coveredBytes = (c: Case): number => (c.label === "ListCreated" ? 20 * addressesOf(c) : c.label === "ListUpdated" ? messageBytes(addressesOf(c)) : 0);
+const isCovered = (c: Case, at: number): boolean => listNames.includes(c.label) && at >= coveredFrom[c.label] && at < coveredFrom[c.label] + coveredBytes(c);
+// The length field of the two bytes values, and whether a number has the form of such a length:
+// 20 x n, or 116 + 20 x k, from no address on.
+const lengthAt: Record<string, number> = { ListCreated: 96, ListUpdated: 64 };
+const leastLength: Record<string, bigint> = { ListCreated: 0n, ListUpdated: 116n };
+const formed122 = (label: string, length: bigint): boolean => length >= leastLength[label] && (length - leastLength[label]) % 20n === 0n;
+const lengthIn = (label: string, bytes: Uint8Array): bigint => BigInt(hex(bytes.subarray(lengthAt[label], lengthAt[label] + 32)));
+
+// Point 3 as the test reads it: the reason for which the table refuses event data, or undefined
+// where it takes them. DataPosted has the hashes that its length gives. In the two list events
+// the length field says how many addresses there are: data that ends before it has a wrong
+// length, and so has a number that is not 20 x n or 116 + 20 x k with at least one address.
+function table122(label: string, bytes: Uint8Array): string | undefined {
+  let rows = rows122[label];
+  if (label === "DataPosted") {
+    if (bytes.length < 128 || bytes.length % 32 !== 0) return "length";
+    rows = rowsOfPosted((bytes.length - 128) / 32);
+  } else if (listNames.includes(label)) {
+    if (bytes.length < lengthAt[label] + 32) return "length";
+    const length = lengthIn(label, bytes);
+    if (!formed122(label, length) || length === leastLength[label]) return "length";
+    const n = (length - leastLength[label]) / 20n;
+    if (n > BigInt(bytes.length)) return "length";
+    if (bytes.length !== (label === "ListCreated" ? createdData(Number(n)) : updatedData(Number(n)))) return "length";
+    rows = label === "ListCreated" ? rowsOfCreated(Number(n)) : rowsOfUpdated(Number(n));
+  } else if (bytes.length !== dataOf122[label]) return "length";
+  return rows.find(({ from, to, holds = (value) => value === 0n }) => !holds(BigInt(hex(bytes.subarray(from, to + 1))), bytes))?.reason;
+}
+
+const good122 = (label?: string): Case[] => good.filter((c) => (label === undefined ? elevenNames.includes(c.label) : c.label === label)).map((c) => plain(c.id));
+// One good case of each event, with one hash, one address, and one addition and one removal.
+const oneOfEach122 = (): Case[] => ["data-posted-1", "root-finished", "quick-rejected", "payment-failed", "sealed", "key-taken-over", "vote-ended-carried-out", "exit-opened", "pay-address-set", "list-created-1", "list-updated-1-and-1"].map(plain);
+// Cases made here: n hashes, n addresses, and a additions with r removals.
+const postedOf = (n: number): Case => ({
+  id: `DataPosted with ${n} hashes`,
+  label: "DataPosted",
+  input: { ...plain("data-posted-1").input, blobs: Array.from({ length: n }, (_, i) => ({ versionedHash: "0x01" + (i + 1).toString(16).padStart(62, "0") })) },
+});
+const createdOf = (n: number): Case => ({ id: `ListCreated with ${n} addresses`, label: "ListCreated", input: { ...plain("list-created-1").input, addresses: rising(0x1000, n) } });
+const updatedOf = (a: number, r: number): Case => ({
+  id: `ListUpdated with ${a} additions and ${r} removals`,
+  label: "ListUpdated",
+  input: { ...plain("list-updated-1-and-1").input, additions: rising(0x1000, a), removals: rising(0x9000, r) },
+});
+// The event data with the state hash of the addresses or of the message that stand in it now.
+function withStateHash(c: Case, bytes: Uint8Array): Uint8Array {
+  const other = Uint8Array.from(bytes);
+  const covered = other.subarray(coveredFrom[c.label], coveredFrom[c.label] + coveredBytes(c));
+  if (c.label === "ListCreated") other.set(keccak256(joined(fromHex("0x050d"), covered)), 32);
+  else other.set(keccak256(covered), 0);
+  return other;
+}
+const anotherLength = "changedByte in input makes the length that of another number of addresses";
+const listRefused = (fault: string, label: string): string => `${fault} stands in a case of ${label} without an address or with an address that is not 20 bytes`;
+const lengthsAddUp = "an address in input is not 20 bytes, and the length that follows is that of whole addresses";
+const goodOf122 = (c: Case): void => {
+  const worked = workOut(c.label, c.input) as Fields;
+  assert.ok(worked.refused === undefined && worked.bytes === hex(eventData122(c.label, c.input)), `${c.id}: good, with the bytes of the ADR`);
+  assert.ok(worked.topic === hex(keccak256(ascii(texts122[c.label]))), `${c.id}: topic`);
+  assert.deepEqual(Object.keys(worked), ["bytes", "topic"], c.id);
+  assert.equal(readerSays(c, fromHex(worked.bytes)), undefined, `${c.id}: the reader takes them`);
+};
+const address21 = "0x" + "a1".repeat(21);
+const address19 = "0x" + "a1".repeat(19);
+
+test("the test's table of ADR-122's lengths has the zero bytes that fill the last word, the lengths that the ADR gives, and in nine lists every length of the padding", () => {
+  for (const [n, data] of posted122) assert.equal(postedData(n), data, `${n} hashes`);
+  for (const [n, p, data] of created122) {
+    assert.deepEqual([fill122(20 * n), createdData(n)], [p, data], `${n} addresses`);
+    assert.ok(p >= 0 && p < 32 && (20 * n + p) % 32 === 0, `${n} addresses: p fills the last word`);
+  }
+  for (const [k, p, data] of updated122) {
+    assert.deepEqual([fill122(messageBytes(k)), updatedData(k)], [p, data], `${k} additions and removals`);
+    assert.ok(p >= 0 && p < 32 && (messageBytes(k) + p) % 32 === 0, `${k} additions and removals: p fills the last word`);
+  }
+  // The ADR: 160 bytes for 1 hash and 320 for 6. 160 for 1 address, 192 for 2 and 2,688 for 127.
+  // 256 for one addition, for one removal and for one of each.
+  assert.deepEqual([postedData(1), postedData(6), createdData(1), createdData(2), createdData(127), updatedData(1), updatedData(2)], [160, 320, 160, 192, 2688, 256, 256]);
+  // 20 bytes for each address leave 0, 4, 8 and so on to 28 zero bytes, and 1 to 9 addresses meet each.
+  const every = [0, 4, 8, 12, 16, 20, 24, 28];
+  assert.deepEqual([...new Set(created122.slice(0, 9).map(([, p]) => p))].sort((a, b) => a - b), every);
+  assert.deepEqual([...new Set(updated122.map(([, p]) => p))].sort((a, b) => a - b), every);
+  assert.deepEqual([created122.slice(0, 9).map(([n]) => n), updated122.map(([k]) => k)], [[1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 5, 6, 7, 8, 9]]);
+  // Section 9: the update has 116 bytes in front of its addresses, and the first list its label alone.
+  assert.deepEqual([fixedBytes["0x050e"], fixedBytes["0x050d"]], [116, 2]);
+});
+
+test("the program's table has the eleven events of ADR-122 with the length, the event text and the fixed bytes typed here, and DataPosted, ListCreated and ListUpdated with a row for any size", () => {
+  const table: Fields = names;
+  const check = (name: string, row: Fields, bytes: number, rows: { from: number; to: number; reason: string }[]): void => {
+    assert.equal(row.bytes, bytes, name);
+    assert.equal(row.event, texts122[name.split(" ")[0]], name);
+    const widths = row.pieces.reduce((sum: number, piece: number | Fields) => sum + (typeof piece === "number" ? piece : piece.bytes), 0);
+    assert.equal(widths, bytes, `${name}: the fields and the padding fill the length`);
+    assert.deepEqual(row.fixedBytes.map(({ from, to, reason }: Fields) => [from, to, reason]), rows.map(({ from, to, reason }) => [from, to, reason]), `${name}: the fixed bytes`);
+  };
+  assert.deepEqual(Object.keys(texts122), elevenNames);
+  for (const [name, bytes] of Object.entries(dataOf122)) check(name, table[name], bytes, rows122[name]);
+  for (const name of ["DataPosted", ...listNames]) assert.ok(typeof table[name].sized.row === "function" && table[name].bytes === undefined, `${name}: a row for each size`);
+  for (const [n, data] of posted122) {
+    check(`DataPosted of ${n} hashes`, table.DataPosted.sized.row(n), postedData(n), rowsOfPosted(n));
+    assert.equal(table.DataPosted.sized.row(n).bytes, data, `${n} hashes`);
+  }
+  // What a state hash covers stands in the program's table as a second row of the state hash,
+  // behind the length field. The rows of the lists are made for the bytes of their bytes value.
+  for (const [n, , data] of created122) {
+    const rows = rowsOfCreated(n);
+    check(`ListCreated of ${n} addresses`, table.ListCreated.sized.row(20 * n), createdData(n), [...rows.slice(0, 4), { from: 128, to: 127 + 20 * n, reason: "state-hash" }, ...rows.slice(4)]);
+    assert.equal(table.ListCreated.sized.row(20 * n).bytes, data, `${n} addresses`);
+  }
+  for (const [k, , data] of updated122) {
+    const rows = rowsOfUpdated(k);
+    check(`ListUpdated of ${k} addresses`, table.ListUpdated.sized.row(messageBytes(k)), updatedData(k), [...rows.slice(0, 3), { from: 96, to: 95 + messageBytes(k), reason: "state-hash" }, ...rows.slice(3)]);
+    assert.equal(table.ListUpdated.sized.row(messageBytes(k)).bytes, data, `${k} additions and removals`);
+  }
+});
+
+test("each case of the eleven events in the files is good with the event data and the topic of ADR-122, or refused with the reason that the file names and the bytes of its good case with the one fault", () => {
+  const cases = ownCases.filter((c) => elevenNames.includes(c.label));
+  assert.equal(cases.length, given.cases.filter((c) => elevenNames.includes(c.label)).length);
+  assert.equal(cases.length, 96);
+  const reasons = new Set<string>();
+  const wholeLists: string[] = [];
+  for (const c of cases) {
+    const from = given.cases.find((other) => other.id === c.id)!;
+    if (from.refused === undefined) {
+      assert.ok(c.bytes === hex(eventData122(c.label, c.input)), `${c.id}: bytes`);
+      assert.ok(c.topic === hex(keccak256(ascii(texts122[c.label]))), `${c.id}: topic`);
+      const expected = c.label === "DataPosted" ? postedData(c.input.blobs.length) : c.label === "ListCreated" ? createdData(addressesOf(c)) : c.label === "ListUpdated" ? updatedData(addressesOf(c)) : dataOf122[c.label];
+      assert.equal(bytesOf(c.bytes!), expected, `${c.id}: length`);
+      assert.equal(table122(c.label, fromHex(c.bytes!)), undefined, `${c.id}: the table takes the good bytes`);
+      assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+      continue;
+    }
+    // The reason is read here, from the file, and never by the program.
+    assert.equal(c.refused, from.refused, c.id);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "refused"], c.id);
+    const base = given.cases.find((other) => other.id === from.madeFrom);
+    assert.ok(base !== undefined && base.label === c.label && base.refused === undefined, `${c.id}: made from a good case of ${c.label}`);
+    reasons.add(`${c.label} ${from.refused}`);
+    if (!faultFields.some((name) => Object.hasOwn(c.input, name))) {
+      // The README's exception: the list is the change, and the data is built whole to fit it.
+      assert.ok(listNames.includes(c.label), c.id);
+      const lists: Fields[] = c.label === "ListCreated" ? c.input.addresses : [...c.input.additions, ...c.input.removals];
+      const lengths = lists.map((entry) => bytesOf(entry.address));
+      assert.ok(lengths.length === 0 || (lengths.length === 1 && lengths[0] === 21), `${c.id}: no address, or one of 21 bytes`);
+      const others = c.label === "ListCreated" ? { addresses: base.input.addresses } : { additions: base.input.additions, removals: base.input.removals };
+      assert.deepEqual({ ...c.input, ...others }, base.input, c.id);
+      const whole = eventData122(c.label, c.input);
+      assert.ok(c.bytes === hex(whole), `${c.id}: the whole data of its list`);
+      const listed = lengths.reduce((sum, bytes) => sum + bytes, c.label === "ListCreated" ? 0 : 116);
+      assert.equal(whole.length, lengthAt[c.label] + 32 + listed + fill122(listed), `${c.id}: length`);
+      assert.ok(lengthIn(c.label, whole) === BigInt(listed), `${c.id}: the length field`);
+      assert.deepEqual([table122(c.label, whole), from.refused], ["length", "length"], c.id);
+      wholeLists.push(`${c.label} ${lengths.length}`);
+      continue;
+    }
+    assert.deepEqual(withoutFault(c.input), base.input, c.id);
+    const goodBytes = eventData122(base.label, base.input);
+    const faulty = withFault(goodBytes, c.input);
+    assert.ok(hex(faulty) !== hex(goodBytes), `${c.id}: the fault changes the bytes`);
+    assert.ok(c.bytes === hex(faulty), `${c.id}: the bytes of ${base.id} with the fault`);
+    assert.equal(table122(c.label, faulty), from.refused, `${c.id}: the table of the ADR gives the reason of the file`);
+    if (c.input.extraBytes !== undefined || c.input.missingBytes !== undefined) assert.equal(c.refused, "length", c.id);
+  }
+  // "Shared cases" of ADR-122: the good cases of each event, and a refused one for each reason of the table.
+  const goodCases = cases.filter((c) => c.refused === undefined);
+  for (const name of elevenNames) assert.ok(goodCases.some((c) => c.label === name), `the files have a good case of ${name}`);
+  const count = (label: string, of: (input: Fields) => unknown): string[] => goodCases.filter((c) => c.label === label).map((c) => String(of(c.input))).sort();
+  assert.deepEqual(count("DataPosted", (input) => input.blobs.length), ["0", "1", "6", "7"]);
+  assert.deepEqual(count("VoteEnded", (input) => input.voteResult), ["1", "2", "3"]);
+  assert.ok(goodCases.some((c) => c.label === "ExitOpened" && c.input.rootHash === bytes32("00")), "an ExitOpened with the hash of root 0");
+  assert.deepEqual(count("ListCreated", (input) => input.addresses.length), ["1", "127", "2"]);
+  assert.deepEqual(count("ListUpdated", (input) => `${input.additions.length} and ${input.removals.length}`), ["0 and 1", "1 and 0", "1 and 1"]);
+  assert.deepEqual(wholeLists.sort(), ["ListCreated 0", "ListCreated 1", "ListUpdated 0", "ListUpdated 1"]);
+  assert.deepEqual([...reasons].sort(), [
+    "DataPosted length",
+    "DataPosted padding",
+    "ExitOpened length",
+    "ExitOpened padding",
+    "KeyTakenOver length",
+    "KeyTakenOver padding",
+    "ListCreated length",
+    "ListCreated padding",
+    "ListCreated state-hash",
+    "ListUpdated length",
+    "ListUpdated padding",
+    "ListUpdated state-hash",
+    "PayAddressSet length",
+    "PayAddressSet padding",
+    "PaymentFailed length",
+    "PaymentFailed padding",
+    "QuickRejected length",
+    "QuickRejected padding",
+    "RootFinished length",
+    "RootFinished padding",
+    "Sealed length",
+    "Sealed padding",
+    "VoteEnded length",
+    "VoteEnded padding",
+    "VoteEnded unknown-code",
+  ]);
+});
+
+test("DataPosted with 0, 1, 2, 6, 7 and 100 hashes is worked out with the lengths of ADR-122, and the number of its hashes stands in bytes 96 to 127", (t) => {
+  const worked = workedOut(t, posted122.map(([n]) => postedOf(n)));
+  for (const [i, [n, data]] of posted122.entries()) {
+    const c = worked[i];
+    const bytes = fromHex(c.bytes!);
+    assert.ok(c.bytes === hex(eventData122(c.label, c.input)), `${c.id}: bytes`);
+    assert.equal(bytes.length, data, `${c.id}: length`);
+    assert.ok(BigInt(hex(bytes.subarray(96, 128))) === BigInt(n), `${c.id}: the number of hashes`);
+    // Hash i starts at 128 + 32 x i.
+    for (const j of n === 0 ? [] : [0, n - 1]) assert.ok(hex(bytes.subarray(128 + 32 * j, 160 + 32 * j)) === c.input.blobs[j].versionedHash, `${c.id}: hash ${j}`);
+    assert.ok(c.topic === hex(keccak256(ascii(texts122.DataPosted))), `${c.id}: topic`);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+    assert.equal(table122(c.label, bytes), undefined, c.id);
+  }
+});
+
+test("ListCreated with 1 to 9 addresses and ListUpdated with 1 to 9 additions and removals together are worked out with the lengths of ADR-122, and meet every length of the padding", (t) => {
+  // The additions and removals together: 1 to 9, as additions alone, removals alone and both.
+  const updates: [a: number, r: number][] = [[1, 0], [0, 2], [2, 1], [1, 3], [5, 0], [0, 6], [3, 4], [4, 4], [8, 1]];
+  assert.deepEqual(updates.map(([a, r]) => a + r), updated122.map(([k]) => k));
+  const lists = created122.slice(0, 9);
+  const worked = workedOut(t, [...lists.map(([n]) => createdOf(n)), ...updates.map(([a, r]) => updatedOf(a, r))]);
+  for (const [i, [n, p, data]] of lists.entries()) {
+    const c = worked[i];
+    const bytes = fromHex(c.bytes!);
+    assert.ok(c.bytes === hex(eventData122(c.label, c.input)), `${c.id}: bytes`);
+    assert.equal(bytes.length, data, `${c.id}: length`);
+    assert.ok(BigInt(hex(bytes.subarray(96, 128))) === BigInt(20 * n), `${c.id}: the length of the addresses`);
+    // Address i starts at 128 + 20 x i, and p zero bytes end the data.
+    for (const i of [0, n - 1]) assert.ok(hex(bytes.subarray(128 + 20 * i, 148 + 20 * i)) === c.input.addresses[i].address, `${c.id}: address ${i}`);
+    assert.ok(isZero(bytes.subarray(128 + 20 * n)) && bytes.length - 128 - 20 * n === p, `${c.id}: ${p} zero bytes behind the addresses`);
+    assert.ok(hex(bytes.subarray(32, 64)) === hex(keccak256(joined(fromHex("0x050d"), bytes.subarray(128, 128 + 20 * n)))), `${c.id}: the state hash`);
+    assert.ok(c.topic === hex(keccak256(ascii(texts122.ListCreated))), `${c.id}: topic`);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+  }
+  for (const [i, [k, p, data]] of updated122.entries()) {
+    const c = worked[lists.length + i];
+    const [a, r] = updates[i];
+    const bytes = fromHex(c.bytes!);
+    const m = 116 + 20 * k;
+    assert.ok(c.bytes === hex(eventData122(c.label, c.input)), `${c.id}: bytes`);
+    assert.equal(bytes.length, data, `${c.id}: length`);
+    assert.ok(BigInt(hex(bytes.subarray(64, 96))) === BigInt(m), `${c.id}: the length of the message`);
+    // The message starts at 96 with its label, and its counts are at 208 and 210.
+    assert.ok(hex(bytes.subarray(96, 98)) === "0x050e", `${c.id}: the label of the message`);
+    assert.deepEqual([bytes[208] * 256 + bytes[209], bytes[210] * 256 + bytes[211]], [a, r], `${c.id}: the counts`);
+    assert.ok(isZero(bytes.subarray(96 + m)) && bytes.length - 96 - m === p, `${c.id}: ${p} zero bytes behind the message`);
+    assert.ok(hex(bytes.subarray(0, 32)) === hex(keccak256(bytes.subarray(96, 96 + m))), `${c.id}: the state hash`);
+    assert.ok(c.topic === hex(keccak256(ascii(texts122.ListUpdated))), `${c.id}: topic`);
+    assert.deepEqual(Object.keys(c), ["id", "label", "input", "bytes", "topic"], c.id);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+  }
+});
+
+// ---- The reader of the eleven events alone, on bytes.
+
+test("the reader takes the good event data of the eleven events and refuses them as length with one byte less, with one more, with a word more or less and with none", () => {
+  const cases = [...good122(), ...posted122.map(([n]) => postedOf(n)), ...created122.map(([n]) => createdOf(n)), ...updated122.map(([k]) => updatedOf(k >> 1, k - (k >> 1)))];
+  for (const name of elevenNames) assert.ok(cases.some((c) => c.label === name), name);
+  for (const c of cases) {
+    const bytes = eventData122(c.label, c.input);
+    assert.equal(readerSays(c, bytes), undefined, c.id);
+    assert.equal(table122(c.label, bytes), undefined, `${c.id}: the table takes the good bytes`);
+    assert.equal(readerSays(c, bytes.subarray(0, bytes.length - 1)), "length", `${c.id}: one byte less`);
+    for (const more of [0x00, 0xff]) assert.equal(readerSays(c, joined(bytes, Uint8Array.of(more))), "length", `${c.id}: one byte more`);
+    assert.equal(readerSays(c, joined(bytes, new Uint8Array(32))), "length", `${c.id}: 32 zero bytes more`);
+    assert.equal(readerSays(c, bytes.subarray(0, bytes.length - 32)), "length", `${c.id}: 32 bytes less`);
+    assert.equal(readerSays(c, new Uint8Array(0)), "length", `${c.id}: no bytes`);
+  }
+  // Data that ends in or right behind the number of hashes or the length field.
+  for (const [id, lengths] of [["data-posted-1", [96, 127, 128, 159]], ["list-created-1", [96, 127, 128, 148]], ["list-updated-1-and-1", [64, 95, 96, 252]]] as [string, number[]][]) {
+    const c = plain(id);
+    const bytes = eventData122(c.label, c.input);
+    for (const length of lengths) assert.equal(readerSays(c, bytes.subarray(0, length)), "length", `${id}: ${length} bytes`);
+  }
+});
+
+test("the reader refuses the first and the last byte of each row of ADR-122's table with the reason of the row, and takes the bytes beside a row", () => {
+  // A list of each length of the padding has its own rows for the zero bytes behind it.
+  for (const c of [...oneOfEach122(), postedOf(0), postedOf(6), plain("list-created-127"), plain("list-updated-addition"), ...created122.slice(0, 9).map(([n]) => createdOf(n)), ...updated122.map(([k]) => updatedOf(k, 0))]) {
+    const bytes = eventData122(c.label, c.input);
+    for (const { from, to, reason, wrong } of rowsOf122(c)) {
+      const [first, last] = reason === "state-hash" ? [bytes[from] ^ 0x01, bytes[to] ^ 0x01] : wrong;
+      assert.ok(bytes[from] !== first && bytes[to] !== last, `${c.id}: the row from ${from} to ${to} is tried with other values than it holds`);
+      assert.equal(readerSays(c, withByte(bytes, from, first)), reason, `${c.id}: byte ${from}, the first of its row`);
+      assert.equal(readerSays(c, withByte(bytes, to, last)), reason, `${c.id}: byte ${to}, the last of its row`);
+      assert.deepEqual([table122(c.label, withByte(bytes, from, first)), table122(c.label, withByte(bytes, to, last))], [reason, reason], `${c.id}: the test's table on the row from ${from} to ${to}`);
+      for (const at of [from - 1, to + 1]) {
+        if (at < 0 || at >= bytes.length || rowAt122(c, at) !== undefined || isCovered(c, at)) continue;
+        assert.equal(readerSays(c, withByte(bytes, at, bytes[at] ^ 0xff)), undefined, `${c.id}: byte ${at}, beside the row from ${from} to ${to}`);
+      }
+    }
+    // The first and the last byte that the state hash covers.
+    if (!listNames.includes(c.label)) continue;
+    for (const at of [coveredFrom[c.label], coveredFrom[c.label] + coveredBytes(c) - 1]) assert.equal(readerSays(c, withByte(bytes, at, bytes[at] ^ 0x01)), "state-hash", `${c.id}: byte ${at} under the state hash`);
+  }
+  // By hand: the 12 zero bytes behind one address, and the 4 behind a message of 156 bytes.
+  const [created, updated] = [plain("list-created-1"), plain("list-updated-1-and-1")];
+  const [ofCreated, ofUpdated] = [created, updated].map((c) => eventData122(c.label, c.input));
+  assert.deepEqual([ofCreated.length, ofUpdated.length], [160, 256]);
+  for (const at of [148, 159]) assert.equal(readerSays(created, withByte(ofCreated, at, 0x01)), "padding", `list-created-1: byte ${at}`);
+  for (const at of [252, 255]) assert.equal(readerSays(updated, withByte(ofUpdated, at, 0x01)), "padding", `list-updated-1-and-1: byte ${at}`);
+});
+
+test("the reader refuses each byte that ADR-122's table fixes with the reason of its row, and takes any value in every other byte, in a list event together with the state hash: every byte of a good case of each event", () => {
+  // By hand, the bytes outside every row and outside what a state hash covers: an address, a
+  // number and a hash. A hash and a number. A number. A hash and an address. A number, with the
+  // result in a row. A key, an address and a number. The file date. Nothing.
+  const free: Record<string, number> = { DataPosted: 20 + 8 + 32, RootFinished: 40, QuickRejected: 8, PaymentFailed: 52, Sealed: 40, KeyTakenOver: 52, VoteEnded: 8, ExitOpened: 40, PayAddressSet: 60, ListCreated: 8, ListUpdated: 0 };
+  const covered: Record<string, number> = { ListCreated: 20, ListUpdated: 156 };
+  for (const c of oneOfEach122()) {
+    const bytes = eventData122(c.label, c.input);
+    const found = { free: 0, covered: 0 };
+    for (const at of bytes.keys()) {
+      // A byte of the addresses or of the message: alone it makes the state hash wrong, and
+      // together with the state hash of the new bytes it is taken, whatever it holds.
+      if (isCovered(c, at)) {
+        found.covered += 1;
+        for (const value of [0x00, 0x01, 0x80, 0xff]) {
+          if (bytes[at] === value) continue;
+          const faulty = withByte(bytes, at, value);
+          assert.equal(readerSays(c, faulty), "state-hash", `${c.id}: byte ${at} changed to ${value}`);
+          assert.equal(readerSays(c, withStateHash(c, faulty)), undefined, `${c.id}: byte ${at} changed to ${value} with the state hash`);
+        }
+        continue;
+      }
+      const row = rowAt122(c, at);
+      if (row === undefined) found.free += 1;
+      for (const value of [0x00, 0x01, 0x80, 0xff]) {
+        if (bytes[at] === value) continue;
+        const faulty = withByte(bytes, at, value);
+        const expected = row === undefined ? undefined : row.holds === undefined ? "padding" : table122(c.label, faulty);
+        assert.ok(row === undefined || expected !== undefined, `${c.id}: the test's table refuses byte ${at} changed to ${value}`);
+        assert.equal(readerSays(c, faulty), expected, `${c.id}: byte ${at} changed to ${value}`);
+      }
+    }
+    assert.deepEqual([found.free, found.covered], [free[c.label], covered[c.label] ?? 0], `${c.id}: the bytes outside every row, and those under the state hash`);
+  }
+});
+
+test("the reader reads each number and code of ADR-122's table as the ADR has it: values chosen by hand for every such byte of a good case", () => {
+  const code = "unknown-code";
+  const byHand: [id: string, at: number, has: number, tries: [value: number, says: string | undefined][]][] = [
+    // Where the hashes start is the number 96, which is 0x60, and one hash follows.
+    ["data-posted-1", 95, 0x60, [[0x00, "padding"], [0x5f, "padding"], [0x61, "padding"], [0x80, "padding"], [0xff, "padding"]]],
+    ["data-posted-1", 127, 0x01, [[0x00, "length"], [0x02, "length"], [0x06, "length"], [0xff, "length"]]],
+    ["data-posted-6", 127, 0x06, [[0x00, "length"], [0x01, "length"], [0x05, "length"], [0x07, "length"]]],
+    // Where the addresses start is 96, and one address has 20 bytes, which is 0x14. No address is refused.
+    ["list-created-1", 95, 0x60, [[0x00, "padding"], [0x5f, "padding"], [0x61, "padding"], [0x80, "padding"]]],
+    ["list-created-1", 127, 0x14, [[0x00, "length"], [0x01, "length"], [0x13, "length"], [0x15, "length"], [0x20, "length"], [0xff, "length"]]],
+    // Where the message starts is 64, and one of two addresses has 156 bytes, which is 0x9c. One of 116 has no address.
+    ["list-updated-1-and-1", 63, 0x40, [[0x00, "padding"], [0x3f, "padding"], [0x41, "padding"], [0x60, "padding"]]],
+    ["list-updated-1-and-1", 95, 0x9c, [[0x00, "length"], [0x14, "length"], [0x28, "length"], [0x73, "length"], [0x74, "length"], [0x9b, "length"], [0x9d, "length"], [0xff, "length"]]],
+    // A result: 1, 2 or 3.
+    ["vote-ended-cancelled", 63, 0x02, [[0x00, code], [0x01, undefined], [0x03, undefined], [0x04, code], [0xff, code]]],
+  ];
+  for (const [id, at, has, tries] of byHand) {
+    const c = plain(id);
+    const bytes = eventData122(c.label, c.input);
+    assert.ok(bytes[at] === has, `${id}: what byte ${at} of the good bytes holds`);
+    for (const [value, says] of tries) assert.equal(readerSays(c, withByte(bytes, at, value)), says, `${id}: byte ${at} changed to ${value}`);
+  }
+  // Every value of the result.
+  const ended = plain("vote-ended-carried-out");
+  const ofEnded = eventData122(ended.label, ended.input);
+  for (let value = 0; value < 256; value++) assert.equal(readerSays(ended, withByte(ofEnded, 63, value)), value >= 1 && value <= 3 ? undefined : code, `VoteEnded with the result ${value}`);
+  // The number of hashes is the one that follows, whatever it is: no reader refuses more than 6.
+  for (const n of [0, 1, 2, 6, 7, 8, 100]) {
+    const c = postedOf(n);
+    const bytes = eventData122(c.label, c.input);
+    for (const other of [0, 1, 2, 5, 6, 7, 8, 99, 100, 101].filter((other) => other !== n)) {
+      const faulty = Uint8Array.from(bytes);
+      faulty.set(word(other), 96);
+      assert.equal(readerSays(c, faulty), "length", `${n} hashes with the number ${other}`);
+    }
+    assert.equal(readerSays(c, withByte(bytes, 96, 0x01)), "length", `${n} hashes with a high byte in their number`);
+  }
+});
+
+test("the reader finds the length of addresses and of message in the bytes: at least one address, a length that is not 20 x n or 116 + 20 x k is a wrong length, and the length of another list in the same data is refused", () => {
+  const withLength = (c: Case, bytes: Uint8Array, length: number): Uint8Array => {
+    const other = Uint8Array.from(bytes);
+    other.set(word(length), lengthAt[c.label]);
+    return other;
+  };
+  const either = (says: string | undefined, what: string): void => assert.ok(says === "length" || says === "state-hash" || says === "padding", `${what}: refused, with one of the reasons of its two faults`);
+  for (let n = 0; n <= 12; n++) {
+    // A list without an address is built here as the ADR lays out the others: whole, with its state hash.
+    for (const [c, least] of [[createdOf(n), 0], [updatedOf(n >> 1, n - (n >> 1)), 116]] as [Case, number][]) {
+      const bytes = eventData122(c.label, c.input);
+      assert.equal(bytes.length, lengthAt[c.label] + 32 + least + 20 * n + fill122(least + 20 * n), `${c.id}: the whole data`);
+      assert.ok(table122(c.label, bytes) === (n >= 1 ? undefined : "length"), `${c.id}: the test's table`);
+      assert.equal(readerSays(c, bytes), n >= 1 ? undefined : "length", c.id);
+      // A length that is not one of whole addresses, in the same data.
+      for (const length of [least + 20 * n + 1, least + 20 * n - 1, least + 19 * n + 7, least + 20 * n + 10, 20 * n + 3].filter((length) => length >= 0 && (length < least || (length - least) % 20 !== 0))) {
+        assert.equal(readerSays(c, withLength(c, bytes, length)), "length", `${c.id} with ${length} as the length`);
+      }
+      // The length of another list in the same data: the ADR leaves open which reason two faults have.
+      for (const other of [0, 1, 2, 3, 9, 12, 127].filter((other) => other !== n)) either(readerSays(c, withLength(c, bytes, least + 20 * other)), `${c.id} with the length of ${other} addresses`);
+    }
+  }
+  // An update whose length is below the 116 bytes in front of its addresses, also one that 20 divides.
+  const update = plain("list-updated-addition");
+  const ofUpdate = eventData122(update.label, update.input);
+  for (const length of [0, 20, 96, 100, 115, 116, 117]) assert.equal(readerSays(update, withLength(update, ofUpdate, length)), "length", `a message of ${length} bytes`);
+  // A length with a high byte, whatever form it has.
+  for (const c of [plain("list-created-1"), update]) {
+    const bytes = eventData122(c.label, c.input);
+    for (const value of [0x01, 0x80, 0xff]) assert.equal(readerSays(c, withByte(bytes, lengthAt[c.label], value)), "length", `${c.id}: a high byte of ${value} in the length`);
+    assert.equal(readerSays(c, withByte(bytes, lengthAt[c.label] + 30, 0xff)), "length", `${c.id}: 0xff in the second lowest byte of the length`);
+  }
+  // Two addresses read as three: the data has the same length, and the zero bytes behind two are no address.
+  const two = createdOf(2);
+  const asThree = withLength(two, eventData122(two.label, two.input), 60);
+  assert.equal(asThree.length, createdData(3));
+  either(readerSays(two, asThree), "two addresses with the length of three");
+  assert.equal(readerSays(two, withStateHash(createdOf(3), asThree)), undefined, "two addresses and a zero address, with the state hash of the three");
+});
+
+test("what is inside addresses and message never refuses an event: addresses that do not rise, another label, another version and counts that do not fit, given to the reader as bytes with a fitting state hash", () => {
+  const tried = (c: Case, bytes: Uint8Array, what: string): void => {
+    assert.equal(readerSays(c, bytes), "state-hash", `${c.id}: ${what} under the old state hash`);
+    assert.equal(readerSays(c, withStateHash(c, bytes)), undefined, `${c.id}: ${what} with a fitting state hash`);
+    assert.equal(table122(c.label, withStateHash(c, bytes)), undefined, `${c.id}: ${what}, by the test's table`);
+  };
+  const withBytesAt = (bytes: Uint8Array, at: number, values: Uint8Array): Uint8Array => {
+    const other = Uint8Array.from(bytes);
+    other.set(values, at);
+    return other;
+  };
+  // ListCreated: the two addresses the other way round, the same address twice, and zero addresses.
+  const created = plain("list-created-2");
+  const ofCreated = eventData122(created.label, created.input);
+  const [first, second] = [ofCreated.slice(128, 148), ofCreated.slice(148, 168)];
+  assert.ok(BigInt(hex(first)) < BigInt(hex(second)), "the good list rises");
+  tried(created, withBytesAt(ofCreated, 128, joined(second, first)), "addresses that fall");
+  tried(created, withBytesAt(ofCreated, 128, joined(second, second)), "one address twice");
+  tried(created, withBytesAt(ofCreated, 128, new Uint8Array(40)), "two zero addresses");
+  // The state hash has its label in front: the hash of the addresses alone is refused.
+  const unlabelled = withBytesAt(ofCreated, 32, keccak256(ofCreated.subarray(128, 168)));
+  assert.equal(readerSays(created, unlabelled), "state-hash", "the hash of the addresses without the label");
+  assert.equal(readerSays(created, withBytesAt(ofCreated, 32, keccak256(joined(fromHex("0x050e"), ofCreated.subarray(128, 168))))), "state-hash", "the hash of the addresses behind the label of an update");
+  // ListUpdated: section 9 has the label at offset 0 of the message, the version at 2, the update
+  // number at 56, the file date at 64 and the counts at 112 and 114, which the ADR names as 208 and 210.
+  const updated = plain("list-updated-1-and-1");
+  const ofUpdated = eventData122(updated.label, updated.input);
+  assert.ok(hex(ofUpdated.subarray(96, 100)) === "0x050e0100" && hex(ofUpdated.subarray(208, 212)) === "0x00010001", "the label, the version and the counts of the good message");
+  tried(updated, withBytesAt(ofUpdated, 96, fromHex("0x050d")), "a message with the label of the first list");
+  tried(updated, withBytesAt(ofUpdated, 96, fromHex("0xffff")), "a message with a label that nothing has");
+  tried(updated, withBytesAt(ofUpdated, 98, fromHex("0x0101")), "a message of another version");
+  tried(updated, withBytesAt(ofUpdated, 208, fromHex("0x00050007")), "counts of 5 and 7 over two addresses");
+  tried(updated, withBytesAt(ofUpdated, 208, fromHex("0x00000000")), "counts of 0 and 0 over two addresses");
+  tried(updated, withBytesAt(ofUpdated, 208, fromHex("0xffffffff")), "the highest counts");
+  tried(updated, withBytesAt(ofUpdated, 96 + 56, new Uint8Array(8)), "an update number of 0");
+  tried(updated, withBytesAt(ofUpdated, 96 + 64, tail(86401, 8)), "a file date that is not the start of a day");
+  tried(updated, withBytesAt(ofUpdated, 96, new Uint8Array(156)), "a message of zero bytes");
+  const twoAdditions = updatedOf(2, 0);
+  const ofTwo = eventData122(twoAdditions.label, twoAdditions.input);
+  tried(twoAdditions, withBytesAt(ofTwo, 212, joined(ofTwo.slice(232, 252), ofTwo.slice(212, 232))), "additions that fall");
+  // The state hash is that of the message, which starts with its label: a second label in front is refused.
+  const relabelled = withBytesAt(ofUpdated, 0, keccak256(joined(fromHex("0x050e"), ofUpdated.subarray(96, 252))));
+  assert.equal(readerSays(updated, relabelled), "state-hash", "the hash of the message behind a second label");
+  assert.equal(readerSays(updated, withBytesAt(ofUpdated, 0, keccak256(ofUpdated.subarray(98, 252)))), "state-hash", "the hash of the message without its label");
+  assert.equal(readerSays(updated, withBytesAt(ofUpdated, 0, keccak256(ofUpdated.subarray(96)))), "state-hash", "the hash of the message with the zero bytes behind it");
+});
+
+// ---- The program on the eleven events: values, faults and stops, one case at a time.
+
+test("the values that ADR-122 lists as merely not fitting together are worked out and taken by the reader", () => {
+  const most8 = String(2n ** 64n - 1n);
+  const tries: [id: string, what: string, change: (input: Fields) => void][] = [
+    // A DataPosted with no hash, and one with more than 6.
+    ["data-posted-1", "no hash", (input) => (input.blobs = [])],
+    ["data-posted-6", "a seventh hash", (input) => input.blobs.push({ versionedHash: bytes32("77") })],
+    ["data-posted-1", "a hash that does not start with 0x01", (input) => (input.blobs[0].versionedHash = bytes32("ff"))],
+    ["data-posted-1", "a zero hash", (input) => (input.blobs[0].versionedHash = bytes32("00"))],
+    ["data-posted-6", "one hash six times", (input) => (input.blobs = input.blobs.map(() => structuredClone(input.blobs[0])))],
+    // A number, height, time or date of 0, and a date that is not the start of a day.
+    ["data-posted-1", "an upload number of 0", (input) => (input.uploadNumber = "0")],
+    ["data-posted-1", "the highest upload number", (input) => (input.uploadNumber = most8)],
+    ["root-finished", "a height of 0", (input) => (input.rootHeight = "0")],
+    ["root-finished", "the highest height", (input) => (input.rootHeight = most8)],
+    ["quick-rejected", "a Quick number of 0", (input) => (input.quickNumber = "0")],
+    ["quick-rejected", "the highest Quick number", (input) => (input.quickNumber = most8)],
+    ["sealed", "a time of 0", (input) => (input.time = "0")],
+    ["sealed", "the highest time", (input) => (input.time = most8)],
+    ["vote-ended-carried-out", "an action number of 0", (input) => (input.actionNumber = "0")],
+    ["vote-ended-vetoed", "the highest action number", (input) => (input.actionNumber = most8)],
+    ["exit-opened", "a time of 0", (input) => (input.time = "0")],
+    ["exit-opened", "the highest time", (input) => (input.time = most8)],
+    ["pay-address-set", "a number of 0", (input) => (input.messageNumber = "0")],
+    ["pay-address-set", "the highest number", (input) => (input.messageNumber = most8)],
+    ["list-created-1", "a file date of 0", (input) => (input.fileDate = "0")],
+    ["list-created-1", "a file date one second into a day", (input) => (input.fileDate = oneMore(input.fileDate))],
+    ["list-created-2", "the highest file date", (input) => (input.fileDate = most8)],
+    // A zero uploader, receiver, sender or pay address, and a zero seal, marker, line ID or key.
+    ["data-posted-1", "a zero uploader", (input) => (input.uploader = address20(0))],
+    ["payment-failed", "a zero receiver", (input) => (input.receiver = address20(0))],
+    ["key-taken-over", "a zero sender", (input) => (input.sender = address20(0))],
+    ["pay-address-set", "a zero pay address", (input) => (input.payAddress = address20(0))],
+    ["sealed", "a zero seal", (input) => (input.seal = bytes32("00"))],
+    ["key-taken-over", "a zero marker", (input) => (input.marker = bytes32("00"))],
+    ["payment-failed", "a zero line ID", (input) => (input.lineId = bytes32("00"))],
+    ["pay-address-set", "a zero key", (input) => (input.slhDsaKey = bytes32("00"))],
+    ["pay-address-set", "everything zero", (input) => Object.assign(input, { slhDsaKey: bytes32("00"), payAddress: address20(0), messageNumber: "0" })],
+    // A zero root hash, which ExitOpened can hold.
+    ["exit-opened", "a zero root hash", (input) => (input.rootHash = bytes32("00"))],
+    ["root-finished", "a zero root hash", (input) => (input.rootHash = bytes32("00"))],
+    // A list with a zero address, and the three results.
+    ["list-created-1", "a zero address", (input) => (input.addresses[0].address = address20(0))],
+    ["vote-ended-carried-out", "the result 2", (input) => (input.voteResult = "2")],
+    ["vote-ended-carried-out", "the result 3", (input) => (input.voteResult = "3")],
+    ["vote-ended-vetoed", "the result 1", (input) => (input.voteResult = "1")],
+  ];
+  for (const [id, what, change] of tries) goodOf122(changed(id, what, (c) => change(c.input)));
+  for (const c of [...good122(), ...posted122.map(([n]) => postedOf(n)), createdOf(127), updatedOf(100, 500)]) goodOf122(c);
+  // Section 9: with 100 additions and 500 removals the message has 12,116 bytes.
+  const large = updatedOf(100, 500);
+  assert.equal(eventData122(large.label, large.input).length, 96 + 12116 + fill122(12116));
+});
+
+test("a changed byte of one of the eleven events is a fault where ADR-122 fixes the byte and does not take its new value, and a byte under a state hash always is: every offset of every good case", () => {
+  const cases = good122();
+  for (const name of elevenNames) assert.ok(cases.some((c) => c.label === name), name);
+  for (const base of cases) {
+    const goodBytes = eventData122(base.label, base.input);
+    for (let at = 0; at < goodBytes.length; at++) {
+      const c = changed(base.id, `byte ${at} changed`, changedByte(at));
+      const faulty = withByte(goodBytes, at, 0x01);
+      const reason = table122(base.label, faulty);
+      const inLength = listNames.includes(base.label) && at >= lengthAt[base.label] && at < lengthAt[base.label] + 32;
+      if (rowAt122(base, at) === undefined && !isCovered(base, at)) assert.equal(stopOf(c), noPaddingByte, c.id);
+      else if (goodBytes[at] === 0x01) assert.equal(stopOf(c), sameValue, c.id);
+      else if (inLength && formed122(base.label, lengthIn(base.label, faulty))) assert.equal(stopOf(c), anotherLength, c.id);
+      else if (reason === undefined) assert.equal(stopOf(c), noRefusalNamed, c.id);
+      else {
+        const worked = workOut(c.label, c.input) as Fields;
+        assert.equal(worked.refused, reason, c.id);
+        assert.ok(worked.bytes === hex(faulty), `${c.id}: the bytes with the fault`);
+        assert.deepEqual(Object.keys(worked), ["bytes", "refused"], c.id);
+        if (isCovered(base, at)) assert.equal(reason, "state-hash", c.id);
+      }
+    }
+  }
+  // Each stop and each reason of the table is met on the way, by hand.
+  const met = (id: string, at: number, value = "0x01"): string | undefined => {
+    const c = changed(id, `byte ${at} changed to ${value}`, changedByte(at, value));
+    return stopOf(c) ?? `refused: ${(workOut(c.label, c.input) as Fields).refused}`;
+  };
+  // An uploader, an upload number, a hash, a root hash, a height, a Quick number, a line ID, a
+  // receiver, a seal, a marker, an action number, a key, a pay address and a file date.
+  assert.deepEqual(
+    [met("data-posted-1", 12), met("data-posted-1", 56), met("data-posted-1", 128), met("root-finished", 0), met("root-finished", 56), met("quick-rejected", 24), met("payment-failed", 0), met("payment-failed", 44), met("sealed", 31), met("key-taken-over", 0), met("vote-ended-vetoed", 24), met("pay-address-set", 0), met("pay-address-set", 44), met("list-created-1", 24)],
+    Array.from({ length: 14 }, () => noPaddingByte),
+  );
+  // Result 1 again, another result, and the number of hashes that follows.
+  assert.deepEqual([met("vote-ended-carried-out", 63), met("vote-ended-carried-out", 63, "0x02"), met("vote-ended-vetoed", 63, "0x01"), met("data-posted-1", 127), met("data-posted-6", 127, "0x06")], [sameValue, noRefusalNamed, noRefusalNamed, sameValue, sameValue]);
+  assert.deepEqual(
+    [met("data-posted-1", 0), met("data-posted-1", 11), met("data-posted-1", 55), met("data-posted-1", 64), met("data-posted-1", 95, "0x61"), met("root-finished", 32), met("sealed", 55), met("exit-opened", 55), met("quick-rejected", 23), met("payment-failed", 43), met("key-taken-over", 32), met("vote-ended-vetoed", 23), met("vote-ended-vetoed", 62), met("pay-address-set", 43), met("pay-address-set", 87)],
+    Array.from({ length: 15 }, () => "refused: padding"),
+  );
+  assert.deepEqual([met("vote-ended-carried-out", 63, "0x00"), met("vote-ended-carried-out", 63, "0x04"), met("vote-ended-vetoed", 63, "0xff")], Array.from({ length: 3 }, () => "refused: unknown-code"));
+  // The number of hashes of DataPosted is always a wrong length: none, one more, 6 as 7, and a high byte.
+  assert.deepEqual(
+    [met("data-posted-1", 127, "0x00"), met("data-posted-1", 127, "0x02"), met("data-posted-6", 127, "0x07"), met("data-posted-0", 127), met("data-posted-7", 127, "0x06"), met("data-posted-1", 96)],
+    Array.from({ length: 6 }, () => "refused: length"),
+  );
+  // The lists: the zero bytes, where the bytes value starts, the state hash and what it covers.
+  assert.deepEqual(
+    [met("list-created-1", 0), met("list-created-1", 23), met("list-created-1", 64), met("list-created-1", 95, "0x61"), met("list-created-1", 148), met("list-created-1", 159), met("list-created-2", 168), met("list-created-127", 2668), met("list-created-127", 2687)],
+    Array.from({ length: 9 }, () => "refused: padding"),
+  );
+  assert.deepEqual(
+    [met("list-updated-1-and-1", 32), met("list-updated-1-and-1", 63, "0x41"), met("list-updated-1-and-1", 252), met("list-updated-1-and-1", 255), met("list-updated-addition", 232), met("list-updated-removal", 255)],
+    Array.from({ length: 6 }, () => "refused: padding"),
+  );
+  assert.deepEqual(
+    [met("list-created-1", 32), met("list-created-1", 63), met("list-created-1", 128, "0x00"), met("list-created-1", 147), met("list-created-2", 167), met("list-created-127", 2667), met("list-updated-1-and-1", 0), met("list-updated-1-and-1", 31), met("list-updated-1-and-1", 96), met("list-updated-1-and-1", 97, "0x0d"), met("list-updated-1-and-1", 99), met("list-updated-1-and-1", 209, "0x02"), met("list-updated-1-and-1", 251)],
+    Array.from({ length: 13 }, () => "refused: state-hash"),
+  );
+  // The length of addresses and of message. A length that is not one of whole addresses is a
+  // wrong length. One that is stops the program, because the state hash no longer fits either:
+  // no address, two for one, one for two, a message of 116 bytes, one of 136 and one of 176.
+  assert.deepEqual(
+    [met("list-created-1", 127, "0x15"), met("list-created-1", 127, "0x13"), met("list-created-1", 96), met("list-created-2", 127, "0x29"), met("list-updated-1-and-1", 95, "0x9d"), met("list-updated-1-and-1", 95, "0x14"), met("list-updated-1-and-1", 95, "0x00"), met("list-updated-1-and-1", 64), met("list-updated-addition", 95, "0x87")],
+    Array.from({ length: 9 }, () => "refused: length"),
+  );
+  assert.deepEqual(
+    [met("list-created-1", 127, "0x00"), met("list-created-1", 127, "0x28"), met("list-created-2", 127, "0x14"), met("list-created-2", 127, "0x3c"), met("list-created-1", 126, "0xff"), met("list-updated-1-and-1", 95, "0x74"), met("list-updated-1-and-1", 95, "0x88"), met("list-updated-1-and-1", 95, "0xb0"), met("list-updated-addition", 95, "0x74")],
+    Array.from({ length: 9 }, () => anotherLength),
+  );
+});
+
+test("missing and added bytes of one of the eleven events are always a wrong length, with the bytes that are left", () => {
+  for (const base of [...good122(), postedOf(2), createdOf(3), createdOf(8), updatedOf(2, 1), updatedOf(7, 0)]) {
+    const goodBytes = eventData122(base.label, base.input);
+    const faults: Fields[] = [
+      { extraBytes: "0x00" },
+      { extraBytes: "0x0000" },
+      // For the lists 20 bytes more or less are an address, and for DataPosted 32 are a hash.
+      { extraBytes: "0x" + "00".repeat(20) },
+      { extraBytes: bytes32("00") },
+      { extraBytes: bytes32("ee") },
+      { missingBytes: "1" },
+      { missingBytes: "2" },
+      { missingBytes: "20" },
+      { missingBytes: "32" },
+      { missingBytes: String(goodBytes.length) },
+    ];
+    for (const fault of faults) {
+      const c = { id: `${base.id}, ${JSON.stringify(fault)}`, label: base.label, input: { ...base.input, ...fault } };
+      const worked = workOut(c.label, c.input) as Fields;
+      assert.equal(worked.refused, "length", c.id);
+      assert.ok(worked.bytes === hex(withFault(goodBytes, c.input)), `${c.id}: the bytes with the fault`);
+      assert.deepEqual(Object.keys(worked), ["bytes", "refused"], c.id);
+    }
+  }
+});
+
+test("a list without an address and a list with an address that is not 20 bytes are built whole and refused as length, and the program stops where the lengths add up again or a fault field stands beside them", () => {
+  const entry = (address: string): Fields => ({ address });
+  const built = (c: Case): void => {
+    const worked = workOut(c.label, c.input) as Fields;
+    const whole = eventData122(c.label, c.input);
+    assert.ok(worked.bytes === hex(whole), `${c.id}: the whole data of its list`);
+    assert.equal(worked.refused, "length", c.id);
+    assert.deepEqual(Object.keys(worked), ["bytes", "refused"], c.id);
+    assert.equal(table122(c.label, whole), "length", `${c.id}: the test's table`);
+    assert.equal(readerSays(c, whole), "length", c.id);
+  };
+  const lists = (label: string, what: string, addresses: Fields[], removals: Fields[] = []): Case =>
+    label === "ListCreated" ? changed("list-created-1", what, (c) => (c.input.addresses = addresses)) : changed("list-updated-1-and-1", what, (c) => Object.assign(c.input, { additions: addresses, removals }));
+  const [low, high] = rising(0x1000, 2);
+  for (const label of listNames) {
+    // No address: the length field holds 0 or 116, and the state hash is that of what is there.
+    const none = lists(label, "no address", []);
+    built(none);
+    const ofNone = fromHex((workOut(none.label, none.input) as Fields).bytes);
+    assert.equal(ofNone.length, label === "ListCreated" ? 128 : 224, `${label}: the data without an address`);
+    assert.ok(hex(withStateHash(none, ofNone)) === hex(ofNone), `${label}: the state hash without an address`);
+    // An address of 21 or of 19 bytes, alone and beside others of 20, and two such addresses.
+    built(lists(label, "an address of 21 bytes", [entry(address21)]));
+    built(lists(label, "an address of 19 bytes", [entry(address19)]));
+    built(lists(label, "an address of 21 bytes behind one of 20", [low, entry(address21)]));
+    built(lists(label, "an address of 1 byte in front of two of 20", [entry("0xff"), low, high]));
+    // Such a list still rises, each address read as a number: one that does not gives no good bytes.
+    assert.equal(stopOf(lists(label, "an address of 1 byte behind two of 20", [low, high, entry("0xff")])), noGoodBytes("order"), label);
+    built(lists(label, "two addresses of 21 bytes", [entry("0x" + "a0".repeat(21)), entry(address21)]));
+    // The data is built to fit the list: 21 bytes have 11 zero bytes behind them in ListCreated.
+    const long = lists(label, "an address of 21 bytes", [entry(address21)]);
+    const ofLong = fromHex((workOut(long.label, long.input) as Fields).bytes);
+    assert.deepEqual([ofLong.length, Number(lengthIn(label, ofLong))], label === "ListCreated" ? [160, 21] : [256, 137], `${label}: the data with an address of 21 bytes`);
+    // The lengths add up again: 40 bytes, no byte, and 19 beside 21.
+    assert.equal(stopOf(lists(label, "an address of 40 bytes", [entry("0x" + "a1".repeat(40))])), lengthsAddUp, label);
+    assert.equal(stopOf(lists(label, "an address of no byte", [entry("0x")])), lengthsAddUp, label);
+    assert.equal(stopOf(lists(label, "an address of no byte beside one of 20", [entry("0x"), low])), lengthsAddUp, label);
+    assert.equal(stopOf(lists(label, "addresses of 19 and of 21 bytes", [entry(address19), entry(address21)])), lengthsAddUp, label);
+    assert.equal(stopOf(lists(label, "an address of 60 bytes behind one of 20", [low, entry("0x" + "a1".repeat(60))])), lengthsAddUp, label);
+    // A fault field beside a list that is refused already.
+    for (const fault of [{ missingBytes: "1" }, { extraBytes: "0x00" }, { changedByte: { offset: "0", value: "0x01" } }] as Fields[]) {
+      const name = Object.keys(fault)[0];
+      for (const addresses of [[], [entry(address21)], [low, entry(address19)]]) {
+        const c = lists(label, `${addresses.length} addresses with ${name}`, addresses);
+        Object.assign(c.input, fault);
+        assert.equal(stopOf(c), listRefused(name, label), c.id);
+      }
+    }
+  }
+  // In ListUpdated the two lists count together: a removal alone is an address, and so is a wrong one.
+  goodOf122(lists("ListUpdated", "one removal", [], [low]));
+  built(lists("ListUpdated", "a removal of 21 bytes", [], [entry(address21)]));
+  built(lists("ListUpdated", "a removal of 21 bytes beside an addition", [low], [entry(address21)]));
+  assert.equal(stopOf(lists("ListUpdated", "an addition of 19 and a removal of 21 bytes", [entry(address19)], [entry(address21)])), lengthsAddUp);
+  // The counts of such a message are those of its lists.
+  const counted = fromHex((workOut("ListUpdated", lists("ListUpdated", "a removal of 21 bytes beside an addition", [low], [entry(address21)]).input) as Fields).bytes);
+  assert.ok(hex(counted.subarray(208, 212)) === "0x00010001", "one addition and one removal");
+  // An address of another length in any other event gives no good bytes.
+  assert.equal(stopOf(changed("data-posted-1", "an uploader of 21 bytes", (c) => (c.input.uploader = address21))), noGoodBytes("length"));
+  assert.equal(stopOf(changed("pay-address-set", "a pay address of 19 bytes", (c) => (c.input.payAddress = address19))), noGoodBytes("length"));
+});
+
+test("an address that is not 20 bytes is built in ListCreated and ListUpdated alone: the labels 0x050d and 0x050e go on refusing it and addresses that do not rise, and take a list without an address", () => {
+  const [low, high] = rising(0x1000, 2);
+  const update = { ...plain("list-updated-1-and-1").input };
+  for (const address of [address21, address19, "0x", "0x" + "a1".repeat(40)]) {
+    assert.deepEqual(workOut("0x050d", { addresses: [{ address }] }), { refused: "length" }, `0x050d with an address of ${bytesOf(address)} bytes`);
+    assert.deepEqual(workOut("0x050d", { addresses: [low, { address }] }), { refused: "length" }, `0x050d with an address of ${bytesOf(address)} bytes behind one of 20`);
+    assert.deepEqual(workOut("0x050e", { ...update, additions: [{ address }] }), { refused: "length" }, `0x050e with an addition of ${bytesOf(address)} bytes`);
+    assert.deepEqual(workOut("0x050e", { ...update, removals: [{ address }] }), { refused: "length" }, `0x050e with a removal of ${bytesOf(address)} bytes`);
+  }
+  assert.deepEqual(workOut("0x050d", { addresses: [high, low] }), { refused: "order" });
+  assert.deepEqual(workOut("0x050d", { addresses: [low, low] }), { refused: "order" });
+  assert.deepEqual(workOut("0x050e", { ...update, additions: [high, low] }), { refused: "order" });
+  assert.deepEqual(workOut("0x050e", { ...update, removals: [high, low] }), { refused: "order" });
+  // A list without an address is read by both labels, as section 9 and the decoders have it.
+  const first = workOut("0x050d", { addresses: [] }) as Fields;
+  assert.ok(first.refused === undefined && first.bytes === "0x050d", "0x050d without an address");
+  const empty = workOut("0x050e", { ...update, additions: [], removals: [] }) as Fields;
+  assert.ok(empty.refused === undefined && bytesOf(empty.bytes) === 116, "0x050e without an address");
+  // The first list and the update of the good cases are what the events hold.
+  const created = plain("list-created-2");
+  const list = workOut("0x050d", { addresses: created.input.addresses }) as Fields;
+  assert.ok(list.bytes === hex(joined(fromHex("0x050d"), eventData122(created.label, created.input).subarray(128, 168))), "the first list of list-created-2");
+  assert.ok(list.result === hex(eventData122(created.label, created.input).subarray(32, 64)), "its hash is the state hash of the event");
+  const message = workOut("0x050e", update) as Fields;
+  const ofUpdate = eventData122("ListUpdated", update);
+  assert.ok(message.bytes === hex(ofUpdate.subarray(96, 252)) && message.result === hex(ofUpdate.subarray(0, 32)), "the update of list-updated-1-and-1 and its hash");
+});
+
+test("a case of one of the eleven events stops without any one of its fields, with an unknown field, with a value that has not the bytes of its field, with a result that is none, and with a list or a message that its label refuses", () => {
+  for (const base of [...oneOfEach122(), plain("list-created-127"), plain("list-updated-addition"), plain("data-posted-0")]) {
+    assert.equal(stopOf(base), undefined, base.id);
+    for (const name of Object.keys(base.input)) {
+      assert.equal(stopOf(changed(base.id, `without ${name}`, (c) => delete c.input[name])), `field ${name} is missing in input`, `${base.id} without ${name}`);
+    }
+    assert.equal(stopOf(changed(base.id, "unknown field", (c) => colour(c.input))), "unknown field colour in input", base.id);
+    assert.equal(stopOf(changed(base.id, "the topic given", (c) => (c.input.topic = bytes32("01")))), "unknown field topic in input", base.id);
+    assert.equal(stopOf(changed(base.id, "a length of the record", (c) => (c.input.recordLength = "202"))), `recordLength stands in a case of ${base.label}`, base.id);
+    assert.equal(stopOf(changed(base.id, "two faults", (c) => Object.assign(c.input, { extraBytes: "0xff", missingBytes: "1" }))), twoFaults, base.id);
+    assert.equal(stopOf(changed(base.id, "the byte behind the last", changedByte(eventData122(base.label, base.input).length))), "offset in changedByte is outside the data", base.id);
+  }
+  const stopsWith = (id: string, what: string, change: (input: Fields) => void, message: string): void =>
+    assert.equal(stopOf(changed(id, what, (c) => change(c.input))), message, `${id}, ${what}`);
+  const above8 = String(2n ** 64n);
+  // Every number has 8 bytes.
+  for (const [id, name] of [["data-posted-1", "uploadNumber"], ["root-finished", "rootHeight"], ["quick-rejected", "quickNumber"], ["sealed", "time"], ["vote-ended-carried-out", "actionNumber"], ["exit-opened", "time"], ["pay-address-set", "messageNumber"], ["list-created-1", "fileDate"]]) {
+    stopsWith(id, `${name} 2^64`, (input) => (input[name] = above8), `${name} in input does not fit 8 bytes`);
+    stopsWith(id, `${name} in hex`, (input) => (input[name] = "0x01"), `${name} in input is not a whole number in decimal text`);
+  }
+  // Every hash has 32 bytes and every address 20.
+  for (const [id, name] of [["root-finished", "rootHash"], ["payment-failed", "lineId"], ["sealed", "seal"], ["key-taken-over", "marker"], ["exit-opened", "rootHash"], ["pay-address-set", "slhDsaKey"], ["data-posted-1", "uploader"], ["payment-failed", "receiver"], ["key-taken-over", "sender"], ["pay-address-set", "payAddress"]]) {
+    stopsWith(id, `${name} one byte longer`, (input) => (input[name] += "00"), noGoodBytes("length"));
+    stopsWith(id, `${name} one byte shorter`, (input) => (input[name] = input[name].slice(0, -2)), noGoodBytes("length"));
+    stopsWith(id, `${name} in decimal`, (input) => (input[name] = "1"), `${name} in input is not lower-case hex`);
+  }
+  // DataPosted: blobs is a list of objects, each with versionedHash alone, of 32 bytes.
+  stopsWith("data-posted-1", "blobs as hex", (input) => (input.blobs = "0x"), "blobs is not a list");
+  stopsWith("data-posted-1", "a blob that is a list", (input) => (input.blobs = [[]]), "blobs is not an object");
+  stopsWith("data-posted-1", "a blob that is its hash", (input) => (input.blobs = [input.blobs[0].versionedHash]), "blobs is not an object");
+  stopsWith("data-posted-1", "an unknown field in a blob", (input) => colour(input.blobs[0]), "unknown field colour in blobs");
+  stopsWith("data-posted-1", "a blob without its hash", (input) => delete input.blobs[0].versionedHash, "field versionedHash is missing in blobs");
+  stopsWith("data-posted-6", "a hash of 31 bytes", (input) => (input.blobs[5].versionedHash = input.blobs[5].versionedHash.slice(0, -2)), noGoodBytes("length"));
+  stopsWith("data-posted-6", "a hash of 33 bytes", (input) => (input.blobs[0].versionedHash += "00"), noGoodBytes("length"));
+  stopsWith("data-posted-1", "the number of hashes given", (input) => (input.numberOfHashes = "1"), "unknown field numberOfHashes in input");
+  stopsWith("data-posted-1", "the hashes under the ADR's name", (input) => (input.versionedHashes = []), "unknown field versionedHashes in input");
+  // VoteEnded: a result other than 1, 2 or 3, and the name of the published key.
+  for (const result of ["0", "4", "255"]) stopsWith("vote-ended-carried-out", `result ${result}`, (input) => (input.voteResult = result), ruledOut("voteResult"));
+  stopsWith("vote-ended-carried-out", "result 256", (input) => (input.voteResult = "256"), "voteResult in input does not fit 1 bytes");
+  stopsWith("vote-ended-carried-out", "result beside voteResult", (input) => (input.result = "1"), "unknown field result in input");
+  // The names of other events for the same values.
+  stopsWith("root-finished", "height for rootHeight", (input) => (input.height = "1"), "unknown field height in input");
+  stopsWith("pay-address-set", "number for messageNumber", (input) => (input.number = "1"), "unknown field number in input");
+  // The lists give no state hash and no bytes value, and their lists hold objects with address alone.
+  for (const id of ["list-created-1", "list-updated-1-and-1"]) {
+    const list = id === "list-created-1" ? "addresses" : "additions";
+    stopsWith(id, "the state hash given", (input) => (input.stateHash = bytes32("01")), "unknown field stateHash in input");
+    stopsWith(id, "the message given", (input) => (input.message = "0x"), "unknown field message in input");
+    stopsWith(id, "the list as hex", (input) => (input[list] = "0x"), `${list} is not a list`);
+    stopsWith(id, "an entry that is its address", (input) => (input[list] = [input[list][0].address]), `${list} is not an object`);
+    stopsWith(id, "an unknown field in an entry", (input) => colour(input[list][0]), `unknown field colour in ${list}`);
+    stopsWith(id, "an entry without its address", (input) => delete input[list][0].address, `field address is missing in ${list}`);
+    stopsWith(id, "an address in capitals", (input) => (input[list][0].address = input[list][0].address.toUpperCase().replace("X", "x")), `address in ${list} is not lower-case hex`);
+    stopsWith(id, "an address in decimal", (input) => (input[list][0].address = "1"), `address in ${list} is not lower-case hex`);
+  }
+  stopsWith("list-updated-1-and-1", "removals as hex", (input) => (input.removals = "0x"), "removals is not a list");
+  stopsWith("list-updated-1-and-1", "the addresses of ListCreated", (input) => (input.addresses = []), "unknown field addresses in input");
+  // Addresses in the input that do not rise give no good bytes, in each list.
+  const [low, high] = rising(0x1000, 2);
+  stopsWith("list-created-1", "addresses that fall", (input) => (input.addresses = [high, low]), noGoodBytes("order"));
+  stopsWith("list-created-1", "one address twice", (input) => (input.addresses = [low, low]), noGoodBytes("order"));
+  stopsWith("list-created-127", "the last two addresses the other way round", (input) => input.addresses.push(input.addresses.splice(125, 1)[0]), noGoodBytes("order"));
+  stopsWith("list-updated-1-and-1", "additions that fall", (input) => (input.additions = [high, low]), noGoodBytes("order"));
+  stopsWith("list-updated-1-and-1", "removals that fall", (input) => (input.removals = [high, low]), noGoodBytes("order"));
+  stopsWith("list-updated-1-and-1", "one removal twice", (input) => (input.removals = [low, low]), noGoodBytes("order"));
+  // An addition may be above a removal, and one address may stand in both lists: each list rises by itself.
+  goodOf122(changed("list-updated-1-and-1", "an addition above the removal", (c) => Object.assign(c.input, { additions: [high], removals: [low] })));
+  goodOf122(changed("list-updated-1-and-1", "one address added and removed", (c) => Object.assign(c.input, { additions: [low], removals: [low] })));
+  // A value inside 0x050e that its label refuses or stops at.
+  const update = "list-updated-1-and-1";
+  stopsWith(update, "another interface version", (input) => (input.interfaceVersion = "0x0101"), noGoodBytes("version"));
+  stopsWith(update, "an interface version of one byte", (input) => (input.interfaceVersion = "0x01"), noGoodBytes("length"));
+  stopsWith(update, "a list contract of 21 bytes", (input) => (input.listContract += "00"), noGoodBytes("length"));
+  stopsWith(update, "a state hash before of 31 bytes", (input) => (input.stateHashBefore = input.stateHashBefore.slice(0, -2)), noGoodBytes("length"));
+  stopsWith(update, "an update number of 0", (input) => (input.updateNumber = "0"), ruledOut("updateNumber"));
+  stopsWith(update, "a file date one second into a day", (input) => (input.fileDate = oneMore(input.fileDate)), ruledOut("fileDate"));
+  stopsWith(update, "a day made one second into a day", (input) => (input.dayMade = oneMore(input.dayMade)), ruledOut("dayMade"));
+  stopsWith(update, "an update number of 2^64", (input) => (input.updateNumber = above8), "updateNumber in input does not fit 8 bytes");
+  stopsWith(update, "a chain ID of 2^256", (input) => (input.chainId = String(2n ** 256n)), "chainId in input does not fit 32 bytes");
+  stopsWith(update, "the counts given", (input) => (input.numberOfAdditions = "1"), "unknown field numberOfAdditions in input");
+});
+
+test("the state hash of ListCreated covers its label and every address and not the file date, and that of ListUpdated covers every value of the message", () => {
+  const differing = (base: Case, c: Case): number[] => {
+    const [bytes, other] = [base, c].map((each) => fromHex((workOut(each.label, each.input) as Fields).bytes));
+    assert.ok(hex(other) === hex(eventData122(c.label, c.input)), `${c.id}: bytes`);
+    assert.equal(bytes.length, other.length, c.id);
+    return [...bytes.keys()].filter((at) => bytes[at] !== other[at]);
+  };
+  const created = plain("list-created-127");
+  for (const i of [0, 1, 63, 126]) {
+    const found = differing(created, changed(created.id, `another address ${i}`, (c) => (c.input.addresses[i].address = otherLastDigit(c.input.addresses[i].address))));
+    assert.ok(found.some((at) => at >= 32 && at < 64) && found.includes(128 + 20 * i + 19) && found.every((at) => (at >= 32 && at < 64) || at === 128 + 20 * i + 19), `address ${i}: the state hash and the last byte of the address differ`);
+  }
+  const later = differing(created, changed(created.id, "file date one more", (c) => (c.input.fileDate = oneMore(c.input.fileDate))));
+  assert.ok(later.length > 0 && later.every((at) => at >= 24 && at < 32), "the file date stands in bytes 24 to 31, outside the state hash");
+  // Section 9: the offsets of the message, which starts at byte 96 of the event data.
+  const updated = plain("list-updated-1-and-1");
+  const day = (text: string): string => String(BigInt(text) + 86400n);
+  const values: [name: string, from: number, to: number, change: (input: Fields) => void][] = [
+    ["chainId", 4, 36, (input) => (input.chainId = oneMore(input.chainId))],
+    ["listContract", 36, 56, (input) => (input.listContract = otherLastDigit(input.listContract))],
+    ["updateNumber", 56, 64, (input) => (input.updateNumber = oneMore(input.updateNumber))],
+    ["fileDate", 64, 72, (input) => (input.fileDate = day(input.fileDate))],
+    ["dayMade", 72, 80, (input) => (input.dayMade = day(input.dayMade))],
+    ["stateHashBefore", 80, 112, (input) => (input.stateHashBefore = otherLastDigit(input.stateHashBefore))],
+    ["the addition", 116, 136, (input) => (input.additions[0].address = otherLastDigit(input.additions[0].address))],
+    ["the removal", 136, 156, (input) => (input.removals[0].address = otherLastDigit(input.removals[0].address))],
+  ];
+  for (const [name, from, to, change] of values) {
+    const found = differing(updated, changed(updated.id, `another ${name}`, (c) => change(c.input)));
+    const inValue = (at: number): boolean => at >= 96 + from && at < 96 + to;
+    assert.ok(found.some((at) => at < 32) && found.some(inValue) && found.every((at) => at < 32 || inValue(at)), `${name}: the state hash and bytes ${96 + from} to ${95 + to} differ`);
+  }
+  // An addition that becomes a removal moves the two counts and the state hash, and no address.
+  const two = updatedOf(2, 0);
+  const moved = differing(two, { id: "the second of two additions as a removal", label: two.label, input: { ...two.input, additions: rising(0x1000, 1), removals: rising(0x1001, 1) } });
+  assert.ok(moved.some((at) => at < 32) && moved.includes(209) && moved.includes(211) && moved.every((at) => at < 32 || at === 209 || at === 211), "the counts at 208 and 210 and the state hash differ");
+});
+
+test("the events of ADR-122 that share a layout differ in their topic alone, and each value stands in its own word", (t) => {
+  // A hash and a number: RootFinished, Sealed and ExitOpened. A hash and an address: PaymentFailed and KeyTakenOver.
+  const hash = bytes32("5a");
+  const numbered = [["RootFinished", { rootHash: hash, rootHeight: "7" }], ["Sealed", { seal: hash, time: "7" }], ["ExitOpened", { rootHash: hash, time: "7" }]] as [string, Fields][];
+  const addressed = [["PaymentFailed", { lineId: hash, receiver: address20(9) }], ["KeyTakenOver", { marker: hash, sender: address20(9) }]] as [string, Fields][];
+  const worked = workedOut(t, [...numbered, ...addressed].map(([label, input]) => ({ id: `${label} made here`, label, input })));
+  for (const c of worked) assert.ok(c.bytes === hex(eventData122(c.label, c.input)) && c.topic === hex(keccak256(ascii(texts122[c.label]))), `${c.id}: bytes and topic`);
+  assert.ok(worked[0].bytes === worked[1].bytes && worked[1].bytes === worked[2].bytes && worked[3].bytes === worked[4].bytes, "the same values give the same bytes");
+  assert.equal(new Set(worked.map((c) => c.topic)).size, 5, "five topics");
+  assert.ok(worked[0].bytes !== worked[3].bytes, "a number of 7 and an address of 9 differ");
+  // A value that is changed moves the bytes of its own word, and of no other.
+  for (const [id, order] of [["data-posted-1", ["uploader", "uploadNumber"]], ["vote-ended-carried-out", ["actionNumber", "voteResult"]], ["pay-address-set", ["slhDsaKey", "payAddress", "messageNumber"]]] as [string, string[]][]) {
+    const base = plain(id);
+    const bytes = fromHex((workOut(base.label, base.input) as Fields).bytes);
+    for (const [i, name] of order.entries()) {
+      const c = changed(id, `another ${name}`, (other) => (other.input[name] = name === "voteResult" ? "2" : base.input[name].startsWith("0x") ? otherLastDigit(base.input[name]) : oneMore(base.input[name])));
+      const other = fromHex((workOut(c.label, c.input) as Fields).bytes);
+      const differing = [...bytes.keys()].filter((at) => bytes[at] !== other[at]);
+      assert.ok(differing.length > 0 && differing.every((at) => at >= 32 * i && at < 32 * i + 32), `${id}: ${name} stands in word ${i}`);
+    }
   }
 });

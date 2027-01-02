@@ -33,9 +33,22 @@ type Piece = Field | number;
 // also gets the whole data, for the root hash of RootLanded.
 type FixedBytes = { from: number; to: number; holds: (value: bigint, data: Uint8Array) => boolean; reason: string; onlyIf?: { at: number; is: number } };
 // `bytes` is the length that the ADR gives. `event` is the text whose Keccak-256 is the first
-// topic. `fixedBytes` is what ADR-117, ADR-118 or ADR-119 fixes in the data, in the order in
-// which the reader looks.
+// topic. `fixedBytes` is what ADR-117, ADR-118, ADR-119 or ADR-122 fixes in the data, in the
+// order in which the reader looks.
 type Row = { bytes: number; pieces: Piece[]; event?: string; fixedBytes?: FixedBytes[] };
+// An event of ADR-122 whose length follows from a list: the row is made for a size, which is the
+// number of hashes of DataPosted and the bytes of the bytes value of a list event. `asked` is
+// the size that an input asks for. `found` is the one that the event data holds: the reader
+// takes it from the bytes alone and refuses data that holds none. A list event also has its
+// `lengthField`, with the form that a length of whole addresses has, from no address on, and
+// `whole`, which says whether the list of an input is itself the fault.
+type Sized = {
+  row: (size: number) => Row;
+  asked: (own: Fields) => number;
+  found: (bytes: Uint8Array) => number;
+  lengthField?: { at: number; formed: (length: bigint) => boolean };
+  whole?: (own: Fields) => boolean;
+};
 
 const ascii = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, "ascii"));
 
@@ -48,6 +61,8 @@ const oneOf = (name: string, values: bigint[]): Field => ({ ...number(name, 1), 
 // Section 10: the routes of a payout, and the kinds of an exit entry with 0 for a cancelled claim.
 const routes = [1n, 2n, 3n, 4n, 5n, 6n];
 const entryKinds = [0n, 2n, 3n, 4n, 5n, 6n];
+// Point 1 of ADR-122: the results of a vote that ended are 1 carried out, 2 cancelled and 3 vetoed.
+const results = [1n, 2n, 3n];
 
 // Fixed bytes that hold one of these values, and fixed bytes that are zero.
 const only = (from: number, to: number, values: bigint[], reason: string): FixedBytes => ({ from, to, holds: (value) => values.includes(value), reason });
@@ -55,8 +70,9 @@ const zeros = (from: number, to: number): FixedBytes => only(from, to, [0n], "pa
 
 // A line or a record by its label: the layout of that label reads its fields from the input and
 // gives its bytes, label included.
+const fieldNames = (label: string): string[] => [...new Set(layouts[label].flatMap((field) => field.made?.of ?? [field.name]))];
 function byLabel(label: string): Field {
-  const of = [...new Set(layouts[label].flatMap((field) => field.made?.of ?? [field.name]))];
+  const of = fieldNames(label);
   const read = (fields: Fields, where: string): (() => Uint8Array) => reader(label, Object.fromEntries(of.map((name) => [name, fields[name]])), where);
   return { name: label, bytes: labels.find((own) => own.number === label)!.length!, made: { of, read } };
 }
@@ -262,15 +278,159 @@ const setHashOver = (from: number, to: number): FixedBytes => ({
   reason: "set-hash",
 });
 
+// A list of the input, which must be there before the size of its event is known.
+function listIn(own: Fields, name: string): unknown[] {
+  if (!Object.hasOwn(own, name)) throw new Stop(`field ${name} is missing in input`);
+  return listOf(own[name], name);
+}
+
+// Point 1 of ADR-122: DataPosted with n hashes has 128 + 32 x n bytes, and the word in front of
+// the hashes counts them. Point 3: the reader takes n from the length of the data and refuses
+// another number in bytes 96 to 127. No hash and more than 6 are read like any other number.
+function dataPosted(n: number): Row {
+  const hashes: Field = {
+    name: "blobs",
+    bytes: 32 * n,
+    made: {
+      of: ["blobs"],
+      read: (fields) => {
+        const read = listOf(fields.blobs, "blobs").map((blob) => partsOf([hex("versionedHash")], blob, "blobs").read);
+        return () => concat(read.flatMap((ofBlob) => ofBlob()));
+      },
+    },
+  };
+  return {
+    event: "DataPosted(address,uint64,bytes32[])",
+    bytes: 128 + 32 * n,
+    pieces: [...padded(hex("uploader", 20)), ...padded(number("uploadNumber", 8)), fixed("startOfHashes", bigEndian(96n, 32)), fixed("numberOfHashes", bigEndian(BigInt(n), 32)), hashes],
+    fixedBytes: [zeros(0, 11), zeros(32, 55), only(64, 95, [96n], "padding"), only(96, 127, [BigInt(n)], "length")],
+  };
+}
+const sizedByHashes: Sized = {
+  row: dataPosted,
+  asked: (own) => listIn(own, "blobs").length,
+  found: (bytes) => {
+    if (bytes.length < 128 || bytes.length % 32 !== 0) throw new Refused("length");
+    return (bytes.length - 128) / 32;
+  },
+};
+
+// Point 2 of ADR-122: the first list 0x050d and the update 0x050e of section 9, as a value of a
+// list event: what `from` takes of the message, which starts with its label. The label reads the
+// input, so what it refuses or stops at gives no good bytes, but an address has any length here.
+function ofList(label: string, name: string, bytes: number, from: (message: Uint8Array) => Uint8Array): Field {
+  const of = fieldNames(label);
+  const read = (fields: Fields, where: string): (() => Uint8Array) => {
+    const message = reader(label, Object.fromEntries(of.map((field) => [field, fields[field]])), where, false, true);
+    return () => from(message());
+  };
+  return { name, bytes, made: { of, read } };
+}
+// Point 3 of ADR-122: a state hash is Keccak-256 of what `covered` takes of the event data. As
+// in RootLanded the row stands once for the hash and once for what it covers.
+const stateHashOver = (from: number, to: number, hashAt: number, covered: (data: Uint8Array) => Uint8Array): FixedBytes => ({
+  from,
+  to,
+  holds: (_, data) => toHex(data.subarray(hashAt, hashAt + 32)) === toHex(keccak256(covered(data))),
+  reason: "state-hash",
+});
+// The zero bytes that fill the last word behind a bytes value.
+const fill = (bytes: number): number => (32 - (bytes % 32)) % 32;
+
+// Point 1 of ADR-122: ListCreated with `length` bytes of addresses, 20 for each, has p zero
+// bytes behind them and 128 + length + p bytes. The state hash covers the label 0x050D and the
+// addresses. The row is made for any length, also for none and for one that 20 does not divide,
+// which the README wants built whole.
+function listCreated(length: number): Row {
+  const p = fill(length);
+  const covered = (data: Uint8Array): Uint8Array => concat([labelBytes("0x050d"), data.subarray(128, 128 + length)]);
+  return {
+    event: "ListCreated(uint64,bytes32,bytes)",
+    bytes: 128 + length + p,
+    pieces: [
+      ...padded(number("fileDate", 8)),
+      ofList("0x050d", "stateHash", 32, keccak256),
+      fixed("startOfAddresses", bigEndian(96n, 32)),
+      fixed("lengthOfAddresses", bigEndian(BigInt(length), 32)),
+      ofList("0x050d", "addresses", length, (list) => list.subarray(2)),
+      p,
+    ],
+    fixedBytes: [
+      zeros(0, 23),
+      stateHashOver(32, 63, 32, covered),
+      only(64, 95, [96n], "padding"),
+      only(96, 127, [BigInt(length)], "length"),
+      ...(length === 0 ? [] : [stateHashOver(128, 127 + length, 32, covered)]),
+      ...(p === 0 ? [] : [zeros(128 + length, 127 + length + p)]),
+    ],
+  };
+}
+
+// Point 1 of ADR-122: ListUpdated with a message of m bytes has p zero bytes behind it and
+// 96 + m + p bytes. The state hash covers the message, which already starts with its label.
+function listUpdated(m: number): Row {
+  const p = fill(m);
+  const covered = (data: Uint8Array): Uint8Array => data.subarray(96, 96 + m);
+  return {
+    event: "ListUpdated(bytes32,bytes)",
+    bytes: 96 + m + p,
+    pieces: [
+      ofList("0x050e", "stateHash", 32, keccak256),
+      fixed("startOfMessage", bigEndian(64n, 32)),
+      fixed("lengthOfMessage", bigEndian(BigInt(m), 32)),
+      ofList("0x050e", "message", m, (message) => message),
+      p,
+    ],
+    fixedBytes: [
+      stateHashOver(0, 31, 0, covered),
+      only(32, 63, [64n], "padding"),
+      only(64, 95, [BigInt(m)], "length"),
+      stateHashOver(96, 95 + m, 0, covered),
+      ...(p === 0 ? [] : [zeros(96 + m, 95 + m + p)]),
+    ],
+  };
+}
+
+// The size of a list event is the length of its bytes value: `least` bytes in front of the
+// addresses of `lists`, and 20 for each address. Point 3 of ADR-122: the reader takes it from
+// the length field at `at`, and refuses data that ends before it, a length that is not one of
+// whole addresses, and one without an address.
+function sizedByLists(lists: string[], least: number, at: number, row: (length: number) => Row): Sized {
+  const formed = (length: bigint): boolean => length >= BigInt(least) && (length - BigInt(least)) % 20n === 0n;
+  // The bytes of each address of the input, whatever their number.
+  const addresses = (own: Fields): number[] => lists.flatMap((name) => listIn(own, name).map((entry) => hexOf(fieldsOf(entry, name, ["address"]).address, "address", name).length));
+  const asked = (own: Fields): number => addresses(own).reduce((sum, bytes) => sum + bytes, least);
+  return {
+    row,
+    asked,
+    found: (bytes) => {
+      if (bytes.length < at + 32) throw new Refused("length");
+      const length = toNumber(bytes.subarray(at, at + 32));
+      // A length above that of the data cannot be that of its bytes value, whatever its form.
+      if (!formed(length) || length === BigInt(least) || length > BigInt(bytes.length)) throw new Refused("length");
+      return Number(length);
+    },
+    lengthField: { at, formed },
+    // The README: a list without an address, or with an address that is not 20 bytes, is built
+    // whole and names no fault. The choices on SIE-685: an address of another length is built
+    // only where the reader then refuses the length, so not where the lengths add up again.
+    whole: (own) => {
+      const wrong = addresses(own).some((bytes) => bytes !== 20);
+      if (wrong && formed(BigInt(asked(own)))) throw new Stop("an address in input is not 20 bytes, and the length that follows is that of whole addresses");
+      return wrong || asked(own) === least;
+    },
+  };
+}
+
 // Typed from section 10 of the interface ADR: the six events, the sanctions question and the
 // inputs of three calls, each with its length and its values in their order. An event and the
 // question have Ethereum's padded encoding. The input of a call is packed without padding, by
 // SIE-232 rule 10. payExit has one row for each kind of exit entry. None of the ten is a label,
 // so none stands in the table of the labels. The fixed bytes of the six events and the question
 // are typed from the table in point 2 of ADR-117, which has none for a call. The four events
-// behind them are typed from points 1 and 3 of ADR-118, and the seven behind those from points 1
-// and 3 of ADR-119.
-export const names: Record<string, Row | { kinds: Record<string, Row> } | { codes: Record<string, Row> } | { lines: (n: number) => Row }> = {
+// behind them are typed from points 1 and 3 of ADR-118, the seven behind those from points 1
+// and 3 of ADR-119, and the last eleven from points 1 and 3 of ADR-122.
+export const names: Record<string, Row | { kinds: Record<string, Row> } | { codes: Record<string, Row> } | { lines: (n: number) => Row } | { sized: Sized }> = {
   Deposited: {
     event: "Deposited(bytes,address)",
     bytes: 320,
@@ -413,6 +573,28 @@ export const names: Record<string, Row | { kinds: Record<string, Row> } | { code
     fixedBytes: [setHashOver(0, 31), only(32, 63, [96n], "padding"), zeros(64, 87), zeros(96, 125), only(126, 127, [1440n], "length"), setHashOver(128, 1567)],
   },
   ClosingStarted: { event: "ClosingStarted(uint64)", bytes: 32, pieces: padded(number("startTime", 8)), fixedBytes: [zeros(0, 23)] },
+  DataPosted: { sized: sizedByHashes },
+  RootFinished: { event: "RootFinished(bytes32,uint64)", bytes: 64, pieces: [hex("rootHash"), ...padded(number("rootHeight", 8))], fixedBytes: [zeros(32, 55)] },
+  QuickRejected: { event: "QuickRejected(uint64)", bytes: 32, pieces: padded(number("quickNumber", 8)), fixedBytes: [zeros(0, 23)] },
+  PaymentFailed: { event: "PaymentFailed(bytes32,address)", bytes: 64, pieces: [hex("lineId"), ...padded(hex("receiver", 20))], fixedBytes: [zeros(32, 43)] },
+  Sealed: { event: "Sealed(bytes32,uint64)", bytes: 64, pieces: [hex("seal"), ...padded(number("time", 8))], fixedBytes: [zeros(32, 55)] },
+  KeyTakenOver: { event: "KeyTakenOver(bytes32,address)", bytes: 64, pieces: [hex("marker"), ...padded(hex("sender", 20))], fixedBytes: [zeros(32, 43)] },
+  VoteEnded: {
+    event: "VoteEnded(uint64,uint8)",
+    bytes: 64,
+    pieces: [...padded(number("actionNumber", 8)), ...padded(oneOf("voteResult", results))],
+    fixedBytes: [zeros(0, 23), zeros(32, 62), only(63, 63, results, "unknown-code")],
+  },
+  ExitOpened: { event: "ExitOpened(bytes32,uint64)", bytes: 64, pieces: [hex("rootHash"), ...padded(number("time", 8))], fixedBytes: [zeros(32, 55)] },
+  // The pay address and the number may be zero here: the limits of 0x050c stay with that label.
+  PayAddressSet: {
+    event: "PayAddressSet(bytes32,address,uint64)",
+    bytes: 96,
+    pieces: [hex("slhDsaKey"), ...padded(hex("payAddress", 20)), ...padded(number("messageNumber", 8))],
+    fixedBytes: [zeros(32, 43), zeros(64, 87)],
+  },
+  ListCreated: { sized: sizedByLists(["addresses"], 0, 96, listCreated) },
+  ListUpdated: { sized: sizedByLists(["additions", "removals"], 116, 64, listUpdated) },
 };
 
 // The row of VotePassed for the code at bytes 314 and 315 of its data. Data that ends before
@@ -439,8 +621,11 @@ function quickLandedIn(bytes: Uint8Array): Row {
 
 // The row of a name. For payExit the kind of the exit entry says which one, never the bytes.
 // For VotePassed the action code of the input does, and for QuickLanded its number of lines.
-function rowOf(name: string, entryKind?: bigint, actionCode?: string, lines?: number): Row {
+// A row that is made for a size has the one that `from` holds or asks for: the event data, or
+// the fields of an input.
+function rowOf(name: string, from: Uint8Array | Fields, entryKind?: bigint, actionCode?: string, lines?: number): Row {
   const named = names[name];
+  if ("sized" in named) return named.sized.row(from instanceof Uint8Array ? named.sized.found(from) : named.sized.asked(from));
   if ("lines" in named) {
     if (lines === undefined) throw new Stop("field lines is missing in input");
     return named.lines(lines);
@@ -461,11 +646,11 @@ const fixedIn = (row: Row, bytes: Uint8Array): FixedBytes[] => (row.fixedBytes ?
 // Reads the bytes of a name strictly, from the bytes alone. It knows the name and, for payExit,
 // the kind of the exit entry, and nothing else of the case. It refuses another length, by the
 // ADR and SIE-232 rule 10, and then the first of the row's fixed bytes that holds another value,
-// with the reason of ADR-117, ADR-118 or ADR-119. Every other byte may have any value. For
-// VotePassed the code in the bytes says which row counts, and for QuickLanded the length of its
-// lines.
+// with the reason of ADR-117, ADR-118, ADR-119 or ADR-122. Every other byte may have any value.
+// For VotePassed the code in the bytes says which row counts, for QuickLanded the length of its
+// lines, for DataPosted the length of the data and for a list event its length field.
 export function readName(name: string, bytes: Uint8Array, entryKind?: bigint): void {
-  const row = name === "VotePassed" ? votePassedIn(bytes) : name === "QuickLanded" ? quickLandedIn(bytes) : rowOf(name, entryKind);
+  const row = name === "VotePassed" ? votePassedIn(bytes) : name === "QuickLanded" ? quickLandedIn(bytes) : rowOf(name, bytes, entryKind);
   if (bytes.length !== row.bytes) throw new Refused("length");
   for (const { from, to, holds, reason } of fixedIn(row, bytes)) {
     if (!holds(toNumber(bytes.subarray(from, to + 1)), bytes)) throw new Refused(reason);
@@ -534,7 +719,7 @@ function withFault(name: string, row: Row, good: Uint8Array, fault: string, give
     faulty.set(bigEndian(length, 32), lengthOfRecord.at);
     return faulty;
   }
-  // changedByte: one byte that ADR-117, ADR-118 or ADR-119 fixes gets another value. A call has no such byte.
+  // changedByte: one byte that ADR-117, ADR-118, ADR-119 or ADR-122 fixes gets another value. A call has no such byte.
   if (row.fixedBytes === undefined) throw new Stop(`changedByte stands in a case of ${name}`);
   const change = fieldsOf(given, "changedByte", ["offset", "value"]);
   const offset = numberOf(change.offset, "offset", "changedByte");
@@ -549,6 +734,13 @@ function withFault(name: string, row: Row, good: Uint8Array, fault: string, give
   // ADR-119 leaves open which reason the length of another number of lines has in the same data.
   if (name === "QuickLanded" && at >= 320 && at <= 351 && toNumber(faulty.subarray(320, 352)) % 162n === 0n) {
     throw new Stop("changedByte in input makes the length of lines another multiple of 162");
+  }
+  // The choices on SIE-685: so does ADR-122 for another length of whole addresses, under which
+  // the state hash no longer fits either.
+  const named = names[name];
+  const field = "sized" in named ? named.sized.lengthField : undefined;
+  if (field !== undefined && at >= field.at && at < field.at + 32 && field.formed(toNumber(faulty.subarray(field.at, field.at + 32)))) {
+    throw new Stop("changedByte in input makes the length that of another number of addresses");
   }
   return faulty;
 }
@@ -577,9 +769,14 @@ export function workOutName(name: string, input: unknown): WorkedName {
   let lines: number | undefined;
   if (name === "QuickLanded" && Object.hasOwn(own, "lines")) lines = listOf(own.lines, "lines").length;
   // The README: a batch without a line or of more than 32 is built whole and names no fault.
-  const whole = lines !== undefined && (lines < 1 || lines > 32);
-  if (whole && fault !== undefined) throw new Stop(`${fault} stands in a case of QuickLanded without 1 to 32 lines`);
-  const row = rowOf(name, entryKind, actionCode, lines);
+  const wholeBatch = lines !== undefined && (lines < 1 || lines > 32);
+  if (wholeBatch && fault !== undefined) throw new Stop(`${fault} stands in a case of QuickLanded without 1 to 32 lines`);
+  // So is a list without an address or with an address that is not 20 bytes.
+  const ofName = names[name];
+  const wholeList = "sized" in ofName && ofName.sized.whole !== undefined && ofName.sized.whole(own);
+  if (wholeList && fault !== undefined) throw new Stop(`${fault} stands in a case of ${name} without an address or with an address that is not 20 bytes`);
+  const whole = wholeBatch || wholeList;
+  const row = rowOf(name, own, entryKind, actionCode, lines);
   const parts = partsOf(row.pieces.filter((piece): piece is Field => typeof piece !== "number"), own, "input");
   let good: Uint8Array;
   try {

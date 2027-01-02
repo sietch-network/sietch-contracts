@@ -210,10 +210,16 @@ const nodeName: Made = {
 };
 
 // Section 9: the addresses of a list, 20 bytes each and rising, so that none stands twice.
-const addresses = (name: string): Made => ({
+// ADR-122: the event data of ListCreated and ListUpdated is built whole around an address of
+// another length, and there alone `anyLength` lifts that one rule.
+const addresses = (name: string, anyLength = false): Made => ({
   of: [name],
   read: (fields) => {
-    const list = listOf(fields[name], name).map((entry) => partsOf([hex("address", 20)], entry, name).read);
+    const list = listOf(fields[name], name).map((entry) => {
+      if (!anyLength) return partsOf([hex("address", 20)], entry, name).read;
+      const bytes = hexOf(fieldsOf(entry, name, ["address"]).address, "address", name);
+      return () => [bytes];
+    });
     return () => {
       const read = list.flatMap((entry) => entry());
       if (read.some((address, i) => i > 0 && toNumber(read[i - 1]) >= toNumber(address))) throw new Refused("order");
@@ -688,8 +694,11 @@ function lineRules(fields: Fields, zeroShare: boolean): void {
 
 // The fields of an action are those that all actions share, then the row of its code, then
 // extraBytes where the input has it. A code without a row, also one of another length, has the
-// shared fields alone, and the field of the code refuses it.
-function fieldsFor(label: string, input: unknown, where: string): Field[] {
+// shared fields alone, and the field of the code refuses it. With `anyLength` the lists of
+// 0x050d and 0x050e take an address of any length.
+function fieldsFor(label: string, input: unknown, where: string, anyLength: boolean): Field[] {
+  const lists = ["addresses", "additions", "removals"];
+  if (anyLength) return layouts[label].map((field) => (lists.includes(field.name) ? { ...field, made: addresses(field.name, true) } : field));
   if (label !== "0x0508") return layouts[label];
   const fields = objectOf(input, where);
   const code = fields.actionCode;
@@ -726,8 +735,8 @@ export function readReserve(label: string, bytes: Uint8Array): void {
 
 // Reads the fields of a label. Every stop happens here, before any refusal. The function that
 // comes back refuses, or gives the bytes that are hashed, label included.
-export function reader(label: string, input: unknown, where: string, zeroShare = false): () => Uint8Array {
-  const parts = partsOf(fieldsFor(label, input, where), input, where);
+export function reader(label: string, input: unknown, where: string, zeroShare = false, anyLength = false): () => Uint8Array {
+  const parts = partsOf(fieldsFor(label, input, where, anyLength), input, where);
   if (label === "0x0508" && oneZero(parts.fields)) throw new Stop(`only one of newOracleContract and codeHash in ${where} is zero`);
   return () => {
     const read = parts.read();

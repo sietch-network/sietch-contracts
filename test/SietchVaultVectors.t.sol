@@ -35,8 +35,15 @@ contract OneQuestionListStandIn {
     }
 }
 
-/// What both contracts below deploy a vault with.
+/// What both contracts below deploy a vault with and vote on it with.
 abstract contract VaultOverStandIns is Test {
+    // 30 days of notice (SIE-258 rules 2 and 9), in seconds.
+    uint256 internal constant NOTICE = 2_592_000;
+
+    // The action codes of ADR-101 section 9 and of ADR-113 point 4.
+    uint16 internal constant SET_THE_DEPOSIT_FEE = 0x0012;
+    uint16 internal constant RAISE_THE_CAP = 0x001C;
+
     SlhDsaVerifier internal verifier;
     RootContractStandIn internal root;
     SanctionsListStandIn internal list;
@@ -65,6 +72,21 @@ abstract contract VaultOverStandIns is Test {
             slhDsaVerifier: address(verifier),
             slhDsaVerifierCodeHash: address(verifier).codehash
         });
+    }
+
+    /// An action `0x0508` for the vault, field by field as in the table of ADR-101 section 9:
+    /// label, interface version, chain ID, contract, generation, action code, action number
+    /// and end date, then the action's own value.
+    function action(address vaultAddress, uint16 code, uint64 number, bytes memory value)
+        internal
+        view
+        returns (bytes memory)
+    {
+        return bytes.concat(
+            abi.encodePacked(bytes2(0x0508), bytes2(0x0100), block.chainid, vaultAddress),
+            abi.encodePacked(uint16(0x8001), code, number, uint64(4_102_444_800)),
+            value
+        );
     }
 }
 
@@ -187,6 +209,90 @@ contract SietchVaultVectorsTest is VaultOverStandIns, VectorCases {
             assertEq(log.data, cases[i].hashed, cases[i].id);
         }
         assertGt(good, 0);
+    }
+
+    // ---- The event VoteEnded
+
+    // Of the good cases, results 2 (cancelled) and 3 (vetoed) are left out: the vault cannot
+    // send them before SIE-264, which adds both. A refused case is faulty data for a reader to
+    // turn down, and the vault only writes this event.
+    function test_the_vectors_a_lowered_deposit_fee_ends_its_vote_with_the_published_event()
+        public
+    {
+        (string memory file, VectorCase[] memory cases) = vectorCases("VoteEnded");
+
+        uint256 compared;
+        for (uint256 i; i < cases.length; ++i) {
+            if (!isCarriedOut(file, cases[i])) continue;
+            ++compared;
+            SietchVaultHarness vault = new SietchVaultHarness(setupOf(address(0), 400 ether));
+            vault.setDepositFee(15);
+            bytes memory lowering = action(
+                address(vault),
+                SET_THE_DEPOSIT_FEE,
+                actionNumberOf(file, cases[i].at),
+                abi.encodePacked(uint16(5))
+            );
+
+            vm.recordLogs();
+            vault.landDepositFeeVote(lowering, 0);
+
+            // VotePassed, then VoteEnded.
+            assertLastEventIsVoteEnded(file, cases[i], address(vault), 2);
+        }
+        assertGt(compared, 0);
+    }
+
+    function test_the_vectors_a_carried_out_raise_of_the_deposit_fee_sends_the_published_event()
+        public
+    {
+        (string memory file, VectorCase[] memory cases) = vectorCases("VoteEnded");
+
+        uint256 compared;
+        for (uint256 i; i < cases.length; ++i) {
+            if (!isCarriedOut(file, cases[i])) continue;
+            ++compared;
+            SietchVaultHarness vault = new SietchVaultHarness(setupOf(address(0), 400 ether));
+            uint64 actionNumber = actionNumberOf(file, cases[i].at);
+            vault.landDepositFeeVote(
+                action(
+                    address(vault), SET_THE_DEPOSIT_FEE, actionNumber, abi.encodePacked(uint16(15))
+                ),
+                0
+            );
+            vm.warp(block.timestamp + NOTICE);
+
+            vm.recordLogs();
+            vault.carryOutVote(actionNumber);
+
+            assertLastEventIsVoteEnded(file, cases[i], address(vault), 1);
+        }
+        assertGt(compared, 0);
+    }
+
+    function test_the_vectors_a_carried_out_raise_of_the_cap_sends_the_published_event() public {
+        (string memory file, VectorCase[] memory cases) = vectorCases("VoteEnded");
+
+        uint256 compared;
+        for (uint256 i; i < cases.length; ++i) {
+            if (!isCarriedOut(file, cases[i])) continue;
+            ++compared;
+            SietchVaultHarness vault = new SietchVaultHarness(setupOf(address(0), 400 ether));
+            uint64 actionNumber = actionNumberOf(file, cases[i].at);
+            vault.landCapRaise(
+                action(
+                    address(vault), RAISE_THE_CAP, actionNumber, abi.encodePacked(uint96(600 ether))
+                ),
+                0
+            );
+            vm.warp(block.timestamp + NOTICE);
+
+            vm.recordLogs();
+            vault.carryOutVote(actionNumber);
+
+            assertLastEventIsVoteEnded(file, cases[i], address(vault), 1);
+        }
+        assertGt(compared, 0);
     }
 
     // ---- The question isSanctioned
@@ -334,6 +440,39 @@ contract SietchVaultVectorsTest is VaultOverStandIns, VectorCases {
         log = logs[logs.length - 1];
     }
 
+    /// Whether a case of `VoteEnded` is a good one with the result "carried out", which is 1.
+    function isCarriedOut(string memory file, VectorCase memory vector)
+        private
+        pure
+        returns (bool)
+    {
+        if (bytes(vector.refused).length != 0) return false;
+        return inputNumber(file, vector.at, "voteResult", type(uint8).max) == 1;
+    }
+
+    function actionNumberOf(string memory file, string memory at) private pure returns (uint64) {
+        return uint64(inputNumber(file, at, "actionNumber", type(uint64).max));
+    }
+
+    /// Takes the logs recorded so far: there are `events` of them, and the last one is the
+    /// event of the case, sent by the vault.
+    function assertLastEventIsVoteEnded(
+        string memory file,
+        VectorCase memory vector,
+        address vault,
+        uint256 events
+    ) private view {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(logs.length, events, vector.id);
+        Vm.Log memory log = logs[events - 1];
+
+        assertEq(log.emitter, vault, vector.id);
+        assertEq(log.topics.length, 1, vector.id);
+        bytes32 topic = vm.parseJsonBytes32(file, string.concat(vector.at, ".topic"));
+        assertEq(log.topics[0], topic, vector.id);
+        assertEq(log.data, vector.hashed, vector.id);
+    }
+
     function recordOf(Vm.Log memory log) private pure returns (bytes memory record) {
         (record,) = abi.decode(log.data, (bytes, address));
     }
@@ -423,13 +562,7 @@ contract SietchVaultVectorsTest is VaultOverStandIns, VectorCases {
 /// storage path (SIE-258 rule 22), after real votes (SIE-416). The fee stands in the last 2
 /// bytes of storage place 0 and the cap in the 12 bytes in front of it.
 contract SietchVaultStoragePlacesTest is VaultOverStandIns {
-    // 30 days of notice (SIE-258 rules 2 and 9), in seconds.
-    uint256 internal constant NOTICE = 2_592_000;
     uint256 internal constant LANDED_AT = 1_800_000_000;
-
-    // The action codes of ADR-101 section 9 and of ADR-113 point 4.
-    uint16 internal constant SET_THE_DEPOSIT_FEE = 0x0012;
-    uint16 internal constant RAISE_THE_CAP = 0x001C;
 
     SietchVaultHarness internal vault;
 
@@ -444,7 +577,9 @@ contract SietchVaultStoragePlacesTest is VaultOverStandIns {
     {
         assertFeeAndCap(0, 400 ether);
 
-        vault.landDepositFeeVote(action(SET_THE_DEPOSIT_FEE, 1, abi.encodePacked(uint16(15))), 0);
+        vault.landDepositFeeVote(
+            action(address(vault), SET_THE_DEPOSIT_FEE, 1, abi.encodePacked(uint16(15))), 0
+        );
         assertFeeAndCap(0, 400 ether);
         vm.warp(LANDED_AT + NOTICE - 1);
         assertFeeAndCap(0, 400 ether);
@@ -453,18 +588,24 @@ contract SietchVaultStoragePlacesTest is VaultOverStandIns {
         vault.carryOutVote(1);
         assertFeeAndCap(15, 400 ether);
 
-        vault.landDepositFeeVote(action(SET_THE_DEPOSIT_FEE, 2, abi.encodePacked(uint16(5))), 0);
+        vault.landDepositFeeVote(
+            action(address(vault), SET_THE_DEPOSIT_FEE, 2, abi.encodePacked(uint16(5))), 0
+        );
         assertFeeAndCap(5, 400 ether);
     }
 
     function test_the_cap_in_storage_is_the_one_in_force_until_a_raise_is_carried_out() public {
         assertFeeAndCap(0, 400 ether);
         // A fee that is not 0, so that a raise of the cap that wrote over it would show.
-        vault.landDepositFeeVote(action(SET_THE_DEPOSIT_FEE, 1, abi.encodePacked(uint16(7))), 0);
+        vault.landDepositFeeVote(
+            action(address(vault), SET_THE_DEPOSIT_FEE, 1, abi.encodePacked(uint16(7))), 0
+        );
         vm.warp(LANDED_AT + NOTICE);
         vault.carryOutVote(1);
 
-        vault.landCapRaise(action(RAISE_THE_CAP, 2, abi.encodePacked(uint96(600 ether))), 0);
+        vault.landCapRaise(
+            action(address(vault), RAISE_THE_CAP, 2, abi.encodePacked(uint96(600 ether))), 0
+        );
         assertFeeAndCap(7, 400 ether);
         vm.warp(LANDED_AT + 2 * NOTICE - 1);
         assertFeeAndCap(7, 400 ether);
@@ -483,20 +624,5 @@ contract SietchVaultStoragePlacesTest is VaultOverStandIns {
         (uint96 capInTerms,,, uint16 feeInTerms,,) = vault.terms();
         assertEq(feeInTerms, fee, "fee in terms");
         assertEq(capInTerms, cap, "cap in terms");
-    }
-
-    /// An action `0x0508` for the vault, field by field as in the table of ADR-101 section 9:
-    /// label, interface version, chain ID, contract, generation, action code, action number
-    /// and end date, then the action's own value.
-    function action(uint16 code, uint64 number, bytes memory value)
-        private
-        view
-        returns (bytes memory)
-    {
-        return bytes.concat(
-            abi.encodePacked(bytes2(0x0508), bytes2(0x0100), block.chainid, address(vault)),
-            abi.encodePacked(uint16(0x8001), code, number, uint64(4_102_444_800)),
-            value
-        );
     }
 }

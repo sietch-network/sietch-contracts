@@ -37,7 +37,6 @@
     "PaymentFailed": "SIE-259",
     "Sealed": "SIE-261",
     "KeyTakenOver": "SIE-261",
-    "VoteEnded": "SIE-264",
     "ExitOpened": "SIE-263",
     "PayAddressSet": "SIE-266",
     "ListCreated": "SIE-317",

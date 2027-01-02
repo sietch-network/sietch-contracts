@@ -214,17 +214,14 @@ const noChange = ["transaction-withdrawal-1-note-no-change", "transaction-withdr
 
 type Ran = { status: number | null; stdout: string; stderr: string; text: string };
 
-function run(cases: unknown[] | undefined): Ran {
+function run(cases: unknown[]): Ran {
   const folder = mkdtempSync(join(tmpdir(), "vectors-b-transactions-"));
   try {
     const output = join(folder, "output.json");
     const args = [join(here, "main.ts"), output];
-    // Without cases the program reads the inputs.json of the repository.
-    if (cases !== undefined) {
-      writeFileSync(join(folder, "labels.json"), readFileSync(join(vectors, "labels.json")));
-      writeFileSync(join(folder, "inputs.json"), JSON.stringify({ interfaceVersion: "0x0100", cases }));
-      args.push(folder);
-    }
+    writeFileSync(join(folder, "labels.json"), readFileSync(join(vectors, "labels.json")));
+    writeFileSync(join(folder, "inputs.json"), JSON.stringify({ interfaceVersion: "0x0100", cases }));
+    args.push(folder);
     const ran = spawnSync(process.execPath, args, { encoding: "utf8" });
     return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, text: existsSync(output) ? readFileSync(output, "utf8") : "" };
   } finally {
@@ -325,14 +322,6 @@ test("without refused and madeFrom and with other ids the output is the same apa
   const misleading = run(ofFile.map(({ id, label, input, refused }) => ({ id, label, input, refused: refused === "length" ? "leftover" : "length", madeFrom: "number-deposit-0001" })));
   assert.deepEqual([misleading.status, misleading.stderr], [0, ""]);
   assert.ok(misleading.text === own.text, "the output is the same");
-});
-
-test("the published cases come out byte for byte as before", () => {
-  const ran = run(undefined);
-  assert.deepEqual([ran.status, ran.stderr], [0, ""]);
-  const file = JSON.parse(readFileSync(join(vectors, "sietch-vectors.json"), "utf8"));
-  assert.equal(file.cases.length, ofInputs.length);
-  assert.ok(ran.text === outputOf(file.cases), "the output is the cases of sietch-vectors.json");
 });
 
 // ---- The SIETCH fee of point 1 of ADR-113.

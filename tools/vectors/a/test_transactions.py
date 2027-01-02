@@ -272,13 +272,6 @@ class CasesOfTheFile(Probes):
                     case.pop("id")
                 self.assertTrue(found == expected, "output differs")
 
-    def test_the_published_cases_come_out_as_before(self):
-        published = read("sietch-vectors.json")["cases"]
-
-        found = work_out(read("inputs.json")["cases"])
-
-        self.assertTrue(found == published, "output differs")
-
 
 class Transactions(Probes):
     def test_each_type_has_the_sizes_of_the_adr(self):

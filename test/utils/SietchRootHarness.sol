@@ -49,8 +49,16 @@ contract SietchRootHarness is SietchRoot {
         return _newestLandedRoot;
     }
 
-    function restartNumber() external view returns (uint64) {
-        return _restartNumber;
+    function rejectedAt(bytes32 rootHash) external view returns (uint64) {
+        return _rejectedAt[rootHash];
+    }
+
+    function quickOpen() external view returns (bool) {
+        return _quickOpen;
+    }
+
+    function repeatWaits() external view returns (bool) {
+        return _repeatWaits;
     }
 
     function activeSet() external view returns (bytes32 hash, bytes memory pairs) {
@@ -86,10 +94,20 @@ contract SietchRootHarness is SietchRoot {
         return _parent();
     }
 
-    // ---- What later parts write: rejection, confirmations, requests and validator changes
+    // ---- What later parts write: rejection, Quick, confirmations, requests and validator
+    // ---- changes
 
-    /// Sets the newest landed root that is not void, as a rejection of the roots above it
-    /// will (the part of SIE-256 on rejection).
+    /// Makes a root void, as `rejectRoot` (SIE-264) and `voidRoot` (SIE-260) will.
+    function voidFrom(bytes32 rootHash) external {
+        _voidFrom(rootHash);
+    }
+
+    /// Opens Quick, as a carried out vote `0x0007` (SIE-264) will.
+    function openQuick() external {
+        _quickOpen = true;
+    }
+
+    /// Sets the newest landed root that is not void, with no other effect of a void.
     function setNewestLandedRoot(bytes32 rootHash) external {
         _newestLandedRoot = rootHash;
     }

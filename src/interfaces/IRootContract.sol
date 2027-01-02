@@ -44,6 +44,15 @@ interface IRootContract {
     ///         to carry the raise out once the number has changed.
     function numberOfStops() external view returns (uint64);
 
+    /// @notice Whether Slow and forced payouts may use Quick's 2% of the daily limit
+    ///         (ADR-120).
+    /// @dev    Anyone may ask, and it does not revert. False at deployment. It turns true
+    ///         with a rejection of a root (`0x0008`), a void by path (`voidRoot`), a
+    ///         rejection of Quick alone (`0x0009`), a shutdown vote (`0x0010`) and the backup
+    ///         switch (`0x0011`), also if Quick was shut already. Only a reopening of Quick
+    ///         (`0x0007`) that is carried out turns it false.
+    function quickShareReleased() external view returns (bool);
+
     /// @notice Whether the lock is on: a vault of the generation is sending money.
     /// @dev    Anyone may ask, and it does not revert. While the answer is true, every
     ///         call that changes anything in the root contract or in a vault of the

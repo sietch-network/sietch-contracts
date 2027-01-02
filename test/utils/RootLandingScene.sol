@@ -216,6 +216,8 @@ abstract contract RootLandingScene is RootLandings {
         (bytes32 finished,) = root.newestFinishedRoot();
         return abi.encode(
             abi.encode(root.newestLandedRoot(), finished, root.restartNumber()),
+            abi.encode(root.quickNumber(), root.numberOfStops(), root.quickShareReleased()),
+            abi.encode(root.quickOpen(), root.repeatWaits(), root.rejectedAt(rootHash)),
             abi.encode(setHash, pairs),
             abi.encode(root.rootEntry(rootHash), root.ethereumBlockEntry(rootHash)),
             abi.encode(root.landedRoot(rootHash), root.answered(rootHash)),

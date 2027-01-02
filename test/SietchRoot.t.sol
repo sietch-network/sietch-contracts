@@ -869,7 +869,7 @@ contract SietchRootTest is Test {
         uint256 events;
         uint256 constructors;
         uint256 entries;
-        bytes32[] memory seen = new bytes32[](84);
+        bytes32[] memory seen = new bytes32[](85);
         for (; vm.keyExistsJson(artifact, abiPath(entries, "")); ++entries) {
             string memory kind = vm.parseJsonString(artifact, abiPath(entries, ".type"));
             if (same(kind, "constructor")) {
@@ -920,11 +920,11 @@ contract SietchRootTest is Test {
         // No two entries of one kind have the same name and types, but for the one error that
         // two libraries declare. So these counts and the lists below allow exactly one ABI.
         assertOnlyTwice(seen, keccak256(abi.encode("WrongPairsLength", "uint256;")));
-        assertEq(functions, 17);
-        assertEq(errors, 84);
+        assertEq(functions, 20);
+        assertEq(errors, 85);
         assertEq(events, 3);
         assertEq(constructors, 1);
-        assertEq(entries, 105);
+        assertEq(entries, 109);
     }
 
     // Nothing may move one of these entries or add one without saying so. The lock is not
@@ -1026,7 +1026,13 @@ contract SietchRootTest is Test {
         assertMember(artifact, value, 2, "tip", "0", 28, "t_uint32");
         assertFalse(vm.keyExistsJson(artifact, string.concat(value, ".members[3]")));
 
-        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[19]"));
+        assertStored(artifact, 19, "_rejectedAt", "16", 0, "t_mapping(t_bytes32,t_uint64)");
+        assertStored(artifact, 20, "_quickNumber", "17", 0, "t_uint64");
+        assertStored(artifact, 21, "_quickOpen", "17", 8, "t_bool");
+        assertStored(artifact, 22, "_quickShareReleased", "17", 9, "t_bool");
+        assertStored(artifact, 23, "_repeatWaits", "17", 10, "t_bool");
+
+        assertFalse(vm.keyExistsJson(artifact, ".storageLayout.storage[24]"));
     }
 
     // ---- What a deployment is given
@@ -1433,6 +1439,9 @@ contract SietchRootTest is Test {
         if (same(name, "finishRoot")) return "";
         if (same(name, "newestFinishedRoot")) return "bytes32;uint64;";
         if (same(name, "rootState")) return "uint8;uint64;uint64;uint64;";
+        if (same(name, "restartNumber")) return "uint64;";
+        if (same(name, "quickNumber")) return "uint64;";
+        if (same(name, "quickShareReleased")) return "bool;";
         return "not allowed";
     }
 
@@ -1502,6 +1511,7 @@ contract SietchRootTest is Test {
         if (same(name, "ReplacementTooLate")) return "uint64;uint64;";
         if (same(name, "ReplacementWithoutRejection")) return "";
         if (same(name, "RootNotFinished")) return "bytes32;";
+        if (same(name, "RootNotWaiting")) return "bytes32;";
         if (same(name, "SeatAboveNineteen")) return "bytes4;";
         if (same(name, "SietchBlockBelowParent")) return "uint64;uint64;";
         if (same(name, "SignatureRefused")) return "uint256;";

@@ -23,20 +23,21 @@ import {ValidatorSeats} from "./lib/ValidatorSeats.sol";
 ///         verifier.
 /// @dev    So far the frame (SIE-548), which is the deployment and its checks, root 0, the
 ///         deposit numbers, the lock during payments and four fixed views, the posting of
-///         data as blobs (SIE-710), the landing of a root (SIE-718), and the recording of
-///         finished roots with the views of F and of a root's state (SIE-728). Only a normal
-///         root can land: the parts that let in the other three kinds are not built.
+///         data as blobs (SIE-710), the landing of a root (SIE-718), the recording of
+///         finished roots with the views of F and of a root's state (SIE-728), and what
+///         making a root void does, with the replacement and the repeat that may land
+///         afterwards (SIE-745). No call of this contract makes a root void yet, so only a
+///         normal root can land.
 ///
 ///         Not built yet, and owned by:
-///         - confirmations, rejection, replacement and repeat, backup approvals, and the
-///           views of a finished root's trees, the restart number and the active validator
-///           set: SIE-256,
-///         - the paid list and the Quick number: SIE-259 and SIE-262,
+///         - confirmations, backup approvals, and the views of a finished root's trees and
+///           of the active validator set: SIE-256,
+///         - the paid list and Quick lines: SIE-259 and SIE-262,
 ///         - forced requests and voiding by path: SIE-260,
 ///         - keys: SIE-261,
 ///         - the exit: SIE-263,
-///         - votes: SIE-264. Until then deposits stay closed, and neither the credit price
-///           nor the number of stops changes,
+///         - votes, holds and the rejection of a root: SIE-264. Until then deposits stay
+///           closed, and the credit price does not change,
 ///         - validator change, closing and the backup switch: SIE-265.
 ///
 ///         Not checked by the constructor:
@@ -204,6 +205,19 @@ contract SietchRoot is IRootContract {
     mapping(bytes32 rootHash => Trees) internal _trees;
     mapping(bytes32 rootHash => GasRecord) internal _gasRecords;
 
+    /// The time of the newest rejection or void of a child of a root (SIE-256 rules 12 and
+    /// 13), 0 if there was none. SIE-265 will also write it at the backup switch.
+    mapping(bytes32 rootHash => uint64) internal _rejectedAt;
+    /// SIE-259 rule 17.
+    uint64 internal _quickNumber = 1;
+    /// SIE-256 rule 16: Quick starts shut.
+    bool internal _quickOpen = false;
+    /// `quickShareReleased` of ADR-120.
+    bool internal _quickShareReleased = false;
+    /// A repeat has landed, and since then no root that is no repeat was recorded as
+    /// finished (SIE-256 rule 13).
+    bool internal _repeatWaits = false;
+
     /// The vault that holds the lock during payments, or zero. A vault sets and lifts the
     /// lock within one transaction. In transient storage a lock that is not lifted ends with
     /// its transaction, where in ordinary storage it would freeze all funds for ever.
@@ -239,6 +253,8 @@ contract SietchRoot is IRootContract {
     error ExitDue(uint64 time, uint64 finishedLandedAt);
     /// The finishing time of the named root has not come, the root is void or it never landed.
     error RootNotFinished(bytes32 rootHash);
+    /// Only a waiting root can be made void: this one never landed, is void or is finished.
+    error RootNotWaiting(bytes32 rootHash);
 
     /// The layout is that of ADR-118 point 1.
     event RootLanded(bytes32 rootHash, bytes message, uint64 time);
@@ -441,6 +457,21 @@ contract SietchRoot is IRootContract {
         return _numberOfStops;
     }
 
+    /// @notice The restart number (SIE-256 rule 11). It starts at 1.
+    function restartNumber() external view returns (uint64) {
+        return _restartNumber;
+    }
+
+    /// @notice The Quick number (SIE-259 rule 17). It starts at 1.
+    function quickNumber() external view returns (uint64) {
+        return _quickNumber;
+    }
+
+    /// @inheritdoc IRootContract
+    function quickShareReleased() external view returns (bool) {
+        return _quickShareReleased;
+    }
+
     /// @inheritdoc IRootContract
     function paymentLocked() external view returns (bool) {
         return _lockHolder != address(0);
@@ -491,9 +522,40 @@ contract SietchRoot is IRootContract {
             if (finish > block.timestamp) return;
             _roots[rootHash].finishedAt = finish;
             _newestFinishedRoot = rootHash;
+            // SIE-256 rule 13, also for a root that landed before the repeat.
+            if (_landedRoots[rootHash].kind != RootLanding.KIND_REPEAT) _repeatWaits = false;
             emit RootFinished(rootHash, _roots[rootHash].height);
             parentFinish = finish;
         }
+    }
+
+    /// Makes a waiting root and every root above it void (SIE-256 rule 11). It records the
+    /// finished roots first (rule 9). A root that does not wait is refused: otherwise the
+    /// rejection or the void of a root could be sent again, and the honest replacement would
+    /// be void with it. No call reaches it yet: `rejectRoot` (SIE-264) and `voidRoot`
+    /// (SIE-260) will, and send their own events.
+    function _voidFrom(bytes32 rootHash) internal {
+        _recordFinishedRoots();
+        if (!_waits(rootHash)) revert RootNotWaiting(rootHash);
+        bytes32 parent = _landedRoots[rootHash].parentRootHash;
+        _newestLandedRoot = parent;
+        // A time fits into 8 bytes for longer than Ethereum can run.
+        _rejectedAt[parent] = uint64(block.timestamp);
+        ++_restartNumber;
+        ++_quickNumber;
+        ++_numberOfStops;
+        _quickOpen = false;
+        _quickShareReleased = true;
+    }
+
+    /// Whether the root is on the chain of `_waitingRoots`. Its stored finishing time cannot
+    /// tell: a void root and one that never landed have 0 too.
+    function _waits(bytes32 rootHash) private view returns (bool) {
+        (bytes32[] memory hashes, uint256 count) = _waitingRoots();
+        while (count != 0) {
+            if (hashes[--count] == rootHash) return true;
+        }
+        return false;
     }
 
     /// The roots that wait, newest first: the chain of parents from the newest landed root
@@ -512,8 +574,9 @@ contract SietchRoot is IRootContract {
     /// The finishing time of a waiting root as things stand (ADR-116 step 9).
     function _finishingTime(bytes32 rootHash, uint64 parentFinish) private view returns (uint64) {
         // Not built yet, all zero: no hold runs or ran, and no void child has used a held
-        // second. SIE-264 stores the holds and `heldAtLanding`, and the part of SIE-256 on
-        // rejection books `used`.
+        // second. SIE-264 stores the holds and `heldAtLanding`. The change that lets the
+        // first hold in also makes `_voidFrom` book `used`, the held seconds that a void
+        // root has used.
         RootFinish.Holds memory holds;
         uint64 heldAtLanding = 0;
         uint64 used = 0;
@@ -537,7 +600,7 @@ contract SietchRoot is IRootContract {
     }
 
     /// The stored values of the newest landed root that is not void. Internal, so that a
-    /// test can read what only a repeat compares, as no repeat can land yet.
+    /// test can read them.
     function _parent() internal view returns (RootLanding.Parent memory parent) {
         bytes32 rootHash = _newestLandedRoot;
         LandedRoot storage landed = _landedRoots[rootHash];
@@ -545,9 +608,7 @@ contract SietchRoot is IRootContract {
         Answered storage answered = _answered[rootHash];
         parent.rootHash = rootHash;
         parent.height = _roots[rootHash].height;
-        // Not built yet: the time of a rejection or of the backup switch stays 0 until the
-        // part of SIE-256 on rejection, and SIE-265 for the switch.
-        parent.rejectedAt = 0;
+        parent.rejectedAt = _rejectedAt[rootHash];
         parent.lastSietchBlockNumber = landed.lastSietchBlockNumber;
         parent.ethereumBlockNumber = named.number;
         parent.ethereumBlockHash = named.blockHash;
@@ -565,12 +626,11 @@ contract SietchRoot is IRootContract {
         current.restartNumber = _restartNumber;
         current.activeSetHash = _activeSetHash;
         current.finishedHeight = _roots[_newestFinishedRoot].height;
+        current.repeatWaits = _repeatWaits;
         // Not built yet, each stays as if nothing had happened:
         // SIE-265: no closing runs. Once one can, the exit is also due when F is the last
         // root of a closing (ADR-123 section 1), which `_checkExitNotDue` then has to refuse.
         current.closingStart = 0;
-        // SIE-256, the part on rejection: no repeat waits.
-        current.repeatWaits = false;
         // SIE-265: no validator change waits, so a root names no next set.
         current.nextSetHash = bytes32(0);
     }
@@ -642,6 +702,8 @@ contract SietchRoot is IRootContract {
         });
         _gasRecords[rootHash] = _gasRecord();
         _newestLandedRoot = rootHash;
+        // After the recording of this call, which may clear it (SIE-256 rule 13).
+        if (root.kind == RootLanding.KIND_REPEAT) _repeatWaits = true;
     }
 
     /// The sender and the price of the gas of this call.

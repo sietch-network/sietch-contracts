@@ -72,6 +72,11 @@ contract RootContractStandIn is IRootContract {
         return _numberOfStops;
     }
 
+    function quickShareReleased() external view returns (bool) {
+        _refuseIfTold();
+        return false;
+    }
+
     function paymentLocked() external view returns (bool) {
         _refuseIfTold();
         return _lockHolder != address(0);

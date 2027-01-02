@@ -280,6 +280,19 @@ contract PayoutTurnTest is Test {
         assertQueue(LARGE, SLOW, [uint256(0), 0, 0, 0]);
     }
 
+    function test_open_is_the_users_money_after_the_payment_where_that_is_the_limit() public {
+        assertEq(slow(DEPOSITED + 12, "unsent", 4_000), 0, "unsent");
+        assertPlace("unsent", 0, 4_000);
+
+        vault.lose(DAY_ONE, 990_000);
+        assertEq(vault.usersMoney(), 10_000, "users' money after the loss");
+        assertEq(forced(DAY_ONE, "forced", 3_000), 3_000, "paid");
+
+        assertEq(vault.usersMoney(), 7_000, "users' money after the payment");
+        assertPlace("unsent", 0, 4_000);
+        assertQueue(LARGE, SLOW, [uint256(4_000), 0, 7_000, DAY_ONE]);
+    }
+
     function test_row_23_bob_gets_a_place_behind_alice() public {
         assertEq(slow(DAY_ONE, "used up", 24_000), 24_000);
         assertEq(slow(DAY_ONE + 12, "alice", 24_000), 0);
@@ -369,21 +382,7 @@ contract PayoutTurnTest is Test {
     }
 
     function test_row_30_a_small_debt_paid_from_the_large_pool_uses_up_its_small_place() public {
-        for (uint256 count = 0; count < 3; ++count) {
-            assertEq(slow(DEPOSITED + 12, key("older", count), 1_000), 0);
-        }
-        assertEq(slow(DEPOSITED + 12, "of 800", 800), 0);
-        assertEq(slow(DEPOSITED + 12, "of 700", 700), 0);
-        assertPlace("of 800", 3_000, 800);
-        assertPlace("of 700", 3_800, 700);
-        // The three older debts are paid, and forced uses the rest of the small pool.
-        for (uint256 count = 0; count < 3; ++count) {
-            assertEq(slow(DAY_ONE, key("older", count), 1_000), 1_000);
-            assertEq(forced(DAY_ONE, key("forced", count), 1_000), 1_000);
-        }
-        assertQueuePassed(SMALL, SLOW, 4_500, 3_000);
-        assertRoom(DAY_ONE, [uint96(1_000_000), 20_000, 20_000, 0, 24_000, 0, 24_000]);
-        assertPaid(DAY_ONE, 0, [uint256(3_000), 3_000], [uint256(0), 0]);
+        theSmallPoolIsUsedUpAndOf800IsNext();
 
         assertEq(slow(DAY_ONE, "of 800", 800), 800, "paid");
 
@@ -391,6 +390,22 @@ contract PayoutTurnTest is Test {
         assertQueuePassed(SMALL, SLOW, 4_500, 3_800);
         // The place behind starts where the queue stands: nothing is ahead of it.
         assertPlace("of 700", 3_800, 700);
+        assertQueue(LARGE, SLOW, [uint256(0), 0, 0, 0]);
+    }
+
+    function test_a_refused_small_debt_that_the_large_pool_would_pay_uses_up_its_small_place()
+        public
+    {
+        theSmallPoolIsUsedUpAndOf800IsNext();
+        uint96 money = vault.usersMoney();
+
+        fails(DAY_ONE, "of 800", SLOW, 800);
+
+        assertEq(vault.usersMoney(), money, "users' money");
+        assertEq(vault.owed("of 800"), 800, "still owed");
+        assertPlace("of 800", 3_000, 800);
+        assertPaid(DAY_ONE, 0, [uint256(3_000), 3_000], [uint256(0), 0]);
+        assertQueuePassed(SMALL, SLOW, 4_500, 3_800);
         assertQueue(LARGE, SLOW, [uint256(0), 0, 0, 0]);
     }
 
@@ -1055,6 +1070,26 @@ contract PayoutTurnTest is Test {
         assertEq(slow(DAY_ONE, "bob", 10_000), 0);
         assertQueue(LARGE, SLOW, [uint256(34_000), 0, 24_000, DAY_ONE]);
         assertPlace("bob", 24_000, 10_000);
+    }
+
+    /// At `DAY_ONE` Slow's small queue stands at "of 800", with "of 700" behind it. The
+    /// small pool is used up and the large pool is untouched.
+    function theSmallPoolIsUsedUpAndOf800IsNext() internal {
+        for (uint256 count = 0; count < 3; ++count) {
+            assertEq(slow(DEPOSITED + 12, key("older", count), 1_000), 0);
+        }
+        assertEq(slow(DEPOSITED + 12, "of 800", 800), 0);
+        assertEq(slow(DEPOSITED + 12, "of 700", 700), 0);
+        assertPlace("of 800", 3_000, 800);
+        assertPlace("of 700", 3_800, 700);
+        // The three older debts are paid, and forced uses the rest of the small pool.
+        for (uint256 count = 0; count < 3; ++count) {
+            assertEq(slow(DAY_ONE, key("older", count), 1_000), 1_000);
+            assertEq(forced(DAY_ONE, key("forced", count), 1_000), 1_000);
+        }
+        assertQueuePassed(SMALL, SLOW, 4_500, 3_000);
+        assertRoom(DAY_ONE, [uint96(1_000_000), 20_000, 20_000, 0, 24_000, 0, 24_000]);
+        assertPaid(DAY_ONE, 0, [uint256(3_000), 3_000], [uint256(0), 0]);
     }
 
     /// A call right before the three days, at `DAY_TWO`, finds 24,000 open.
